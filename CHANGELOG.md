@@ -4,6 +4,16 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
+## [v1.32.0] - 2026-11-29
+
+`/sidebar` deja de hacer peticiones propias a Anthropic con el token OAuth de tu suscripción, y Pi avisa qué hacer cuando un proveedor te limita.
+
+### Added
+- Aviso ante un HTTP 429 o un error de límite del proveedor (`rate_limit_error`, `RESOURCE_EXHAUSTED`). Pide no reintentar, cambiar de modelo o de proveedor con `/model` y, si se repite, actualizar Pi y sus plugins con `pi-gomemory-setup update`. Sale como mucho una vez por minuto, aunque Pi reintente (HCD-086).
+
+### Changed
+- `/sidebar` ya no llama a `api.anthropic.com/api/oauth/usage` al abrirse. El uso del plan sale solo de las cabeceras de las respuestas del modelo, y hasta la primera el bloque indica que se actualizará con la próxima. La consulta de respaldo sigue disponible con `PI_GOMEMORY_ANTHROPIC_USAGE=1` (HCD-086).
+
 ## [v1.31.0] - 2026-11-26
 
 Esta versión quita dos piezas: el inspector `/tdd` y la integración con Antigravity. La segunda consultaba la API interna de Google con el token OAuth de tu cuenta y un User-Agent copiado del cliente oficial, y Google bloquea o marca las cuentas que hacen eso.

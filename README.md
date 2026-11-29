@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.31.0"><img src="https://img.shields.io/badge/version-1.31.0-blue" alt="Version 1.31.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.32.0"><img src="https://img.shields.io/badge/version-1.32.0-blue" alt="Version 1.32.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -37,7 +37,7 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.31.0`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.32.0`.
 
 El primer paso deja cada herramienta del meta-harness instalada y en su última versión. Si falta, la trae de su canal oficial; si está vieja, la actualiza con su propio comando, sin preguntar una por una:
 
@@ -191,7 +191,7 @@ La extensión de contexto ejecuta `mem context` una vez por sesión con un timeo
 | `Alt+P` (respaldo `Ctrl+Alt+P`) | Activa o desactiva el modo plan sin iniciar un turno. En Windows y WSL solo `Ctrl+Alt+P` |
 | `/tasks` | Muestra u oculta las tareas HCD y su árbol de actividad |
 | `/tasks expand [N]`, `/tasks collapse [N]`, `/tasks focus N` | Abre o cierra el detalle y elige la tarea que recibe las próximas llamadas |
-| `/sidebar` | Panel lateral: sesión/HCD, contexto, coste, límites de Anthropic y OpenAI Codex, y servidores MCP |
+| `/sidebar` | Panel lateral: sesión/HCD, contexto, coste, límites de Anthropic y OpenAI Codex, y servidores MCP. Los de Anthropic salen de las respuestas del modelo; la consulta propia solo se hace con `PI_GOMEMORY_ANTHROPIC_USAGE=1`. Ante un 429 o resource exhausted, Pi avisa de cambiar de modelo con `/model` |
 | `/sidebar min` | Minimiza o restaura el panel lateral a una fila (también con clic en `[−]` / `[+]`) |
 | `/min` | Atajo de `/sidebar min` |
 | `/tokens` | Muestra u oculta la barra de tokens y coste; el aviso de actualizaciones pasa al pie por defecto de Pi |
