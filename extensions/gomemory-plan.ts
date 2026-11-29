@@ -72,8 +72,15 @@ const INACTIVE = "El modo plan no está activo";
  */
 const BLOCKED_MCP_TOOL = /^(mcp__gomemory__)?hcd_(?!history$)/;
 
+/**
+ * Tools de gomemory que borran datos o equivalen a una modificación (HCD-090).
+ * save_memory, el resto de review_* y pack_* siguen permitidas: registran sin
+ * tocar el repositorio ni las unidades HCD.
+ */
+const BLOCKED_GOMEMORY_TOOL = /^(mcp__gomemory__)?(forget_memory|index_project|review_fix_record|judge_memories)$/;
+
 export function toolBlocked(toolName: string, input: any): string | undefined {
-	if (patterns.tools.includes(toolName) || BLOCKED_MCP_TOOL.test(toolName)) {
+	if (patterns.tools.includes(toolName) || BLOCKED_MCP_TOOL.test(toolName) || BLOCKED_GOMEMORY_TOOL.test(toolName)) {
 		return REASON;
 	}
 	if (toolName === "bash" && bashBlocked(String(input?.command ?? ""))) {
