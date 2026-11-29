@@ -132,7 +132,7 @@ func TestHCD040HistoricPins(t *testing.T) {
 
 // Tarea 1: los pins y sus fuentes apuntan a las versiones validadas. HCD-063
 // sube pi-antigravity a 0.15.0 tras probarlo con la cuenta real; HCD-078 sube
-// pi-cc-extensions a 1.0.22 tras validarla con pins-validate.
+// pi-cc-extensions a 1.0.22 tras validarla con pins-validate, y HCD-087 a 1.0.24.
 func TestHCD040PinsBumped(t *testing.T) {
 	t.Parallel()
 
@@ -143,10 +143,12 @@ func TestHCD040PinsBumped(t *testing.T) {
 			t.Errorf("pi-antigravity %s debe quedar como pin histórico", v)
 		}
 	}
-	if CCExtensionsVersion != "1.0.22" || CCExtensionsSource != "npm:pi-cc-extensions@1.0.22" {
-		t.Errorf("pi-cc-extensions: %s / %s, se espera 1.0.22", CCExtensionsVersion, CCExtensionsSource)
+	if CCExtensionsVersion != "1.0.24" || CCExtensionsSource != "npm:pi-cc-extensions@1.0.24" {
+		t.Errorf("pi-cc-extensions: %s / %s, se espera 1.0.24", CCExtensionsVersion, CCExtensionsSource)
 	}
-	if !isHistoricPin("pi-cc-extensions", "npm:pi-cc-extensions@1.0.21") {
-		t.Error("1.0.21 debe quedar como pin histórico para que uninstall --packages lo retire")
+	for _, v := range []string{"1.0.21", "1.0.22"} {
+		if !isHistoricPin("pi-cc-extensions", "npm:pi-cc-extensions@"+v) {
+			t.Errorf("%s debe quedar como pin histórico para que uninstall --packages lo retire", v)
+		}
 	}
 }

@@ -33,7 +33,7 @@ func runPi(piBin, verb, pkgSource string) ([]byte, error) {
 // Paquetes soportados, fijados a la versión publicada en el catálogo oficial de
 // Pi (pi.dev/packages). Pi no reinstala un paquete fijado a una versión exacta.
 const (
-	CCExtensionsVersion = "1.0.22"
+	CCExtensionsVersion = "1.0.24"
 	CCExtensionsSource  = "npm:pi-cc-extensions@" + CCExtensionsVersion
 )
 
@@ -49,6 +49,7 @@ var historicPins = []struct{ name, source string }{
 	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.16"},
 	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.20"},
 	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.21"},
+	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.22"},
 }
 
 // isHistoricPin indica si source es un pin anterior de pi-gomemory para name.
