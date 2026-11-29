@@ -86,7 +86,9 @@ process.exit(0);
 func TestHCD024NoPolling(t *testing.T) {
 	t.Parallel()
 
+	// Desde HCD-086 la consulta de respaldo solo existe con PI_GOMEMORY_ANTHROPIC_USAGE=1.
 	out := runNodeExt(t, []string{"extensions/gomemory-sidebar.ts"}, hcd024Sidebar+`
+process.env.PI_GOMEMORY_ANTHROPIC_USAGE = "1";
 await commands.sidebar.handler("", ctx);
 await settle();
 for (let i = 0; i < 5; i++) {

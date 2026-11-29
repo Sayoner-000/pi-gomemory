@@ -222,16 +222,19 @@ func TestHCD085DocsUpdated(t *testing.T) {
 	if !strings.Contains(readme, "Retirado en HCD-085") {
 		t.Error("README.md debe explicar la retirada")
 	}
+	// La retirada se publicó en v1.31.0: se busca esa sección, no la primera, para
+	// que una entrada nueva (p. ej. [Unreleased], HCD-086) no rompa la prueba.
 	changelog := readAsset(t, "CHANGELOG.md")
-	head := changelog
-	if i := strings.Index(changelog[1:], "\n## "); i > 0 {
-		if j := strings.Index(changelog[i+2:], "\n## "); j > 0 {
-			head = changelog[:i+2+j]
+	head := ""
+	if i := strings.Index(changelog, "\n## [v1.31.0]"); i >= 0 {
+		head = changelog[i+1:]
+		if j := strings.Index(head[1:], "\n## "); j > 0 {
+			head = head[:j+1]
 		}
 	}
 	for _, want := range []string{"HCD-085", "/tdd", "pi-antigravity", "antigravity-accounts.json"} {
 		if !strings.Contains(head, want) {
-			t.Errorf("la primera entrada de CHANGELOG.md no menciona %q", want)
+			t.Errorf("la entrada v1.31.0 de CHANGELOG.md no menciona %q", want)
 		}
 	}
 }

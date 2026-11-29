@@ -326,10 +326,15 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 	//    OAuth de Google exponía la cuenta a bloqueos.
 
 	// 4a. Límites del plan de Anthropic (conexión OAuth de Pi): % usado y reinicio.
-	if (state.isClaudeProvider && (state.anthropicPlan || state.anthropicPlanError)) {
+	if (state.isClaudeProvider) {
 		lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
 		lines.push(border("│") + padLine(` ${theme.style("▼ Anthropic · plan", { fg: "success", bold: true })}`) + border("│"));
-		if (state.anthropicPlanError) {
+		if (!state.anthropicPlan && !state.anthropicPlanError) {
+			// HCD-086: sin consulta propia, el uso llega con la próxima respuesta del modelo.
+			for (const part of wrapWords("Sin lectura: se actualiza con la próxima respuesta del modelo", innerW - 1, 3)) {
+				lines.push(border("│") + padLine(theme.fg("dim", ` ${part}`)) + border("│"));
+			}
+		} else if (state.anthropicPlanError) {
 			// El error se parte en líneas (no se recorta): la parte accionable suele ir al final.
 			for (const part of wrapWords(state.anthropicPlanError, innerW - 1, 4)) {
 				lines.push(border("│") + padLine(theme.fg("error", ` ${part}`)) + border("│"));
@@ -514,6 +519,21 @@ export function formatProviderDisplayName(ctx: any): string {
 	return raw ? raw.toUpperCase() : "Provider";
 }
 
+/** 429, rate_limit_error o RESOURCE_EXHAUSTED (Gemini/gRPC): límite del proveedor (HCD-086). */
+export function isRateLimitError(text: string): boolean {
+	return /\b429\b|rate[_ ]limit[_ ]error|resource[_ ]exhausted|resource has been exhausted/i.test(text || "");
+}
+
+/** Aviso ante un límite del proveedor: reintentar lo alarga; la salida es /model o actualizar. */
+export const RATE_LIMIT_ADVICE =
+	"Límite del proveedor (429 / resource exhausted): no reintentes; cambia de modelo o proveedor con /model. " +
+	"Si se repite, actualiza Pi y sus plugins con pi-gomemory-setup update.";
+
+/** La consulta propia a Anthropic solo se hace si la persona la activa (HCD-086). */
+export function anthropicUsageFetchEnabled(env: Record<string, string | undefined> = process.env): boolean {
+	return env.PI_GOMEMORY_ANTHROPIC_USAGE === "1";
+}
+
 export function parseCleanQuotaError(rawStderr: string): string {
 	const trimmed = (rawStderr || "").trim();
 	if (!trimmed) return "Error consultando cuota";
@@ -602,7 +622,18 @@ export default function (pi: ExtensionAPI) {
 	const ANTHROPIC_FETCH_RETRY_MS = 5 * 60 * 1000;
 
 	// Fuente principal: cada respuesta de Anthropic trae el uso del plan en sus cabeceras.
-	pi.on("after_provider_response", async (event: any, _ctx: any) => {
+	// HCD-086: un solo aviso por minuto; Pi reintenta y cada intento dispara los eventos.
+	const RATE_LIMIT_NOTICE_MS = 60 * 1000;
+	let lastRateLimitNotice = 0;
+	function adviseRateLimit(ctx: any) {
+		const now = Date.now();
+		if (lastRateLimitNotice && now - lastRateLimitNotice < RATE_LIMIT_NOTICE_MS) return;
+		lastRateLimitNotice = now;
+		ctx?.ui?.notify?.(RATE_LIMIT_ADVICE, "warning");
+	}
+
+	pi.on("after_provider_response", async (event: any, ctx: any) => {
+		if (event?.status === 429) adviseRateLimit(ctx);
 		const plan = planFromRateLimitHeaders(event?.headers);
 		if (!plan) return; // otro proveedor o respuesta sin cabeceras de límite: se conserva la lectura
 		cachedAnthropicPlan = plan;
@@ -612,10 +643,12 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	/**
-	 * Respaldo: una sola consulta a anthropic-usage al abrir el panel, solo si aún no llegó
-	 * ninguna respuesta del modelo. Nunca se sondea (cada 30 s y en cada turno daba HTTP 429).
+	 * Respaldo opcional (HCD-086): una sola consulta a anthropic-usage al abrir el panel, solo
+	 * con PI_GOMEMORY_ANTHROPIC_USAGE=1 y si aún no llegó ninguna respuesta del modelo. Por
+	 * defecto el sidebar no llama por su cuenta a Anthropic. Nunca se sondea (daba HTTP 429).
 	 */
 	async function refreshAnthropicPlanIfNeeded(ctx: any) {
+		if (!anthropicUsageFetchEnabled()) return;
 		if (!isClaude(ctx) || anthropicPlanInflight || anthropicPlanFromHeaders || cachedAnthropicPlan) return;
 		if (lastAnthropicPlanFetch && Date.now() - lastAnthropicPlanFetch < ANTHROPIC_FETCH_RETRY_MS) return;
 		anthropicPlanInflight = true;
@@ -896,7 +929,12 @@ export default function (pi: ExtensionAPI) {
 		requestRender?.();
 	});
 
-	pi.on("agent_end", async (_event: any, ctx: any) => {
+	pi.on("agent_end", async (event: any, ctx: any) => {
+		// Errores dentro del stream (p. ej. RESOURCE_EXHAUSTED) no pasan por after_provider_response.
+		const msgs: any[] = Array.isArray(event?.messages) ? event.messages : [];
+		if (msgs.some((m) => m?.role === "assistant" && m?.stopReason === "error" && isRateLimitError(String(m?.errorMessage ?? "")))) {
+			adviseRateLimit(ctx);
+		}
 		// Fin de corrida de agente: refresca con fuerza el balance final
 		cachedTitle = await fetchTitle(ctx);
 		void refreshClaudeUsageIfNeeded(ctx, true);
