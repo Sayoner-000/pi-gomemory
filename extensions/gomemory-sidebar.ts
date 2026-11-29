@@ -459,9 +459,11 @@ export function shouldRefreshQuota(
 	ttlMs = 30000,
 	backoffMs = 15000,
 ): boolean {
+	// HCD-088 (C-002): con un error vigente el backoff manda aunque el refresco sea
+	// forzado; si no, apertura, heartbeat y eventos de turno lo saltaban tras un 429.
+	if (hasError) return now - lastFetchTime >= backoffMs;
 	if (force) return true;
-	const minInterval = hasError ? backoffMs : ttlMs;
-	return now - lastFetchTime >= minInterval;
+	return now - lastFetchTime >= ttlMs;
 }
 
 export function detectProvider(ctx: any): "antigravity" | "claude" | "opencode" | "codex" | "openai" | "other" {
@@ -577,11 +579,13 @@ export default function (pi: ExtensionAPI) {
 	let lastCodexFetchTime = 0;
 	let codexInflight = false;
 	const CODEX_TTL_MS = 30 * 1000;
+	/** Tras un error de codex-usage (429 incluido) no se consulta antes de esto (HCD-088, Q1). */
+	const CODEX_ERROR_BACKOFF_MS = 5 * 60 * 1000;
 
 	async function refreshCodexQuotaIfNeeded(ctx: any, force = false) {
 		if (!isCodex(ctx) || codexInflight) return;
 		const now = Date.now();
-		if (!shouldRefreshQuota(now, lastCodexFetchTime, force, !!cachedCodexQuotaError, CODEX_TTL_MS, 15000)) {
+		if (!shouldRefreshQuota(now, lastCodexFetchTime, force, !!cachedCodexQuotaError, CODEX_TTL_MS, CODEX_ERROR_BACKOFF_MS)) {
 			return;
 		}
 

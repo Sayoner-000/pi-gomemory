@@ -116,7 +116,15 @@ func FetchAnthropicUsage(piAgentDir string) (*AnthropicUsage, error) {
 }
 
 // anthropicOAuthToken devuelve el access token OAuth vigente de auth.json.
+// Un piAgentDir vacío es ~/.pi/agent, como en codexOAuthToken (HCD-088, C-003).
 func anthropicOAuthToken(piAgentDir string, now time.Time) (string, error) {
+	if piAgentDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		piAgentDir = filepath.Join(home, ".pi", "agent")
+	}
 	path := filepath.Join(piAgentDir, "auth.json")
 	data, err := os.ReadFile(path)
 	if err != nil {

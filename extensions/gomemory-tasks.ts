@@ -66,7 +66,7 @@ export interface TaskActivityTracker {
 	setScrollStart(start: number | null): void;
 }
 
-/** Frames del spinner de /tdd (gomemory-tdd.ts): misma animación en ambos paneles (HCD-057). */
+/** Frames del spinner de /tasks para la tarea en curso (HCD-057). */
 export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SPINNER_INTERVAL_MS = 80;
 
