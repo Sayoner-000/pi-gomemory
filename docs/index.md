@@ -20,7 +20,7 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
 [Notas de v1.32.0](releases/v1.32.0.md)
-`/sidebar` deja de consultar por su cuenta el uso del plan en `api.anthropic.com` (opcional con `PI_GOMEMORY_ANTHROPIC_USAGE=1`) y Pi avisa ante un 429 o resource exhausted de cambiar de modelo con `/model` y actualizar Pi (HCD-086).
+`/sidebar` deja de consultar por su cuenta el uso del plan en `api.anthropic.com` (opcional con `PI_GOMEMORY_ANTHROPIC_USAGE=1`) y Pi avisa ante un 429 o resource exhausted de cambiar de modelo con `/model` y actualizar Pi (HCD-086). Fija `pi-cc-extensions` en 1.0.24 tras validarla (HCD-087).
 
 [Notas de v1.31.0](releases/v1.31.0.md)
 Retira `/tdd` y la integración con Antigravity (plugin, cuota de `/sidebar`, `usage` y guard), y limpia al actualizar lo que dejaron versiones anteriores sin tocar lo que editaste (HCD-085).

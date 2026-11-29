@@ -6,13 +6,14 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [v1.32.0] - 2026-11-29
 
-`/sidebar` deja de hacer peticiones propias a Anthropic con el token OAuth de tu suscripción, y Pi avisa qué hacer cuando un proveedor te limita.
+`/sidebar` deja de hacer peticiones propias a Anthropic con el token OAuth de tu suscripción, Pi avisa qué hacer cuando un proveedor te limita y `pi-cc-extensions` sube a 1.0.24.
 
 ### Added
 - Aviso ante un HTTP 429 o un error de límite del proveedor (`rate_limit_error`, `RESOURCE_EXHAUSTED`). Pide no reintentar, cambiar de modelo o de proveedor con `/model` y, si se repite, actualizar Pi y sus plugins con `pi-gomemory-setup update`. Sale como mucho una vez por minuto, aunque Pi reintente (HCD-086).
 
 ### Changed
 - `/sidebar` ya no llama a `api.anthropic.com/api/oauth/usage` al abrirse. El uso del plan sale solo de las cabeceras de las respuestas del modelo, y hasta la primera el bloque indica que se actualizará con la próxima. La consulta de respaldo sigue disponible con `PI_GOMEMORY_ANTHROPIC_USAGE=1` (HCD-086).
+- `pi-cc-extensions` 1.0.24 pasa a ser la versión fijada, la última que publica npm, después de validarla con `pins-validate` e instalarla con Pi en un directorio aislado. `uninstall --packages` sigue reconociendo el pin anterior, 1.0.22 (HCD-087).
 
 ## [v1.31.0] - 2026-11-26
 
