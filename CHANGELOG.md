@@ -4,7 +4,9 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v1.32.3] - 2026-11-29
+
+`/plan` bloquea también las tools de gomemory que borran datos o equivalen a una modificación.
 
 ### Changed
 - `/plan` bloquea también las tools de gomemory que borran datos o equivalen a una modificación: `forget_memory`, `index_project`, `review_fix_record` y `judge_memories`, con o sin el prefijo `mcp__gomemory__` y también desde codemode. `save_memory`, el resto de `review_*` y `pack_*` siguen permitidas (HCD-090).

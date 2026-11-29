@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.32.3](releases/v1.32.3.md)
+`/plan` bloquea también `forget_memory`, `index_project`, `review_fix_record` y `judge_memories`; `save_memory`, el resto de `review_*` y `pack_*` siguen permitidas (HCD-090).
+
 [Notas de v1.32.2](releases/v1.32.2.md)
 `/plan` bloquea las órdenes que modifican en cualquier línea del comando o entre comillas invertidas, y toda tool MCP `hcd_*` salvo `hcd_history`. `deps-update` ya no anuncia «al día» sin leer la versión instalada, y `install` conserva los enlaces de skills de la persona (HCD-089).
 
