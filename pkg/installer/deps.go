@@ -410,6 +410,14 @@ func DepsStatusFor(cachePath string, probes []DepProbe) []DepState {
 // effectiveDepState aplica los comandos de confianza, el pin compilado y la
 // versión local antes de comparar o diagnosticar el estado (HCD-042, F-01).
 func effectiveDepState(d DepState, p DepProbe) DepState {
+	d, _ = effectiveDepStateLive(d, p)
+	return d
+}
+
+// effectiveDepStateLive es effectiveDepState e indica además si el probe tiene
+// lector y no pudo leer la versión instalada: en ese caso Current sigue siendo
+// la de la caché y no está confirmada (HCD-089, A-001).
+func effectiveDepStateLive(d DepState, p DepProbe) (DepState, bool) {
 	d.Update, d.Manual = p.Update, p.Manual
 	for _, pin := range PinnedPackages() {
 		if d.Name == pin.Name {
@@ -417,24 +425,32 @@ func effectiveDepState(d DepState, p DepProbe) DepState {
 			break
 		}
 	}
-	if cur := liveVersion(p); cur != "" {
+	cur, err := readLiveVersion(p)
+	if cur != "" {
 		d.Current = cur
 	}
-	return d
+	return d, err != nil
 }
 
 // liveVersion lee la versión instalada con el probe; "" si no hay lector o falla.
 func liveVersion(p DepProbe) string {
+	v, _ := readLiveVersion(p)
+	return v
+}
+
+// readLiveVersion lee la versión instalada con el probe. Sin lector devuelve
+// "" sin error; un fallo del lector se devuelve como error.
+func readLiveVersion(p DepProbe) (string, error) {
 	if p.Current == nil {
-		return ""
+		return "", nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), liveVersionTimeout)
 	defer cancel()
 	v, err := p.Current(ctx)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return v
+	return v, nil
 }
 
 // RunDepsUpdate actualiza lo desactualizado con los comandos de los probes y
@@ -458,12 +474,15 @@ func RunDepsUpdate(cachePath string, probes []DepProbe, stdout, stderr io.Writer
 	var outdated []DepState
 	for _, p := range probes {
 		d, ok := states[p.Name]
+		liveFailed := false
 		if ok {
-			d = effectiveDepState(d, p)
+			d, liveFailed = effectiveDepStateLive(d, p)
 		}
 		reason := d.Error
 		if !ok {
 			reason = "sin datos en la caché"
+		} else if reason == "" && liveFailed {
+			reason = "no se pudo leer la versión instalada"
 		} else if reason == "" {
 			_, currentOK := parseSemver(d.Current)
 			_, latestOK := parseSemver(d.Latest)

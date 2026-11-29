@@ -65,13 +65,15 @@ export const PLAN_SECTION = "gomemory-plan";
 const REASON = "Modo plan activo: no se permiten modificaciones. Usa /plan off para salir.";
 const INACTIVE = "El modo plan no está activo";
 
-const BLOCKED_MCP_TOOLS = new Set([
-	"hcd_rename",
-	"mcp__gomemory__hcd_rename",
-]);
+/**
+ * Tools MCP de HCD que modifican estado: toda `hcd_*` de gomemory (con o sin el
+ * prefijo `mcp__gomemory__`, también desde codemode) salvo `hcd_history`, que
+ * solo lee. Por patrón y no por lista, para cubrir las que gomemory añada (HCD-089).
+ */
+const BLOCKED_MCP_TOOL = /^(mcp__gomemory__)?hcd_(?!history$)/;
 
 export function toolBlocked(toolName: string, input: any): string | undefined {
-	if (patterns.tools.includes(toolName) || BLOCKED_MCP_TOOLS.has(toolName)) {
+	if (patterns.tools.includes(toolName) || BLOCKED_MCP_TOOL.test(toolName)) {
 		return REASON;
 	}
 	if (toolName === "bash" && bashBlocked(String(input?.command ?? ""))) {

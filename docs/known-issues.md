@@ -35,7 +35,7 @@ La [auditoría ACR/ADM de v1.15.1](audits/2026-11-18-acr-adm-v1.15.1.md) encontr
 | Caso | Estado documentado | Medida recomendada |
 |---|---|---|
 | Codemode modifica settings antes de validar o escribir MCP | **Corregido** en v1.15.1 (C-001): se restauran `settings.json` y `mcp.json` si la conmutación falla | En v1.15.0, respalda los archivos y comprueba `codemode status` si la orden falla; corrige el JSON o los permisos y repite la orden |
-| deps-update reutiliza la versión de caché si falla el sondeo local | Abierto: puede anunciar «al día» sin confirmar la versión actual | Ejecuta `deps-refresh` y verifica por separado el binario instalado si hubo errores de lectura |
+| deps-update reutiliza la versión de caché si falla el sondeo local | **Corregido** por HCD-089: un componente cuya versión instalada no se puede leer queda como estado desconocido y no se anuncia «al día» | Si aparece «no se pudo leer la versión instalada», comprueba el binario y ejecuta `deps-refresh` |
 | /plan activa el bloqueo después de cargar el método | Preexistente y abierto; la carga puede dejar una ventana sin bloqueo | Activa `/plan` cuando el agente esté inactivo; no lo trates como un aislamiento de seguridad |
 | /plan conserva su estado al cambiar de sesión | Política pendiente de aclarar | Comprueba el indicador PLAN y desactívalo explícitamente con `/plan run` cuando corresponda |
 | Selección explícita defaultTools vacía, absoluta o con modificadores | No se garantiza preservar toda la semántica de selecciones personalizadas al conmutar codemode | Revisa defaultTools antes y después si lo personalizaste; status comprueba marcadores, no todas las reglas efectivas de Pi |

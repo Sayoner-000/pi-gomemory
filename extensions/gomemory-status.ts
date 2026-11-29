@@ -110,7 +110,7 @@ export default function (pi: ExtensionAPI) {
 
 	/**
 	 * Consulta el estado de la última comprobación (rápido, local), refresca en
-	 * segundo plano (red, respeta la caché de 24 h) y vuelve a consultar: una
+	 * segundo plano (red, respeta la caché de 1 h) y vuelve a consultar: una
 	 * release nueva aparece en la misma apertura sin retrasar el arranque.
 	 */
 	async function checkUpdates(ctx: any) {

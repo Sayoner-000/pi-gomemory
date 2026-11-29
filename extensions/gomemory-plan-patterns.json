@@ -5,20 +5,20 @@
     "\\d>&\\d"
   ],
   "block": [
-    "(^|[;&|(]|&&|\\|\\|)\\s*(sudo\\s+)?(rm|mv|cp|mkdir|touch|chmod|chown|ln|tee|rmdir|truncate|unlink|install|rsync|patch)(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*(sudo\\s+)?(bash|sh|zsh)\\s+-c(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*(sudo\\s+)?(python|python3|node|perl|ruby)\\s+.*(-[a-zA-Z]*[ce])(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*(sudo\\s+)?(xargs|env|make)(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*find\\s+.*(-delete|-exec)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*dd\\s+.*of=",
-    "(^|[;&|(]|&&|\\|\\|)\\s*(curl|wget)\\s+.*(-o|-O)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*(sudo\\s+)?(rm|mv|cp|mkdir|touch|chmod|chown|ln|tee|rmdir|truncate|unlink|install|rsync|patch)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*(sudo\\s+)?(bash|sh|zsh)\\s+-c(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*(sudo\\s+)?(python|python3|node|perl|ruby)\\s+.*(-[a-zA-Z]*[ce])(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*(sudo\\s+)?(xargs|env|make)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*find\\s+.*(-delete|-exec)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*dd\\s+.*of=",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*(curl|wget)\\s+.*(-o|-O)(\\s|$)",
     "\\|\\s*(sudo\\s+)?tee(\\s|$)",
     "(^|[^<>&0-9])>>?\\s*[^\\s&>]",
-    "(^|[;&|(]|&&|\\|\\|)\\s*sed\\s+(-[a-zA-Z]*i|--in-place)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*git\\s+(commit|push|reset|checkout|switch|merge|rebase|add|rm|mv|restore|stash|cherry-pick|tag|apply|clean|pull)(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*(npm|pnpm|yarn|bun)\\s+(install|i|add|remove|uninstall|update|ci)(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*go\\s+(mod\\s+tidy|get|install|build\\s+.*-o)(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*mem\\s+hcd\\s+(start|clarify|approve|verify|close|cancel|promote|rename)(\\s|$)",
-    "(^|[;&|(]|&&|\\|\\|)\\s*codegraph\\s+index(\\s|$)"
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*sed\\s+(-[a-zA-Z]*i|--in-place)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*git\\s+(commit|push|reset|checkout|switch|merge|rebase|add|rm|mv|restore|stash|cherry-pick|tag|apply|clean|pull)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*(npm|pnpm|yarn|bun)\\s+(install|i|add|remove|uninstall|update|ci)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*go\\s+(mod\\s+tidy|get|install|build\\s+.*-o)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*mem\\s+hcd\\s+(start|clarify|approve|verify|close|cancel|promote|rename)(\\s|$)",
+    "(^|[;&|(\\n\\r`]|&&|\\|\\|)\\s*codegraph\\s+index(\\s|$)"
   ]
 }

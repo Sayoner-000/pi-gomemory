@@ -102,9 +102,17 @@ func TestHCD041DepsUpdateUnknown(t *testing.T) {
 	dir := t.TempDir()
 	// Desde HCD-085 pi-cc-extensions es el único paquete fijado: hace de atrasado.
 	writeFile(t, filepath.Join(dir, "npm", "node_modules", "pi-cc-extensions", "package.json"), `{"version":"0.0.1"}`)
+	// codebase-memory-mcp no está instalado hasta el último caso: con la versión
+	// instalada ilegible deps-update no puede decir «al día» (HCD-089, A-001).
+	cbmInstalled := false
 	probes := append(hcd039PinnedProbes(dir), DepProbe{
-		Name:    "codebase-memory-mcp",
-		Current: func(context.Context) (string, error) { return "", os.ErrNotExist },
+		Name: "codebase-memory-mcp",
+		Current: func(context.Context) (string, error) {
+			if cbmInstalled {
+				return "1.0.0", nil
+			}
+			return "", os.ErrNotExist
+		},
 		Manual:  "https://example.invalid",
 	})
 	run := func(t *testing.T, cache string) (int, string, string, string) {
@@ -160,6 +168,10 @@ func TestHCD041DepsUpdateUnknown(t *testing.T) {
 	// DepsStatusFor relee el paquete local, no confía en Current de la caché.
 	writeFile(t, filepath.Join(dir, "npm", "node_modules", "pi-cc-extensions", "package.json"), `{"version":"`+CCExtensionsVersion+`"}`)
 	full := cacheWith(t, `{"checked_at":"2026-11-17T09:30:00Z","deps":[`+healthy+`,{"name":"codebase-memory-mcp","current":"1.0.0","latest":"1.0.0"}]}`)
+	if rc, out, errOut, _ := run(t, full); rc != 1 || strings.Contains(out, "al día") || !strings.Contains(errOut, "codebase-memory-mcp: estado desconocido (no se pudo leer la versión instalada)") {
+		t.Errorf("con la versión instalada ilegible no dice «al día»: rc=%d out=%q err=%q", rc, out, errOut)
+	}
+	cbmInstalled = true
 	if rc, out, _, calls := run(t, full); rc != 0 || !strings.Contains(out, "están al día") || calls != "" {
 		t.Errorf("con todo conocido y al día dice «al día» y sale con 0: rc=%d out=%q calls=%q", rc, out, calls)
 	}

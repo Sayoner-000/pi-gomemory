@@ -118,8 +118,14 @@ func SyncSkillRepo(assets fs.FS, home string) (SkillRepoResult, error) {
 	}
 	entries, _ := os.ReadDir(repo)
 	for _, e := range entries {
-		if _, ok := owner[e.Name()]; !ok && e.Type()&os.ModeSymlink == 0 && e.IsDir() {
-			owner[e.Name()] = SkillRepoSetting // carpeta propia de la persona
+		if _, ok := owner[e.Name()]; ok {
+			continue
+		}
+		link := e.Type()&os.ModeSymlink != 0
+		// Carpeta propia de la persona, o enlace suyo que no apunta a las fuentes
+		// del anfitrión: no se sustituye y se avisa como colisión (HCD-089, A-002).
+		if (!link && e.IsDir()) || (link && !hostSourceLink(filepath.Join(repo, e.Name()), home)) {
+			owner[e.Name()] = SkillRepoSetting
 		}
 	}
 
@@ -155,23 +161,29 @@ func SyncSkillRepo(assets fs.FS, home string) (SkillRepoResult, error) {
 		// Solo borrar enlaces huérfanos cuyo destino esté bajo las fuentes del anfitrión (hostSkillSources),
 		// nunca enlaces creados voluntariamente por la persona apuntando a otros lugares.
 		p := filepath.Join(repo, e.Name())
-		if target, err := os.Readlink(p); err == nil {
-			isHostSource := false
-			for _, src := range hostSkillSources {
-				if isUnder(target, expandHome(src, home)) {
-					isHostSource = true
-					break
-				}
-			}
-			if !isHostSource {
-				continue
-			}
+		if _, err := os.Readlink(p); err == nil && !hostSourceLink(p, home) {
+			continue
 		}
 		if err := os.Remove(p); err != nil {
 			return res, err
 		}
 	}
 	return res, nil
+}
+
+// hostSourceLink indica si el enlace p apunta bajo alguna de las fuentes del
+// anfitrión (hostSkillSources): solo esos enlaces los gestiona SyncSkillRepo.
+func hostSourceLink(p, home string) bool {
+	target, err := os.Readlink(p)
+	if err != nil {
+		return false
+	}
+	for _, src := range hostSkillSources {
+		if isUnder(target, expandHome(src, home)) {
+			return true
+		}
+	}
+	return false
 }
 
 // RegisterSkillRepo hace que Pi cargue el repositorio central: lo registra en

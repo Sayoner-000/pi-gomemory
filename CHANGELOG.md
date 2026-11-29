@@ -4,6 +4,14 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Fixed
+- `/plan` bloquea las órdenes que modifican aunque vayan en una segunda línea del comando (`\n` o `\r`) o entre comillas invertidas. Antes, `echo hola` seguido de `rm -rf ...` en la línea siguiente, `git commit` o `mem hcd close` pasaban sin bloqueo (HCD-089).
+- `/plan` bloquea por patrón toda tool MCP de HCD de gomemory (`hcd_*` y `mcp__gomemory__hcd_*`, también desde codemode) salvo `hcd_history`, que solo lee. Antes solo bloqueaba `hcd_rename`, y una tool de HCD nueva habría pasado sin bloqueo (HCD-089).
+- `pi-gomemory-setup deps-update` ya no anuncia «al día» cuando no puede leer la versión instalada de un componente: lo marca como estado desconocido y pide `deps-refresh`, en lugar de dar por buena la versión que quedaba en la caché (HCD-089).
+- `install` y `update` ya no sustituyen un enlace de `~/.pi-gomemory/skills` que apunte fuera de las carpetas de skills de los agentes. Lo conservan y avisan de la colisión si coincide en nombre con una skill del anfitrión (HCD-089).
+
 ## [v1.32.1] - 2026-11-29
 
 Corrige tres hallazgos del ACR sobre v1.32.0. El principal: tras un 429, `/sidebar` seguía consultando la cuota de Codex en cada evento.
