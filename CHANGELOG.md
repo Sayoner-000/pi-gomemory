@@ -4,6 +4,14 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
+## [v1.32.1] - 2026-11-29
+
+Corrige tres hallazgos del ACR sobre v1.32.0. El principal: tras un 429, `/sidebar` seguía consultando la cuota de Codex en cada evento.
+
+### Fixed
+- Tras un error de `codex-usage`, incluido un HTTP 429, `/sidebar` espera 5 minutos antes de volver a consultar la cuota de Codex. Antes, abrir el panel, el heartbeat de 30 s y cada `turn_end`, `agent_end` o `model_select` forzaban una consulta nueva a la API de ChatGPT con tu token OAuth, porque el refresco forzado saltaba el backoff de 15 s. Sin error, el refresco forzado de cada turno sigue igual (HCD-088).
+- `anthropicOAuthToken` usa `~/.pi/agent` cuando recibe un directorio vacío, como ya hacía el token de Codex (HCD-088).
+
 ## [v1.32.0] - 2026-11-29
 
 `/sidebar` deja de hacer peticiones propias a Anthropic con el token OAuth de tu suscripción, Pi avisa qué hacer cuando un proveedor te limita y `pi-cc-extensions` sube a 1.0.24.

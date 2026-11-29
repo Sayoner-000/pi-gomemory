@@ -96,7 +96,7 @@ pi-gomemory ya no instala `pi-antigravity`, ni consulta la cuota de Google con e
 
 El cliente tiene un timeout de 10 segundos y un máximo de respuesta de 1 MiB. Solo acepta HTTP 200 y devuelve errores explícitos para autenticación, frecuencia, formato o ventanas ausentes. No refresca ni escribe credenciales. El DTO expone el plan y las ventanas primaria/secundaria con porcentaje usado y reinicio.
 
-`gomemory-sidebar.ts` detecta el proveedor Codex y ejecuta el subcomando mediante `pi.exec`. Conserva una caché de cuota o error y una guarda de consulta en curso. Los eventos y el heartbeat de 30 segundos fuerzan el refresco; no debe interpretarse el TTL como un máximo de una petición cada 30 segundos. La presentación transforma porcentaje usado en restante, sin cambiar la respuesta JSON del CLI.
+`gomemory-sidebar.ts` detecta el proveedor Codex y ejecuta el subcomando mediante `pi.exec`. Conserva una caché de cuota o error y una guarda de consulta en curso. Sin error, los eventos y el heartbeat de 30 segundos fuerzan el refresco, así que el TTL no es un máximo de una petición cada 30 segundos. Con un error vigente, incluido un 429, `shouldRefreshQuota` aplica el backoff de 5 minutos (`CODEX_ERROR_BACKOFF_MS`) aunque el refresco venga forzado (HCD-088). La presentación transforma porcentaje usado en restante, sin cambiar la respuesta JSON del CLI.
 
 ## Interfaz visual y extensiones
 

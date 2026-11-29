@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.32.1](releases/v1.32.1.md)
+Tras un error de `codex-usage`, incluido un 429, `/sidebar` espera 5 minutos antes de volver a consultar la cuota de Codex, aunque el refresco venga forzado. También corrige el directorio por defecto del token de Anthropic y un comentario obsoleto de `/tasks` (HCD-088).
+
 [Notas de v1.32.0](releases/v1.32.0.md)
 `/sidebar` deja de consultar por su cuenta el uso del plan en `api.anthropic.com` (opcional con `PI_GOMEMORY_ANTHROPIC_USAGE=1`) y Pi avisa ante un 429 o resource exhausted de cambiar de modelo con `/model` y actualizar Pi (HCD-086). Fija `pi-cc-extensions` en 1.0.24 tras validarla (HCD-087).
 
