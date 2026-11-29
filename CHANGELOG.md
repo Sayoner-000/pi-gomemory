@@ -4,7 +4,9 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
-## [Unreleased]
+## [v1.32.2] - 2026-11-29
+
+Corrige los hallazgos del ACR sobre v1.32.1. El principal: `/plan` dejaba pasar órdenes que modifican si iban en una segunda línea del comando.
 
 ### Fixed
 - `/plan` bloquea las órdenes que modifican aunque vayan en una segunda línea del comando (`\n` o `\r`) o entre comillas invertidas. Antes, `echo hola` seguido de `rm -rf ...` en la línea siguiente, `git commit` o `mem hcd close` pasaban sin bloqueo (HCD-089).

@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.32.2](releases/v1.32.2.md)
+`/plan` bloquea las órdenes que modifican en cualquier línea del comando o entre comillas invertidas, y toda tool MCP `hcd_*` salvo `hcd_history`. `deps-update` ya no anuncia «al día» sin leer la versión instalada, y `install` conserva los enlaces de skills de la persona (HCD-089).
+
 [Notas de v1.32.1](releases/v1.32.1.md)
 Tras un error de `codex-usage`, incluido un 429, `/sidebar` espera 5 minutos antes de volver a consultar la cuota de Codex, aunque el refresco venga forzado. También corrige el directorio por defecto del token de Anthropic y un comentario obsoleto de `/tasks` (HCD-088).
 
