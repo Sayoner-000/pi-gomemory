@@ -241,6 +241,19 @@ La suite de Go ejecuta las extensiones de Pi con Node.js; requiere `node` en el 
 ## Documentación
 
 - [Guía HTML v1.15](docs/Guia-PI-GOMEMORY-v1.15.html): instalación, contexto por sesión y referencia de comandos
+- [Notas de v1.33.0](docs/releases/v1.33.0.md): el launcher deja la compresión de contexto en `max` en los proyectos que no eligieron otro nivel; `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo desactiva (HCD-091)
+- [Notas de v1.32.3](docs/releases/v1.32.3.md): `/plan` bloquea también `forget_memory`, `index_project`, `review_fix_record` y `judge_memories` (HCD-090)
+- [Notas de v1.32.2](docs/releases/v1.32.2.md): `/plan` bloquea órdenes que modifican en cualquier línea del comando y las tools `hcd_*` salvo `hcd_history` (HCD-089)
+- [Notas de v1.32.1](docs/releases/v1.32.1.md): `/sidebar` espera 5 minutos tras un error de la cuota de Codex antes de volver a consultarla (HCD-088)
+- [Notas de v1.32.0](docs/releases/v1.32.0.md): `/sidebar` deja de consultar por su cuenta el uso del plan de Anthropic, aviso ante un 429 y `pi-cc-extensions` en 1.0.24 (HCD-086, HCD-087)
+- [Notas de v1.31.0](docs/releases/v1.31.0.md): retira `/tdd` y la integración con Antigravity (HCD-085)
+- [Notas de v1.30.0](docs/releases/v1.30.0.md): skills externas de skills.sh (`impeccable`, `frontend-design`, `playwright-cli`) y `gitlab-release` embebida (HCD-084)
+- [Notas de v1.29.3](docs/releases/v1.29.3.md): siete correcciones de validación y robustez en instalador, contexto y script de release (HCD-083)
+- [Notas de v1.29.2](docs/releases/v1.29.2.md): la skill ACR se instala con finales de línea LF y se retira `constitution.md`
+- [Notas de v1.29.1](docs/releases/v1.29.1.md): `skills-sync --restore` no actúa con pi-gomemory desinstalado y `doctor` trata `codegraph` como `INFO` en modo lite
+- [Notas de v1.29.0](docs/releases/v1.29.0.md): adaptación a gomemory 2.59.0, comprobación de skills al iniciar Pi y `skills-sync --restore`
+- [Notas de v1.28.0](docs/releases/v1.28.0.md): retira codebase-memory-mcp; CodeGraph queda como único grafo externo
+- [Notas de v1.27.0](docs/releases/v1.27.0.md): foco y colores de `/tasks`, protocolo de impacto con `codegraph` y refresco automático de `mem code-refresh`
 - [Notas de v1.26.1](docs/releases/v1.26.1.md): `pi-cc-extensions` fijado en 1.0.22 (HCD-078)
 - [Notas de v1.26.0](docs/releases/v1.26.0.md): catálogo único de componentes, `sync`, herdr opcional, selector en la terminal, `/componentes` en Pi e `install.sh` sobre la última release (HCD-076)
 - [Notas de v1.25.1](docs/releases/v1.25.1.md): correcciones del ACR de v1.25.0 en launcher, doctor, caché de dependencias y modo plan (HCD-075)
