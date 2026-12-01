@@ -84,8 +84,16 @@ func TestHCD064SignalKillsChildGroup(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Errorf("el instalador hijo (pid %d) siguió vivo tras SIGTERM", childPID)
 	}
-	if err := syscall.Kill(-childPID, 0); !errors.Is(err, syscall.ESRCH) {
-		t.Errorf("el grupo de procesos -%d sigue vivo tras SIGTERM: %v", childPID, err)
+	// done llega al recoger al líder; el resto del grupo, ya con SIGKILL,
+	// cuenta como miembro hasta que init recoge sus zombis (HCD-092).
+	var groupErr error
+	for groupDeadline := time.Now().Add(3 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if groupErr = syscall.Kill(-childPID, 0); errors.Is(groupErr, syscall.ESRCH) || time.Now().After(groupDeadline) {
+			break
+		}
+	}
+	if !errors.Is(groupErr, syscall.ESRCH) {
+		t.Errorf("el grupo de procesos -%d sigue vivo 3 s después de SIGTERM: %v", childPID, groupErr)
 	}
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("el temporal %s debe borrarse: %v", dir, err)
