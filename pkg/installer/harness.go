@@ -73,6 +73,24 @@ if ! command -v pi &>/dev/null; then
   exit 1
 fi
 
+# 3d. Compresión de contexto max por defecto (HCD-091). mem guarda el ajuste
+#     por proyecto en <raíz git>/.memory/settings.json: solo se aplica si el
+#     proyecto ya está inicializado y la persona no eligió un nivel. Se
+#     desactiva con PI_GOMEMORY_COMPRESSION_DEFAULT, con la regla de HCD-037.
+compression_default_disabled() {
+  local v="${PI_GOMEMORY_COMPRESSION_DEFAULT:-}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  v="$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')"
+  [ -n "$v" ] && [ "$v" != "0" ] && [ "$v" != "false" ]
+}
+if ! compression_default_disabled && command -v mem &>/dev/null; then
+  MEM_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  if [ -d "${MEM_ROOT}/.memory" ] && ! grep -q '"context_compression_level"' "${MEM_ROOT}/.memory/settings.json" 2>/dev/null; then
+    (cd "${MEM_ROOT}" && mem settings --compression-level=max >/dev/null 2>&1) || true
+  fi
+fi
+
 # 4. Cargar contexto de gomemory si estamos en un proyecto inicializado
 GOMEMORY_ARGS=()
 if [ -f ".gomemory/memories.db" ] && command -v mem &>/dev/null; then

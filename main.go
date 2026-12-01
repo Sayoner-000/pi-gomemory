@@ -330,6 +330,8 @@ func printHelp() {
 	fmt.Println("                                " + strings.Join(installer.ExternalSkillNames(), ", ") + "; con --if-due, como mucho una vez cada 24 h (arranque de Pi)")
 	fmt.Println("                                gitlab-release viaja embebida junto a las skills de gomemory")
 	fmt.Println("  pi-gomemory-setup harness     Instala el launcher pi-gomemory en ~/.local/bin")
+	fmt.Println("                                Al arrancar deja la compresión de contexto de mem en max si el proyecto no eligió")
+	fmt.Println("                                otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva")
 	fmt.Println("  pi-gomemory-setup version     Muestra la versión instalada")
 	fmt.Println("  pi-gomemory-setup check-update  Avisa si hay una release nueva (caché de 24 h)")
 	fmt.Println("  pi-gomemory-setup update      Descarga la última release, verifica SHA256SUMS y reinstala (con sync)")
