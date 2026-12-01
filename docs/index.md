@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.33.0](releases/v1.33.0.md)
+El launcher deja la compresión de contexto de gomemory en `max` en los proyectos que no eligieron otro nivel; `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo desactiva (HCD-091).
+
 [Notas de v1.32.3](releases/v1.32.3.md)
 `/plan` bloquea también `forget_memory`, `index_project`, `review_fix_record` y `judge_memories`; `save_memory`, el resto de `review_*` y `pack_*` siguen permitidas (HCD-090).
 

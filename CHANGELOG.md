@@ -4,6 +4,13 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
+## [v1.33.0] - 2026-12-01
+
+La compresión de contexto de gomemory pasa a `max` por defecto en los proyectos que abres con el launcher.
+
+### Changed
+- Al arrancar en un proyecto con `.memory/` en la raíz git, el launcher `pi-gomemory` ejecuta `mem settings --compression-level=max` si el proyecto aún no tiene un nivel elegido. Si ya fijaste uno con `mem settings`, se queda como está, y en carpetas sin `.memory/` no se crea nada. Para desactivarlo, `PI_GOMEMORY_COMPRESSION_DEFAULT=1`; vacía, `0` o `false` lo dejan activo, como `PI_GOMEMORY_NO_UPDATE_CHECK`. Codemode sigue en híbrido por defecto (HCD-091).
+
 ## [v1.32.3] - 2026-11-29
 
 `/plan` bloquea también las tools de gomemory que borran datos o equivalen a una modificación.

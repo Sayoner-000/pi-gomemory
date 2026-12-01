@@ -42,6 +42,8 @@ Comandos:
   skills-update Instala o actualiza impeccable, frontend-design y playwright-cli desde skills.sh (npx skills)
                 --if-due: solo actúa si pasaron 24 h desde la última revisión (respeta PI_GOMEMORY_NO_UPDATE_CHECK)
   harness       Genera el launcher pi-gomemory en ~/.local/bin (o PI_GOMEMORY_BIN_DIR)
+                Al arrancar deja la compresión de contexto de mem en max si el proyecto no eligió
+                otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva
   version       Muestra la versión instalada
   deps-status   Lista los componentes desactualizados frente a la versión instalada real (sale con 10)
   deps-update   Actualiza los componentes desactualizados (las herramientas, en un solo sync)
@@ -94,6 +96,8 @@ Durante una sesión interactiva de Pi:
 
 ### Banner de inicio
 Al abrir Pi con `pi-gomemory`, la cabecera muestra la versión de pi-gomemory y la de gomemory instalada. El launcher las exporta en `PI_GOMEMORY_RUNNING_VERSION` (de `pi-gomemory-setup version`) y `GOMEMORY_INSTALLED_VERSION` (de `mem --version`). Las lee después de la pregunta de actualización, así que si aceptas actualizar al arrancar ya ves las versiones nuevas. Si falta alguna, se omite. Debajo del lema va el estado del modo plan (ver más abajo). Con `NO_COLOR` se dibuja sin colores.
+
+Antes de abrir Pi, el launcher también revisa la compresión de contexto de gomemory. Si el proyecto tiene `.memory/` en su raíz git y en `.memory/settings.json` no aparece `context_compression_level`, ejecuta `mem settings --compression-level=max` sin mostrar nada. Un nivel que ya hayas elegido se respeta, y en carpetas sin `.memory/` no se crea nada. `PI_GOMEMORY_COMPRESSION_DEFAULT=1` desactiva este paso; vacía, `0` o `false` lo dejan activo (desde v1.33.0, HCD-091).
 
 Pi solo admite una cabecera. Si pi-cc-extensions tiene `showStartupHeader: true`, su cabecera sustituye al banner; por eso `pi-gomemory-setup install` (y `update`) fija esa clave en `false` en cada instalación, y `pi-gomemory-setup doctor` avisa en «Banner gomemory» si vuelve a activarse (por ejemplo desde `/ccstyle`).
 

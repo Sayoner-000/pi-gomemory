@@ -111,6 +111,8 @@ Desde v1.23.2, `install` y `update` avisan si el modo queda `parcial` (con `code
 
 Después de instalar, usa `/reload` o abre una sesión nueva. `gomemory-context.ts` consulta `mem context` con el directorio del proyecto, espera hasta tres segundos y añade el contexto al prompt. No necesitas iniciar Pi desde el launcher para que se ejecute esta extensión. Si falla, se muestra una advertencia; usa `get_context()` o `mem context` para recuperar la memoria.
 
+El nivel de compresión de ese contexto es un ajuste de cada proyecto en `mem`. Desde v1.33.0, el launcher lo pone en `max` al arrancar en un proyecto con `.memory/` que no tenga un nivel elegido, y respeta el que hayas fijado con `mem settings`. `install` no lo cambia porque no escribe en el directorio actual. Para desactivarlo, exporta `PI_GOMEMORY_COMPRESSION_DEFAULT=1`.
+
 ## Repositorio de skills
 
 `pi-gomemory-setup install` reúne las skills en `~/.pi-gomemory/skills` y registra solo esa carpeta en el array `skills` de `~/.pi/agent/settings.json`, sin tocar el resto de tu configuración. Las 21 skills embebidas (las 20 de gomemory y `gitlab-release`) se copian adaptadas para Pi y siempre ganan; si `mem` instaló su propia copia de una skill en otro agente, se usa esa. Las de los demás agentes se enlazan, en este orden de prioridad: `~/.agents/skills`, `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills` y `~/.gemini/skills`. No se copia ni se modifica ninguna skill de otro agente. El launcher vuelve a sincronizar en cada arranque (`pi-gomemory-setup skills-sync`) y `pi-gomemory-setup doctor` muestra el total y las colisiones resueltas.
