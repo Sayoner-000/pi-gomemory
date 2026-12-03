@@ -146,7 +146,9 @@ export default function (pi: ExtensionAPI) {
 	shared.set(false);
 
 	function planOn(ctx: any) {
-		method = loadMethod(ctx.cwd);
+		const cwd = ctx.cwd;
+		// Publica la promesa que activa la guardia antes de entrar en pi.exec.
+		method = Promise.resolve().then(() => loadMethod(cwd));
 		const theme = ctx.ui?.theme;
 		ctx.ui.setStatus("gomemory-plan", typeof theme?.fg === "function" ? theme.fg("warning", "PLAN") : "PLAN");
 		shared.set(true);

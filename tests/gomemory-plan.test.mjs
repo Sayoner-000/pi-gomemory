@@ -92,6 +92,40 @@ test("run solo desactiva; /plan alterna y /plan <petición> sigue enviando texto
 	assert.equal(pi.messages.length, 2);
 });
 
+for (const [scenario, activate] of [
+	["/plan on", (pi) => pi.plan("on")],
+	["atajo", (pi) => pi.key("ctrl+alt+p")],
+]) {
+	test(`${scenario} activa la guardia antes de iniciar la carga del método`, async () => {
+		const { promise, resolve } = Promise.withResolvers();
+		let atExec;
+		const pi = setup(() => {
+			atExec = {
+				active: globalThis[PLAN_STATE_KEY].on,
+				edit: pi.tool("edit"),
+				write: pi.tool("write"),
+				read: pi.tool("bash", { command: "git status" }),
+			};
+			return promise;
+		});
+		assert.equal(await pi.tool("edit"), undefined);
+		await activate(pi);
+		assert.ok(atExec, "la carga debe comenzar sin esperar al siguiente turno");
+		assert.equal((await atExec.edit)?.block, true, "edit debe estar bloqueado al entrar a pi.exec");
+		assert.equal((await atExec.write)?.block, true);
+		assert.equal(await atExec.read, undefined);
+		assert.equal(atExec.active, true);
+		assert.equal((await pi.tool("edit"))?.block, true, "mientras la carga sigue pendiente");
+
+		resolve({ code: 0, stdout: "Método de prueba" });
+		const sections = {};
+		await pi.turn(sections);
+		assert.match(sections[PLAN_SECTION], /Método de prueba/);
+		await pi.plan("off");
+		assert.equal(await pi.tool("edit"), undefined);
+	});
+}
+
 test("off no deja que una carga tardía vuelva a activar el modo", async () => {
 	const { promise, resolve } = Promise.withResolvers();
 	const pi = setup(() => promise);
