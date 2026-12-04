@@ -1,4 +1,4 @@
-# Architecture Decision Records (ADR) — pi-gomemory
+# Architecture Decision Records (ADR): pi-gomemory
 
 Este directorio mantiene el registro histórico y vigente de las decisiones arquitectónicas que gobiernan el meta-harness `pi-gomemory`.
 

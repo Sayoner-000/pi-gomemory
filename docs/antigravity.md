@@ -20,7 +20,7 @@ Con el guard local cargado, las dos versiones responden. Por eso subir el pin no
 
 ## Alcance vigente (v1.16.0+)
 
-Desde `v1.16.0`, `extensions/antigravity-prompt-guard.js` se embebe e instala por defecto como **workaround temporal** hasta que upstream publique la corrección de [pi-antigravity#152](https://github.com/Rahularya01/pi-antigravity/issues/152). Puede desactivarse por proceso con `ANTIGRAVITY_PROMPT_GUARD=off` y se retira limpiamente con `uninstall`. En `v1.15.3`–`v1.15.4` permanecía únicamente como referencia opt-in.
+Desde `v1.16.0`, `extensions/antigravity-prompt-guard.js` se embebe e instala por defecto como **workaround temporal** hasta que upstream publique la corrección de [pi-antigravity#152](https://github.com/Rahularya01/pi-antigravity/issues/152). Puede desactivarse por proceso con `ANTIGRAVITY_PROMPT_GUARD=off` y se retira limpiamente con `uninstall`. De `v1.15.3` a `v1.15.4` permanecía únicamente como referencia opt-in.
 
 ## Qué se reprodujo
 
