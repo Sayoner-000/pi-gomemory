@@ -135,6 +135,10 @@ func main() {
 		if code := installer.RunSkillsUpdate(EmbeddedAssets, opts, os.Args[2:], os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
 		}
+	case "profile":
+		if code := installer.RunProfile(opts, os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
 	case "harness":
 		if err := installer.InstallHarness(opts.LocalBinDir); err != nil {
 			fmt.Fprintf(os.Stderr, "Error generando harness launcher: %v\n", err)
@@ -329,6 +333,8 @@ func printHelp() {
 	fmt.Println("  pi-gomemory-setup skills-update [--if-due]  Instala o actualiza desde skills.sh (npx skills) las skills externas")
 	fmt.Println("                                " + strings.Join(installer.ExternalSkillNames(), ", ") + "; con --if-due, como mucho una vez cada 24 h (arranque de Pi)")
 	fmt.Println("                                gitlab-release viaja embebida junto a las skills de gomemory")
+	fmt.Println("  pi-gomemory-setup profile export  Exporta preferencias permitidas y referencias gestionadas en JSON")
+	fmt.Println("  pi-gomemory-setup profile import  Importa JSON de stdin sin copiar archivos ni sobrescribir colisiones")
 	fmt.Println("  pi-gomemory-setup harness     Instala el launcher pi-gomemory en ~/.local/bin")
 	fmt.Println("                                Al arrancar deja la compresión de contexto de mem en max si el proyecto no eligió")
 	fmt.Println("                                otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva")
@@ -415,7 +421,7 @@ type updateDeps struct {
 	sync func() error
 	// skills instala o actualiza las skills externas tras sync (HCD-084).
 	skills func() error
-	out  io.Writer
+	out    io.Writer
 }
 
 func defaultUpdateDeps(opts *installer.Options) updateDeps {
