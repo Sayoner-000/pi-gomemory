@@ -136,7 +136,8 @@ func TestHCD045PiBlock(t *testing.T) {
 
 	runHCD045(t, `
 const src = (await import("node:fs")).readFileSync(new URL("./gomemory-context.ts", import.meta.url), "utf8");
-if (/from\s+["']node:fs|require\(["']node:fs|readFile/.test(src)) fails.push("la extensión no debe leer archivos (mcp.json)");
+// HCD-093 permite realpathSync para identidad del proyecto, no lectura de configuración.
+if (/readFile|require\(["']node:fs/.test(src)) fails.push("la extensión no debe leer contenido de archivos (mcp.json)");
 await startSession();
 const hybrid = (await run(["read", "codemode", "mcp__gomemory__search_code"])).section;
 if (/mcp__\w+__\w+/.test(hybrid)) fails.push("el bloque Pi nombra tools concretas: " + hybrid.match(/mcp__\w+__\w+/)[0]);

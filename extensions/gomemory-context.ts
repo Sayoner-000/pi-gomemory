@@ -15,6 +15,8 @@
  * una vez por sesión: nunca se inventa el contexto de gomemory.
  */
 
+import { resolve, relative, isAbsolute } from "node:path";
+import { realpathSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export const SECTION = "gomemory";
@@ -63,7 +65,7 @@ export function piBlock(selectedTools: unknown[] = []): string {
 		);
 	}
 	lines.push(
-		"- Impacto obligatorio (siempre, con o sin /plan): antes de editar código, proponer cambios o abrir una unidad HCD ante cualquier solicitud, valida el impacto completo del proyecto en solo lectura con codegraph como grafo único (codegraph_explore), identificando símbolos, llamadores y archivos afectados antes de tocar nada.",
+		"- Impacto obligatorio (siempre, con o sin /plan): antes de editar código, proponer cambios o abrir una unidad HCD, comprueba en solo lectura el índice del proyecto con `codegraph status --strict --json` y consulta CodeGraph como grafo único (`codegraph_explore` o `codegraph explore`) para identificar símbolos, llamadores y archivos afectados. Un índice al día no garantiza cobertura completa. Si el índice está ausente, desfasado o no verificable, o el grafo no cubre alguna ruta, declara la cobertura parcial y distingue lo comprobado de lo pendiente.",
 		"- HCD: comprueba la unidad activa con 'mem hcd show'; mide primero el impacto del proyecto con codegraph; ejecuta las comprobaciones en bash para ver el rojo o el verde y registra la evidencia con 'mem hcd verify'. Mientras queden tareas pendientes, una tarea caducada (stale) cuenta como progreso: no la reverifiques por caducidad. Al cierre, sin pendientes, revalida todas las caducadas en una sola llamada con 'mem hcd verify --stale' sin comando (reejecuta el último comando verde de cada caducada). Una verificación por llamada Bash (sin bucles ni funciones que agrupen verificaciones) para permitir intervención entre comprobaciones y actualizar el panel de tareas de Pi.",
 		"- Modo plan: antes de redactar un plan o abrir un HCD, llama a get_plan_context() o 'mem plan-context', valida el impacto del proyecto en solo lectura con codegraph (codegraph_explore), entrega el Mapa de impacto y el árbol de tareas atómicas y detente.",
 		"- Splash: ejecuta la tool splash_review con la ruta del documento y una lente opcional. No le envíes historial ni memoria, no la sustituyas por una autoevaluación y no tomes un fallo de ejecución por una revisión aprobada.",
@@ -84,10 +86,33 @@ export function buildSection(mem: MemContext | undefined, selectedTools: unknown
 }
 
 export default function (pi: ExtensionAPI) {
+	pi.registerCommand("pack", {
+		description: "Contexto por tarea bajo demanda: /pack <max-tokens> <tarea>",
+		handler: async (args: string, ctx: any) => {
+			const match = args.trim().match(/^([1-9]\d*)\s+([\s\S]+)$/);
+			const budget = Number(match?.[1]);
+			if (!match || !Number.isSafeInteger(budget)) {
+				ctx.ui.notify("Uso: /pack <max-tokens entero positivo> <tarea>", "warning");
+				return;
+			}
+			try {
+				const result = await pi.exec("mem", ["pack", "build", "--task", match[2], "--max-tokens", String(budget), "--json"], { cwd: ctx.cwd, timeout: 30_000 });
+				if (result.code !== 0 || result.killed) throw new Error("la CLI no pudo construir el paquete");
+				const pack = JSON.parse(result.stdout);
+				if (pack.Budget !== budget || !Number.isSafeInteger(pack.TokenCount) || pack.TokenCount < 0 || pack.TokenCount > budget || !Array.isArray(pack.Items) || pack.Items.some((item: any) => typeof item?.Content !== "string")) {
+					throw new Error("contabilidad del paquete no válida");
+				}
+				pi.sendMessage({ customType: "gomemory-pack", content: `Paquete de tarea: ${pack.TokenCount}/${budget} tokens (contador de mem; no mide la ventana del modelo).\n\n${pack.Items.map((item: any) => item.Content).join("\n\n")}`, display: true });
+			} catch {
+				ctx.ui.notify("No se pudo obtener un paquete válido; comprueba mem pack build y el presupuesto solicitado.", "warning");
+			}
+		},
+	});
 	let pending: Promise<MemContext> | undefined;
 	let warned = false;
 	let lastRefreshAt = 0;
 	let refreshInFlight = false;
+	const impact = new Map<string, Set<string>>();
 	const REFRESH_COOLDOWN_MS = 15_000;
 
 	/**
@@ -97,7 +122,7 @@ export default function (pi: ExtensionAPI) {
 	 * como el índice interno incremental de gomemory (`mem index`).
 	 */
 	function triggerAutoRefresh(cwd: string | undefined, force = false): void {
-		if (!cwd || refreshInFlight) return;
+		if (!cwd || refreshInFlight || isPlanModeActive()) return;
 		const now = Date.now();
 		if (!force && now - lastRefreshAt < REFRESH_COOLDOWN_MS) return;
 		lastRefreshAt = now;
@@ -123,6 +148,10 @@ export default function (pi: ExtensionAPI) {
 		}
 	}
 
+	function projectPath(path: string): string {
+		try { return realpathSync(path); } catch { return resolve(path); }
+	}
+
 	function cwdOf(ctx: any): string | undefined {
 		try {
 			return ctx?.cwd;
@@ -133,7 +162,40 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", async (_event: any, ctx: any) => {
 		warned = false;
+		impact.clear();
 		pending = load(cwdOf(ctx)); // no se espera: el arranque no se bloquea
+	});
+
+	pi.on("tool_result", async (event: any, ctx: any) => {
+		const name = String(event?.toolName ?? "");
+		const direct = /^(?:mcp__codegraph__)?codegraph_explore$/.test(name);
+		// Solo una invocación simple: no interpretar composición o redirecciones de shell como evidencia.
+		const cli = name === "bash" && /^\s*codegraph\s+explore\s+(?:'[^'\n]*'|"[^"$`\\\n]*"|[\w./:-]+)\s*$/.test(String(event?.input?.command ?? ""));
+		if (event?.isError || (!direct && !cli)) return;
+		const cwd = cwdOf(ctx);
+		if (!cwd) return;
+		const project = projectPath(event?.input?.projectPath || cwd);
+		if (project !== projectPath(cwd)) return;
+		const paths = impact.get(project) ?? new Set<string>();
+		for (const block of event?.content ?? []) {
+			if (block?.type !== "text" || typeof block.text !== "string") continue;
+			for (const match of block.text.matchAll(/^\*\*`([^`]+)`\*\* —/gm)) {
+				const path = resolve(project, match[1]);
+				const rel = relative(project, path);
+				if (rel && !rel.startsWith("..") && !isAbsolute(rel)) paths.add(path);
+			}
+		}
+		impact.set(project, paths);
+	});
+
+	pi.on("tool_call", async (event: any, ctx: any) => {
+		if (event?.toolName !== "edit" && event?.toolName !== "write") return;
+		const cwd = cwdOf(ctx);
+		const path = event?.input?.path;
+		const project = cwd ? projectPath(cwd) : undefined;
+		if (!project || typeof path !== "string" || !impact.get(project)?.has(resolve(project, path))) {
+			ctx?.ui?.notify?.(`Impacto no verificado para ${typeof path === "string" ? path : "la ruta solicitada"} en este proyecto y sesión; consulta CodeGraph antes de editar.`, "warning");
+		}
 	});
 
 	pi.on("tool_execution_end", async (event: any, ctx: any) => {

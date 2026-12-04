@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import registerContext, { SECTION } from "../extensions/gomemory-context.ts";
+import { mkdtempSync, mkdirSync, symlinkSync, rmSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import registerContext, { SECTION, MAX_CONTEXT_BYTES, TRUNCATION_LINE, buildSection, piBlock } from "../extensions/gomemory-context.ts";
+import { toolBlocked } from "../extensions/gomemory-plan.ts";
 
 const PLAN_STATE_KEY = Symbol.for("pi-gomemory.plan");
 
 function setup(exec) {
 	const hooks = new Map();
 	const notices = [];
+	const commands = new Map();
+	const messages = [];
 	registerContext({
+		registerCommand: (name, options) => commands.set(name, options.handler),
+		sendMessage: (message) => messages.push(message),
 		on: (name, handler) => hooks.set(name, handler),
 		exec,
 	});
@@ -17,8 +25,137 @@ function setup(exec) {
 			notify: (msg, level) => notices.push({ msg, level }),
 		},
 	};
-	return { hooks, notices, ctx };
+	return { hooks, notices, ctx, commands, messages };
 }
+
+test("contexto: paquete bajo demanda", async () => {
+	const calls = [];
+	let payload = { Budget: 2000, TokenCount: 12, Items: [{ Content: "contexto de tarea" }] };
+	const s = setup(async (bin, args) => {
+		calls.push([bin, ...args]);
+		return { code: 0, stdout: args[0] === "context" ? "memoria base" : JSON.stringify(payload) };
+	});
+	await s.hooks.get("session_start")({}, s.ctx);
+	assert.deepEqual(calls, [["mem", "context"]], "no empaquetar en arranque");
+	assert.ok(s.commands.has("pack"));
+	await s.commands.get("pack")('2000 revisar "entrada"', s.ctx);
+	assert.deepEqual(calls[1], ["mem", "pack", "build", "--task", 'revisar "entrada"', "--max-tokens", "2000", "--json"]);
+	assert.match(s.messages[0].content, /contexto de tarea/);
+	assert.match(s.messages[0].content, /12\/2000/);
+	for (const invalid of ["0 tarea", "2.5 tarea", "2000", "-1 tarea"]) await s.commands.get("pack")(invalid, s.ctx);
+	assert.equal(calls.length, 2);
+	for (const bad of [{ ...payload, TokenCount: 2001 }, { ...payload, TokenCount: -1 }, { ...payload, Budget: 3000 }, {}]) {
+		payload = bad;
+		await s.commands.get("pack")("2000 prueba", s.ctx);
+	}
+	assert.equal(s.messages.length, 1, "no presentar contabilidad inválida como éxito");
+});
+
+test("contexto: límite UTF-8 del contenido", () => {
+	const limit = MAX_CONTEXT_BYTES;
+	assert.equal(limit, 24576);
+	const exact = "a".repeat(limit - 2) + "é";
+	assert.equal(buildSection({ text: exact }), `${exact}\n\n${piBlock()}`);
+	const over = "a".repeat(limit - 1) + "😀resto";
+	const truncated = "a".repeat(limit - 1);
+	const section = buildSection({ text: over });
+	assert.equal(section, `${truncated}\n${TRUNCATION_LINE}\n\n${piBlock()}`);
+	assert.ok(Buffer.byteLength(section) > limit);
+	assert.ok(!section.includes("�"));
+});
+
+test("impacto: aviso antes de editar", async () => {
+	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "", stderr: "" }));
+	const result = async (toolName, input, output, context = ctx) => hooks.get("tool_result")({ toolName, input, content: [{ type: "text", text: output }], isError: false }, context);
+	const edit = async (path, context = ctx) => hooks.get("tool_call")({ toolName: "edit", input: { path } }, context);
+	await hooks.get("session_start")({ reason: "startup" }, ctx);
+	assert.equal(await edit("src/a.ts"), undefined);
+	assert.match(notices.at(-1).msg, /impacto/i);
+	await result("bash", { command: "codegraph status --strict --json" }, '{"initialized":true}');
+	await edit("src/a.ts");
+	assert.equal(notices.length, 2, "el estado no acredita cobertura");
+	await result("mcp__codegraph__codegraph_explore", { query: "src/a.ts" }, '**`src/a.ts`** — source');
+	await edit("src/b.ts");
+	assert.equal(notices.length, 3, "otra ruta no está cubierta");
+	await edit("src/a.ts");
+	assert.equal(notices.length, 3, "la ruta explorada no avisa");
+	await edit("src/a.ts", { ...ctx, cwd: "/other/project" });
+	assert.equal(notices.length, 4, "otro proyecto no está cubierto");
+	await hooks.get("session_start")({ reason: "new" }, ctx);
+	await edit("src/a.ts");
+	assert.equal(notices.length, 5, "otra sesión no hereda evidencia");
+});
+
+test("impacto: aviso antes de editar reconoce alias del proyecto", async () => {
+	const root = mkdtempSync(join(tmpdir(), "hcd093-"));
+	try {
+		const project = join(root, "project");
+		mkdirSync(project);
+		const alias = join(root, "alias");
+		symlinkSync(project, alias, "dir");
+		const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "" }));
+		ctx.cwd = realpathSync(project);
+		await hooks.get("session_start")({ reason: "startup" }, ctx);
+		await hooks.get("tool_result")({ toolName: "mcp__codegraph__codegraph_explore", input: { projectPath: alias }, isError: false, content: [{ type: "text", text: "**`main.go`** — source" }] }, ctx);
+		await hooks.get("tool_call")({ toolName: "write", input: { path: "main.go" } }, ctx);
+		assert.equal(notices.length, 0);
+	} finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("impacto: aviso antes de editar reconoce exploración CLI", async () => {
+	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "" }));
+	await hooks.get("session_start")({ reason: "startup" }, ctx);
+	await hooks.get("tool_result")({ toolName: "bash", input: { command: "codegraph explore 'src/a.ts'" }, isError: false, content: [{ type: "text", text: "**`src/a.ts`** — source" }] }, ctx);
+	await hooks.get("tool_call")({ toolName: "write", input: { path: "src/a.ts" } }, ctx);
+	assert.equal(notices.length, 0);
+});
+
+test("impacto: aviso antes de editar write y guardia plan", async () => {
+	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "", stderr: "" }));
+	await hooks.get("session_start")({ reason: "startup" }, ctx);
+	const order = [];
+	ctx.ui.notify = (msg) => { notices.push({ msg }); order.push("aviso"); };
+	const call = { toolName: "write", input: { path: "src/nuevo.ts" } };
+	const before = await hooks.get("tool_call")(call, ctx);
+	if (!before?.block) order.push("ejecución");
+	assert.deepEqual(order, ["aviso", "ejecución"]);
+	assert.match(notices[0].msg, /no verificado/i);
+	assert.ok(toolBlocked(call.toolName, call.input), "/plan conserva su bloqueo independientemente del aviso");
+	await hooks.get("tool_result")({ toolName: "mcp__codegraph__codegraph_explore", input: { projectPath: ctx.cwd }, isError: true, content: [{ type: "text", text: "**`src/nuevo.ts`** — source" }] }, ctx);
+	await hooks.get("tool_call")(call, ctx);
+	assert.equal(notices.length, 2, "una exploración fallida no acredita cobertura");
+});
+
+test("el prompt base pide evidencia de CodeGraph y declara cobertura parcial, con o sin /plan", async () => {
+	const { hooks, ctx } = setup(async () => ({ code: 1, stdout: "", stderr: "mem no disponible" }));
+	const event = { systemPromptOptions: { sections: {} } };
+	await hooks.get("before_agent_start")(event, ctx);
+	const prompt = event.systemPromptOptions.sections[SECTION];
+	const impact = prompt.split("\n").find((line) => line.startsWith("- Impacto obligatorio"));
+	assert.ok(impact);
+	assert.match(impact, /con o sin \/plan/);
+	assert.match(impact, /codegraph status --strict --json/);
+	assert.match(impact, /codegraph_explore/);
+	assert.match(impact, /ausente, desfasado o no verificable/);
+	assert.match(impact, /cobertura parcial/);
+});
+
+test("impacto: no inicia refresco en plan", async () => {
+	const calls = [];
+	const { hooks, ctx } = setup(async (bin, args) => { calls.push([bin, ...args]); return { code: 0, stdout: "" }; });
+	const prev = globalThis[PLAN_STATE_KEY];
+	try {
+		globalThis[PLAN_STATE_KEY] = { on: true };
+		await hooks.get("tool_execution_end")({ toolName: "mcp__gomemory__save_memory" }, ctx);
+		await hooks.get("agent_end")({}, ctx);
+		assert.equal(calls.length, 0);
+		globalThis[PLAN_STATE_KEY] = { on: false };
+		await hooks.get("tool_execution_end")({ toolName: "mcp__gomemory__save_memory" }, ctx);
+		assert.deepEqual(calls, [["mem", "code-refresh"]]);
+	} finally {
+		if (prev === undefined) delete globalThis[PLAN_STATE_KEY]; else globalThis[PLAN_STATE_KEY] = prev;
+	}
+});
 
 test("H-02: agent_end no ejecuta mem code-refresh mientras /plan está activo", async () => {
 	const calls = [];
