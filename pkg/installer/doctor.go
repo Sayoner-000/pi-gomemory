@@ -3,12 +3,12 @@ package installer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 )
 
@@ -67,6 +67,9 @@ func RunDoctor(opts *Options) []CheckItem {
 		}
 	}
 
+	lite := IsLiteMode(opts.HomeDir)
+	items = append(items, codeGraphIndexItem(lite))
+
 	// 2. Tema
 	themePath := filepath.Join(piAgentDir, "themes", "gomemory.json")
 	if _, err := os.Stat(themePath); err == nil {
@@ -106,7 +109,6 @@ func RunDoctor(opts *Options) []CheckItem {
 		for _, s := range listResp.Servers {
 			states[s.Name] = s.State
 		}
-		lite := IsLiteMode(opts.HomeDir)
 		requiredMCP := []string{"gomemory", "codegraph"}
 		if lite {
 			requiredMCP = []string{"gomemory"}
@@ -153,7 +155,7 @@ func RunDoctor(opts *Options) []CheckItem {
 		_ = json.Unmarshal(data, &s)
 		pkgs, _ := s["packages"].([]any)
 		for _, p := range pkgs {
-			if str, ok := p.(string); ok && strings.HasPrefix(str, "npm:pi-antigravity") {
+			if str, ok := p.(string); ok && npmPackageName(mustJSON(str)) == "pi-antigravity" {
 				items = append(items, CheckItem{
 					Name:    "Plugin pi-antigravity (Google)",
 					Status:  "WARN",
@@ -274,7 +276,7 @@ func RunDoctor(opts *Options) []CheckItem {
 		items = append(items, CheckItem{
 			Name:    fmt.Sprintf("Agente %s (vía gomemory)", a.bin),
 			Status:  "INFO",
-			Details: "mem setup-mcp --scope global --agents " + a.setupName,
+			Details: otherAgentDetails(opts.HomeDir, a.bin, a.setupName),
 		})
 	}
 
@@ -288,6 +290,55 @@ func RunDoctor(opts *Options) []CheckItem {
 	}
 
 	return items
+}
+
+// codeGraphIndexItem consulta el proyecto del cwd sin crear ni actualizar el índice.
+// La salida exitosa de --strict valida el estado del índice, no cada ruta de llamadas.
+func codeGraphIndexItem(lite bool) CheckItem {
+	item := CheckItem{Name: "Índice CodeGraph", Status: "INFO"}
+	if lite {
+		item.Details = "omitido por modo lite"
+		return item
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "codegraph", "status", "--strict", "--json")
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	item.Status = "WARN"
+	item.Details = "no se pudo verificar el índice; comprueba que `codegraph status --strict --json` funcione en este directorio"
+	if errors.Is(err, exec.ErrNotFound) {
+		item.Details = "no se pudo verificar el índice: codegraph no está en PATH"
+		return item
+	}
+	if ctx.Err() != nil {
+		item.Details = "no se pudo verificar el índice: CodeGraph superó el tiempo de espera"
+		return item
+	}
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return item
+		}
+	}
+
+	var status struct {
+		Initialized *bool `json:"initialized"`
+	}
+	if json.Unmarshal(out, &status) != nil || status.Initialized == nil {
+		return item
+	}
+	switch {
+	case !*status.Initialized:
+		item.Details = "índice no inicializado; ejecuta `mem code-refresh` desde el proyecto para crearlo"
+	case err != nil:
+		item.Details = "índice desfasado o incompleto; ejecuta `mem code-refresh` desde el proyecto y vuelve a comprobarlo"
+	default:
+		item.Status = "OK"
+		item.Details = "índice al día según CodeGraph (--strict)"
+	}
+	return item
 }
 
 func PrintDoctor(items []CheckItem) {
