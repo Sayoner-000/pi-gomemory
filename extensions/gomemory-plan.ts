@@ -47,10 +47,10 @@ export function bashBlocked(command: string): boolean {
 
 export const IMPACT_PROTOCOL = `## Validación obligatoria de impacto antes de HCD (solo lectura)
 
-Antes de proponer el árbol de tareas o abrir una unidad HCD, valida el impacto completo del proyecto sin modificar archivos del repositorio:
-1. **codegraph (grafo principal)**: consulta \`codegraph_explore\` sobre los símbolos y archivos implicados para inspeccionar fuentes, llamadores y llamadas dinámicas. Si aún no existe \`.codegraph/\`, decláralo sin ejecutar \`codegraph index\` en modo plan (el auto-refresh interno de gomemory lo inicializa automáticamente fuera de modo plan).
-2. **Radio de impacto**: no afirmes qué archivos o contratos se ven afectados sin haber revisado sus llamadores y dependencias en el grafo.
-3. **Entregable**: incluye una sección explícita **«Mapa de impacto»** (símbolos, llamadores, archivos afectados y estado/huecos de cobertura) antes del árbol de tareas atómicas. No modifiques código ni abras/mutes unidades HCD mientras el modo plan esté activo.`;
+Antes de proponer el árbol de tareas o abrir una unidad HCD, valida el impacto del cambio sin modificar archivos del repositorio:
+1. **Estado del índice**: desde el proyecto ejecuta \`codegraph status --strict --json\` y registra el resultado. Si el índice está ausente, desfasado o no verificable, declara la cobertura parcial. Un índice al día no garantiza cobertura completa. No inicialices ni actualices el índice en modo plan.
+2. **Radio de impacto**: usa \`codegraph_explore\` (o \`codegraph explore\` si la tool no está disponible) sobre los símbolos y archivos implicados. Contrasta llamadores, dependencias y rutas dinámicas. Si el grafo no está disponible o deja huecos, comprueba lo que puedas en las fuentes y distingue lo confirmado de lo pendiente; no des por verificadas las rutas faltantes.
+3. **Entregable**: incluye un **«Mapa de impacto»** con símbolos, llamadores, archivos afectados, resultado del estado del índice y huecos de cobertura, antes del árbol de tareas atómicas. No modifiques código ni abras o modifiques unidades HCD mientras el modo plan esté activo.`;
 
 const FALLBACK = `[gomemory-plan:fallback]
 Estás en MODO PLAN (solo planificación). No modifiques archivos ni ejecutes comandos que cambien estado.
@@ -143,7 +143,6 @@ export default function (pi: ExtensionAPI) {
 	// La promesa existe solo mientras el modo está activo. Su resolución no cambia el estado.
 	let method: Promise<string> | undefined;
 	const shared = planState();
-	shared.set(false);
 
 	function planOn(ctx: any) {
 		const cwd = ctx.cwd;
@@ -159,6 +158,11 @@ export default function (pi: ExtensionAPI) {
 		ctx.ui.setStatus("gomemory-plan", undefined);
 		shared.set(false);
 	}
+
+	pi.on("session_start", async (event: any, ctx: any) => {
+		if (event?.reason === "reload" && shared.on) planOn(ctx);
+		else planOff(ctx);
+	});
 
 	for (const key of planShortcutKeys()) {
 		pi.registerShortcut?.(key as any, {
@@ -180,7 +184,7 @@ export default function (pi: ExtensionAPI) {
 			const r = await pi.exec("mem", ["plan-context"], { cwd, timeout: 5000 });
 			const out = (r.stdout ?? "").trim();
 			if (r.code === 0 && out !== "") {
-				return `Estás en MODO PLAN: no modifiques archivos; valida el impacto completo del proyecto en solo lectura, entrega el árbol de tareas y pregunta si se ejecuta.\n\n${IMPACT_PROTOCOL}\n\n${out}`;
+				return `Estás en MODO PLAN: no modifiques archivos; valida el impacto del cambio en solo lectura, entrega el árbol de tareas y pregunta si se ejecuta.\n\n${IMPACT_PROTOCOL}\n\n${out}`;
 			}
 		} catch {
 			// mem ausente o con error: se usa el respaldo
