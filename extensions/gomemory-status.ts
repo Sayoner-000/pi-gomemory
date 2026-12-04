@@ -402,6 +402,16 @@ export default function (pi: ExtensionAPI) {
 				ctx.ui.notify("Barra por defecto de Pi restaurada", "info");
 			}
 			showUpdates(ctx, updatesAvailable);
+			try {
+				const usage = ctx.getContextUsage?.();
+				const tokens = usage?.tokens;
+				const window = usage?.contextWindow;
+				if (typeof tokens === "number" && Number.isFinite(tokens) && tokens >= 0 && typeof window === "number" && Number.isFinite(window) && window > 0 && tokens / window > 0.6) {
+					ctx.ui.notify("El uso de contexto reportado por Pi supera el 60 % de la ventana del modelo; considera compactar o iniciar otra sesión. No es cuota del proveedor.", "warning");
+				}
+			} catch {
+				// Sin medición disponible, no inferir uso desde tokens acumulados ni cuota.
+			}
 		},
 	});
 }
