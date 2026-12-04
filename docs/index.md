@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.34.0](releases/v1.34.0.md)
+Aviso antes de editar sin exploración de CodeGraph, `/pack`, aviso de contexto en `/tokens`, `/plan` que se apaga al cambiar de sesión, skills externas fijadas y verificadas, perfil portable y `doctor` más preciso con el índice, `pi-antigravity` y los otros agentes (HCD-093).
+
 [Notas de v1.33.0](releases/v1.33.0.md)
 El launcher deja la compresión de contexto de gomemory en `max` en los proyectos que no eligieron otro nivel; `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo desactiva (HCD-091).
 
@@ -184,5 +187,5 @@ pi-gomemory empaqueta todo ese proceso en un único binario compilado en Go. No 
 
 ## Proyectos vinculados
 
-* [gomemory](https://github.com/Sayoner-000/gomemory) — Memoria colectiva persistente, sinapsis y protocolo de checkpoints y HCD.
-* [CodeGraph](https://github.com/colbymchenry/codegraph) — Inteligencia de código mediante grafo SQLite AST local para más de 30 lenguajes.
+* [gomemory](https://github.com/Sayoner-000/gomemory): memoria colectiva persistente, sinapsis y protocolo de checkpoints y HCD.
+* [CodeGraph](https://github.com/colbymchenry/codegraph): inteligencia de código mediante grafo SQLite AST local para más de 30 lenguajes.

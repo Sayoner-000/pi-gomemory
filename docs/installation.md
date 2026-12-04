@@ -119,12 +119,14 @@ El nivel de compresión de ese contexto es un ajuste de cada proyecto en `mem`. 
 
 Desde v1.30.0, `install` y `update` también instalan o actualizan las skills externas `impeccable`, `frontend-design` y `playwright-cli` desde skills.sh con `npx skills` en `~/.agents/skills`, y las enlazan en `~/.pi-gomemory/skills`. Al arrancar Pi, `skills-update --if-due` las revisa en segundo plano como mucho una vez cada 24 h (respetando `PI_GOMEMORY_NO_UPDATE_CHECK`). Si falta `npx`, está activo `PI_GOMEMORY_SKIP_DEPS=1` o el modo lite, muestra el comando manual y sigue sin detener la instalación. `uninstall` conserva estas skills e indica cómo retirar cada una con `npx skills remove`.
 
+Desde v1.34.0, cada skill externa está fijada a un commit de su repositorio oficial y al árbol Git de su carpeta. `npx skills add` se ejecuta con un HOME privado dentro de `~/.agents/skills`, y la skill solo se publica si su contenido coincide con el árbol fijado, incluidos los bits de ejecución. Si no coincide o la instalación falla, se conserva la copia anterior y se muestra un aviso con el comando manual. Una copia que ya coincide se deja como está. La sincronización tampoco enlaza en `~/.pi-gomemory/skills` una carpeta con esos nombres que no supere la verificación, venga del agente que venga. Pasar a una revisión nueva requiere una release de pi-gomemory que actualice el catálogo.
+
 Desde v1.29.0, Pi comprueba las skills al iniciar cada sesión y después de un `mem update` lanzado desde Pi, así que no depende de arrancar con el launcher. Si `mem` trajo versiones nuevas, sincroniza y te avisa de que `/reload` las carga. Las copias que editaste a mano no se sobrescriben; si se quedaron atrás, Pi te avisa en amarillo y puedes reponerlas:
 
 ```bash
 pi-gomemory-setup skills-sync --check                 # sale con 10 si hay skills desfasadas o editadas que difieren
 pi-gomemory-setup skills-sync --restore hcd-verify    # repone una skill de gomemory editada
-pi-gomemory-setup skills-update                       # instala o actualiza impeccable, frontend-design y playwright-cli
+pi-gomemory-setup skills-update                       # instala impeccable, frontend-design y playwright-cli en su revisión fijada
 ```
 
 `--restore` se niega si la carpeta tiene otros archivos tuyos aparte de `SKILL.md`.

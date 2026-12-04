@@ -39,11 +39,14 @@ Comandos:
   skills-sync   Sincroniza el repositorio central de skills y purga copias legadas
                 --check: solo comprueba; sale con 10 si hay skills desfasadas o editadas que difieren de mem
                 --restore <skill>…: repone skills de gomemory editadas localmente
-  skills-update Instala o actualiza impeccable, frontend-design y playwright-cli desde skills.sh (npx skills)
+  skills-update Instala impeccable, frontend-design y playwright-cli en su revisión fijada (npx skills)
+                y solo las publica si su contenido coincide con el árbol Git fijado en el catálogo
                 --if-due: solo actúa si pasaron 24 h desde la última revisión (respeta PI_GOMEMORY_NO_UPDATE_CHECK)
   harness       Genera el launcher pi-gomemory en ~/.local/bin (o PI_GOMEMORY_BIN_DIR)
                 Al arrancar deja la compresión de contexto de mem en max si el proyecto no eligió
                 otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva
+  profile       export: escribe en JSON theme, hideThinkingBlock y las skills enlazadas gestionadas
+                import: lee ese JSON de stdin; rechaza destinos fuera de HOME, enlaces y colisiones
   version       Muestra la versión instalada
   deps-status   Lista los componentes desactualizados frente a la versión instalada real (sale con 10)
   deps-update   Actualiza los componentes desactualizados (las herramientas, en un solo sync)
@@ -76,7 +79,9 @@ pi-gomemory ya no instala codebase-memory-mcp desde v1.28.0, y al instalar retir
 
 `pi-gomemory-setup lite on` retira los servidores de grafo gestionados por pi-gomemory y conserva los personalizados. El modo se mantiene al ejecutar `install`, `update`, `mcp` o cambiar codemode. Usa `lite status` para consultarlo y `lite off` para restaurar los servidores gestionados que falten.
 
-Al abrir o cambiar una sesión, `gomemory-context.ts` carga `mem context` una vez con el directorio del proyecto y un timeout de 3000 ms. Inyecta hasta 24 576 bytes de texto UTF-8 más el aviso de recorte, si hace falta, y el bloque de protocolo de Pi. Ese bloque pide validar el impacto del proyecto en solo lectura con `codegraph` (`codegraph_explore`) antes de editar código o abrir una unidad HCD, con o sin `/plan`. Después de escrituras de código (`edit`, `write`), guardados de memoria (`save_memory`) y al cierre de turno (`agent_end`), la extensión dispara `mem code-refresh` en segundo plano con un cooldown de 15 segundos para mantener al día tanto CodeGraph como el índice interno de gomemory. Si `mem context` falla o no devuelve contenido, muestra una advertencia por sesión y mantiene el bloque de protocolo. `/plan` añade su método y el protocolo de Mapa de impacto en otra sección del prompt.
+Al abrir o cambiar una sesión, `gomemory-context.ts` carga `mem context` una vez con el directorio del proyecto y un timeout de 3000 ms. Inyecta hasta 24 576 bytes de texto UTF-8 más el aviso de recorte, si hace falta, y el bloque de protocolo de Pi. Ese bloque pide validar el impacto del proyecto en solo lectura con `codegraph` (`codegraph_explore`) antes de editar código o abrir una unidad HCD, con o sin `/plan`. Después de escrituras de código (`edit`, `write`), guardados de memoria (`save_memory`) y al cierre de turno (`agent_end`), la extensión dispara `mem code-refresh` en segundo plano con un cooldown de 15 segundos para mantener al día tanto CodeGraph como el índice interno de gomemory. Si `mem context` falla o no devuelve contenido, muestra una advertencia por sesión y mantiene el bloque de protocolo. `/plan` añade su método y el protocolo de Mapa de impacto en otra sección del prompt. Mientras `/plan` está activo no se lanza `mem code-refresh`.
+
+Desde v1.34.0, antes de `edit` o `write` la extensión avisa si en la sesión no hay una exploración de CodeGraph del mismo proyecto que cubra la ruta que vas a modificar. Cuenta `codegraph_explore` por MCP (también dentro de `codemode`) y `codegraph explore` por consola. Saber que el índice está al día no basta, y una exploración de otro proyecto o de otra sesión tampoco. El aviso no bloquea la edición. Las rutas con alias, como `/tmp` y `/private/tmp` en macOS, cuentan como el mismo proyecto.
 
 `AGENTS.md` queda para tus instrucciones. `install` retira el protocolo antiguo de pi-gomemory, conservando el texto propio. Abre una sesión nueva o ejecuta `/reload` después de actualizar las extensiones. Consulta las [limitaciones](known-issues.md) de cambios parciales de configuración y del bloqueo de `/plan`.
 
@@ -88,7 +93,18 @@ pi-gomemory configura solo Pi. La integración de los demás agentes la hace gom
 mem setup-mcp --scope global --agents claude,codex,agy,opencode
 ```
 
-`pi-gomemory-setup doctor` lista los agentes que encuentra en el `PATH` junto con este comando, sin modificar su configuración.
+`pi-gomemory-setup doctor` lista los agentes que encuentra en el `PATH` junto con este comando, sin modificar su configuración. Desde v1.34.0 indica por cada uno cuántas carpetas con `SKILL.md` hay en sus directorios conocidos y declara como desconocido lo que no puede comprobar: si el agente tiene el MCP registrado y conectado, si carga las skills y si usa CodeGraph. No ejecuta esos agentes. El aviso de `pi-antigravity` solo aparece con ese paquete npm exacto en `settings.json`; tener `agy` en el `PATH` o un paquete de nombre parecido no lo dispara.
+
+## Perfil portable
+
+Desde v1.34.0 puedes llevar tus preferencias gestionadas a otra máquina:
+
+```bash
+pi-gomemory-setup profile export > perfil.json
+pi-gomemory-setup profile import < perfil.json
+```
+
+El perfil solo lleva `theme` (si es `gomemory`), `hideThinkingBlock` y las referencias a skills enlazadas en `~/.pi-gomemory/skills` que apuntan a las carpetas de skills de otros agentes dentro de HOME. No copia archivos ni incluye secretos, comandos, paquetes u otra configuración. La importación valida todo antes de escribir: rechaza destinos fuera de HOME o ausentes, rutas que atraviesan enlaces, skills externas sin verificar y cualquier colisión con una preferencia o un enlace distinto que ya tengas. Si una escritura falla, retira los enlaces que acaba de crear.
 
 ## Comandos dentro de Pi
 
@@ -113,6 +129,8 @@ Mientras el modo plan está activo, Pi bloquea las modificaciones comunes del ag
 - `/plan run` conserva el comportamiento anterior: desactiva el modo, pero no ejecuta el plan automáticamente.
 - `/plan` sin argumentos alterna el modo; `/plan <petición>` lo activa y envía la petición.
 - `Alt+P` alterna el modo desde el teclado, sin iniciar un turno. `Ctrl+Alt+P` hace lo mismo y sirve en terminales de macOS que no envían Option como Alt (en ese caso Option+P escribe `π`). En Windows y WSL solo existe `Ctrl+Alt+P`, porque Pi usa allí `Alt+P` para volver al modelo anterior.
+
+Desde v1.34.0, abrir otra sesión con `new`, `resume` o `fork` apaga el modo plan (indicador, prompt y bloqueo). `/reload` de la misma sesión lo deja como estaba, activo o apagado.
 
 La cabecera indica el estado en todo momento: `◆ MODO PLAN ON · Alt+P` en ámbar (el color `warning` del tema gomemory) o `○ plan off · Alt+P` atenuado. Cambia al instante con el atajo o con `/plan`. La etiqueta `PLAN` del pie sigue apareciendo, aunque con pi-cc-extensions el pie la pinta con su propio color.
 
@@ -179,6 +197,11 @@ HCD-085 retiró el TDD Live Inspector y su tool `run_test_suite`. El progreso de
 
 ### Barra de tokens (`/tokens`)
 Alterna la visibilidad de la barra inferior con el consumo acumulado de tokens de entrada, salida, lecturas de caché y coste estimado.
+
+Desde v1.34.0, al usar `/tokens` también avisa si el uso de contexto que reporta Pi supera el 60 % de la ventana del modelo, medido antes de redondear. Si Pi no da una medición fiable, no avisa. Es el uso de la ventana del modelo, sin relación con la cuota del proveedor.
+
+### Paquete de contexto por tarea (`/pack`)
+`/pack <max-tokens> <tarea>` ejecuta `mem pack build --task <tarea> --max-tokens <max-tokens> --json` y muestra el paquete en la conversación con su recuento, por ejemplo `Paquete de tarea: 812/1500 tokens`. Comprueba que el paquete no supera el presupuesto pedido; si no es válido, avisa y no inserta nada. El recuento es el de `mem` y no mide la ventana del modelo. Solo se construye cuando lo pides: al arrancar Pi se sigue cargando `mem context` como siempre (desde v1.34.0).
 
 ### Aviso de actualizaciones
 Desde v1.13.0, el pie muestra **`↑ actualizaciones disponibles`** en su extremo derecho, delante del modelo y la rama, cuando `pi-gomemory-setup deps-status` sale con 10. Al iniciar la sesión consulta el estado, ejecuta `deps-refresh` en segundo plano (solo vuelve a la red si la última consulta tiene más de una hora) y vuelve a consultar, así que una release se anuncia como mucho una hora después de publicarse, sin retrasar el arranque. Con `/tokens` apagado, el aviso se publica en el pie por defecto de Pi. Solo informa: para instalar, responde a la pregunta del launcher, ejecuta `pi-gomemory-setup deps-update` o usa `/componentes`. `PI_GOMEMORY_NO_UPDATE_CHECK=1` lo desactiva. Vacía, `0` o `false` lo dejan activo, igual que en el launcher y en `check-update`.

@@ -4,6 +4,27 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
+## [v1.34.0] - 2026-12-03
+
+Varias reglas que dependían del agente pasan a comprobarse en el harness: impacto antes de editar, ciclo de `/plan`, revisiones de las skills externas y diagnóstico de otros agentes (HCD-093).
+
+### Added
+- Aviso antes de `edit` o `write` cuando en la sesión no hay una exploración de CodeGraph del mismo proyecto que cubra la ruta. No bloquea la edición.
+- `/pack <max-tokens> <tarea>`: paquete de contexto bajo demanda con `mem pack build`, validado contra el presupuesto.
+- `/tokens` avisa cuando el uso de contexto que reporta Pi supera el 60 % de la ventana del modelo.
+- `pi-gomemory-setup profile export` y `profile import`: perfil portable con `theme`, `hideThinkingBlock` y referencias a skills enlazadas, sin copiar archivos ni secretos y sin sobrescribir colisiones.
+- `doctor` clasifica el índice de CodeGraph del proyecto (ausente, desfasado, vigente o no verificable) y, por cada agente detectado, separa lo comprobado en disco de lo desconocido.
+
+### Changed
+- `impeccable`, `frontend-design` y `playwright-cli` se instalan desde un commit fijado y solo se publican y enlazan si su contenido coincide con el árbol Git del catálogo. Si no coincide, se conserva la copia anterior.
+- `/plan` se apaga al abrir otra sesión (`new`, `resume` o `fork`) y conserva su estado con `/reload`.
+- Durante `/plan` no se lanza `mem code-refresh`.
+
+### Fixed
+- `/plan` activa la guardia antes de empezar a cargar el método.
+- El aviso de `pi-antigravity` solo aparece con el paquete npm exacto; un nombre parecido o `agy` en el `PATH` ya no lo disparan.
+- Las rutas con alias (`/tmp` y `/private/tmp` en macOS) ya no generan avisos de impacto falsos.
+
 ## [v1.33.0] - 2026-12-01
 
 La compresión de contexto de gomemory pasa a `max` por defecto en los proyectos que abres con el launcher.
@@ -372,7 +393,7 @@ Pensada para gomemory 2.59.0. Si aún no lo tienes, ejecuta `mem update`.
 ### Changed
 - `install` y `update` vuelven a dejar los servidores MCP (`gomemory`, `codegraph` y `codebase-memory`) en modo directo (`codemode off`) por defecto (HCD-050).
 - Quien quiera trabajar con el perfil híbrido puede activarlo con `pi-gomemory-setup codemode on`; la elección queda guardada en `~/.pi-gomemory/codemode.json` y se respeta en siguientes instalaciones y actualizaciones.
-- Al actualizar desde v1.15.0–v1.15.3 sin una preferencia explícita (`preference == ""`), `install` retira `+codemode` cuando consta que lo añadió `pi-gomemory` en el mismo `settings.json` y restaura los tres servidores a `direct` bajo rollback, evitando dejar configuraciones en estado parcial. Si `+codemode` es propio del usuario o apunta a otro archivo, se conserva sin tocar `defaultTools`.
+- Al actualizar desde v1.15.0 a v1.15.3 sin una preferencia explícita (`preference == ""`), `install` retira `+codemode` cuando consta que lo añadió `pi-gomemory` en el mismo `settings.json` y restaura los tres servidores a `direct` bajo rollback, evitando dejar configuraciones en estado parcial. Si `+codemode` es propio del usuario o apunta a otro archivo, se conserva sin tocar `defaultTools`.
 - Las versiones predeterminadas de `install.sh` y `scripts/build-release.sh` apuntan a v1.15.4.
 
 ### Documentation

@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.33.0"><img src="https://img.shields.io/badge/version-1.33.0-blue" alt="Version 1.33.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.34.0"><img src="https://img.shields.io/badge/version-1.34.0-blue" alt="Version 1.34.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -37,7 +37,7 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.33.0`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.34.0`.
 
 El primer paso deja cada herramienta del meta-harness instalada y en su última versión. Si falta, la trae de su canal oficial; si está vieja, la actualiza con su propio comando, sin preguntar una por una:
 
@@ -80,7 +80,7 @@ make install
 | **Memoria persistente** | `gomemory` guarda decisiones, bugs y convenciones y las devuelve en cada sesión | `~/.pi/agent/mcp.json` |
 | **Grafo de código** | `codegraph` responde quién llama a qué y qué rompe un cambio, sin recorrer archivos a ciegas | `~/.pi/agent/mcp.json` |
 | **21 skills embebidas** | El ciclo HCD completo (`hcd`, `hcd-define` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva y `gitlab-release` (commit, tag y changelog) | `~/.pi-gomemory/skills/` |
-| **Skills de skills.sh** | `impeccable` ([pbakaus/impeccable](https://www.skills.sh/pbakaus/impeccable/impeccable)), `frontend-design` ([anthropics/skills](https://www.skills.sh/anthropics/skills/frontend-design)) y `playwright-cli` ([microsoft/playwright-cli](https://www.skills.sh/microsoft/playwright-cli/playwright-cli)), instaladas y actualizadas con `npx skills` en `install`, `update` y al arrancar Pi (una vez cada 24 h) | `~/.agents/skills/`, enlazadas en `~/.pi-gomemory/skills/` |
+| **Skills de skills.sh** | `impeccable` ([pbakaus/impeccable](https://www.skills.sh/pbakaus/impeccable/impeccable)), `frontend-design` ([anthropics/skills](https://www.skills.sh/anthropics/skills/frontend-design)) y `playwright-cli` ([microsoft/playwright-cli](https://www.skills.sh/microsoft/playwright-cli/playwright-cli)), instaladas con `npx skills` desde un commit fijado en `install`, `update` y al arrancar Pi (una vez cada 24 h); solo se enlazan si su contenido coincide con la revisión fijada | `~/.agents/skills/`, enlazadas en `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Carga `mem context` por sesión y exige medir impacto con `codegraph` antes de editar o abrir un HCD | `~/.pi/agent/extensions/gomemory-context.ts` |
 | **Interfaz** | `pi-cc-extensions` (diffs laterales, `/context`), thinking colapsado por defecto (`Ctrl+T`) con indicador animado y etiqueta `(thinking...)`, barra de tokens y coste (`/tokens`), panel `/tasks`, sugerencia en el input (`Tab`) y el tema gomemory en Truecolor | `~/.pi/agent/` |
 | **Launcher** | `pi-gomemory` prepara el entorno de Herdr y carga el contexto del proyecto | `~/.local/bin/` |
@@ -131,7 +131,7 @@ mem setup-mcp --scope global --agents claude,codex,agy,opencode
 | Skills | pi-gomemory | gomemory | gomemory | gomemory | gomemory |
 | Tema y launcher | pi-gomemory | no aplica | no aplica | no aplica | no aplica |
 
-`pi-gomemory-setup doctor` detecta qué agentes tienes instalados y te muestra el comando que corresponde a cada uno.
+`pi-gomemory-setup doctor` detecta qué agentes tienes instalados y te muestra el comando que corresponde a cada uno. Desde v1.34.0 separa lo que puede comprobar en disco (las carpetas de skills) de lo que no sabe (si el agente carga el MCP, las skills o CodeGraph), sin ejecutar esos agentes ni tocar su configuración.
 
 ## Comandos
 
@@ -146,7 +146,9 @@ pi-gomemory-setup skills      Reúne las skills de gomemory y del anfitrión en 
 pi-gomemory-setup skills-sync Sincroniza el repositorio central de skills y purga copias legadas
 pi-gomemory-setup skills-sync --check  Solo comprueba; sale con 10 si hay skills desfasadas o editadas que difieren de mem
 pi-gomemory-setup skills-sync --restore <skill>…  Repone skills de gomemory editadas localmente
-pi-gomemory-setup skills-update [--if-due]  Instala o actualiza impeccable, frontend-design y playwright-cli desde skills.sh (npx skills); --if-due, una vez cada 24 h
+pi-gomemory-setup skills-update [--if-due]  Instala impeccable, frontend-design y playwright-cli en su revisión fijada y verificada (npx skills); --if-due, una vez cada 24 h
+pi-gomemory-setup profile export  Exporta en JSON las preferencias permitidas y las referencias de skills enlazadas
+pi-gomemory-setup profile import  Importa ese JSON desde stdin sin copiar archivos ni sobrescribir lo que ya tengas
 pi-gomemory-setup harness     Solo el launcher
 pi-gomemory-setup version     Versión instalada
 pi-gomemory-setup check-update  Avisa si hay una release nueva (caché de 24 h)
@@ -179,6 +181,8 @@ Si `codemode status` responde `parcial`, Pi tiene `+codemode` activo pero los se
 
 Desde v1.33.0, el launcher `pi-gomemory` pone la compresión de contexto en `max` cuando arranca en un proyecto de gomemory (con `.memory/` en la raíz git) que todavía no tiene un nivel elegido. Es lo mismo que ejecutar `mem settings --compression-level=max` en ese proyecto. Si eliges otro nivel con `mem settings --compression-level=…`, el launcher no lo toca, y en carpetas sin `.memory/` no crea nada. Para desactivarlo, define `PI_GOMEMORY_COMPRESSION_DEFAULT=1`. Vacía, `0` o `false` lo dejan activo, igual que `PI_GOMEMORY_NO_UPDATE_CHECK`.
 
+Desde v1.34.0, antes de `edit` o `write` la extensión avisa si en la sesión no hay una exploración de CodeGraph del mismo proyecto que cubra la ruta. Es solo un aviso. El estado del índice no cuenta como exploración, y durante `/plan` no se lanza `mem code-refresh`.
+
 La extensión de contexto ejecuta `mem context` una vez por sesión con un timeout de tres segundos. Conserva hasta 24 576 bytes de texto UTF-8 y añade un aviso si lo recorta. Si la consulta falla, muestra una advertencia y carga solo el bloque específico de Pi. `/plan` añade su método en una sección separada del prompt.
 
 `uninstall` reconoce los perfiles MCP directo e híbrido intactos y retira `+codemode` solo cuando hay constancia de que lo añadió pi-gomemory. Consulta los [límites conocidos](docs/known-issues.md) antes de automatizar cambios de configuración.
@@ -196,7 +200,8 @@ La extensión de contexto ejecuta `mem context` una vez por sesión con un timeo
 | `/sidebar` | Panel lateral: sesión/HCD, contexto, coste, límites de Anthropic y OpenAI Codex, y servidores MCP. Los de Anthropic salen de las respuestas del modelo; la consulta propia solo se hace con `PI_GOMEMORY_ANTHROPIC_USAGE=1`. Ante un 429 o resource exhausted, Pi avisa de cambiar de modelo con `/model` |
 | `/sidebar min` | Minimiza o restaura el panel lateral a una fila (también con clic en `[−]` / `[+]`) |
 | `/min` | Atajo de `/sidebar min` |
-| `/tokens` | Muestra u oculta la barra de tokens y coste; el aviso de actualizaciones pasa al pie por defecto de Pi |
+| `/tokens` | Muestra u oculta la barra de tokens y coste; el aviso de actualizaciones pasa al pie por defecto de Pi. Avisa si el contexto supera el 60 % de la ventana |
+| `/pack <max-tokens> <tarea>` | Construye bajo demanda un paquete de contexto para la tarea con `mem pack build`, dentro del presupuesto indicado |
 | `/componentes` | Lista los componentes del meta-harness con su versión instalada y la publicada, y reconcilia los que marques |
 
 El clic en `[−]` / `[+]` funciona en el modo `fullscreen` de Pi (el predeterminado). Detalle en [docs/usage.md](docs/usage.md).
@@ -204,7 +209,7 @@ El clic en `[−]` / `[+]` funciona en el modo `fullscreen` de Pi (el predetermi
 ### Banner, modo /plan y repositorio de skills
 
 - **Banner:** al abrir Pi, la cabecera muestra el logo de pi-gomemory en caracteres de color de alta resolución, «HCD · pi - gomemory», la versión de pi-gomemory (`PI_GOMEMORY_RUNNING_VERSION`) y la de gomemory instalada (`GOMEMORY_INSTALLED_VERSION`, leída de `mem --version`), junto con el lema HCD. Con `NO_COLOR` se dibuja sin colores.
-- **`/plan`:** activa el modo plan. Bloquea `edit`, `write` y los comandos de consola que modifican archivos (lista en `~/.pi/agent/extensions/gomemory-plan-patterns.json`), añade al contexto el método de `mem plan-context` y muestra «PLAN» en la barra. Usa `/plan on` para activarlo, `/plan off` para salir y `/plan status` para consultar el estado. `/plan` sin argumentos lo alterna y `/plan run` sigue desactivándolo sin ejecutar el plan. Con `/plan <petición>` activa el modo y envía la petición en el mismo paso. `Alt+P` lo alterna desde el teclado (`Ctrl+Alt+P` si la terminal de macOS no envía Option como Alt; en Windows y WSL solo `Ctrl+Alt+P`, porque Pi usa allí `Alt+P`). La cabecera muestra el estado: `◆ MODO PLAN ON · Alt+P` en ámbar o `○ plan off · Alt+P` atenuado. Es un bloqueo de las modificaciones comunes, no un aislamiento completo.
+- **`/plan`:** activa el modo plan. Bloquea `edit`, `write` y los comandos de consola que modifican archivos (lista en `~/.pi/agent/extensions/gomemory-plan-patterns.json`), añade al contexto el método de `mem plan-context` y muestra «PLAN» en la barra. Usa `/plan on` para activarlo, `/plan off` para salir y `/plan status` para consultar el estado. `/plan` sin argumentos lo alterna y `/plan run` sigue desactivándolo sin ejecutar el plan. Con `/plan <petición>` activa el modo y envía la petición en el mismo paso. `Alt+P` lo alterna desde el teclado (`Ctrl+Alt+P` si la terminal de macOS no envía Option como Alt; en Windows y WSL solo `Ctrl+Alt+P`, porque Pi usa allí `Alt+P`). La cabecera muestra el estado: `◆ MODO PLAN ON · Alt+P` en ámbar o `○ plan off · Alt+P` atenuado. Bloquea las modificaciones comunes, aunque no aísla del todo. Desde v1.34.0 se apaga al abrir otra sesión (`new`, `resume` o `fork`) y conserva su estado con `/reload`.
 - **Panel de tareas (`/tasks`):** encima del editor muestra las tareas de la unidad HCD activa, leídas de `mem hcd show --json`: `○` pendiente, `●`/`○` parpadeando en curso, `●` verificada (atenuado si caducó durante `implement`, que gomemory ≥ 2.59.0 cuenta como progreso), `↻` verificación caducada que hay que revalidar en `verify`, `✗` con fallo. La cabecera lleva una barra continua `━━━───` con el avance. El árbol de actividad muestra el estado y la duración de las llamadas de esta sesión.
 - **Repositorio de skills:** `~/.pi-gomemory/skills` reúne las 21 skills embebidas (las de gomemory, adaptadas para Pi, y `gitlab-release`; siempre ganan), las de skills.sh (`impeccable`, `frontend-design`, `playwright-cli`) y enlaces a las skills de los demás agentes, en este orden de prioridad: `~/.agents/skills`, `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills` y `~/.gemini/skills`. Pi carga solo ese repositorio, así que no hay avisos de colisión. Se sincroniza al instalar y en cada arranque de `pi-gomemory`. Nunca modifica las carpetas de otros agentes ni las skills tuyas. Si `mem update` trae skills nuevas, Pi lo detecta al iniciar la sesión o justo después de un `mem update` lanzado desde Pi (`pi-gomemory-setup skills-sync --check`), sincroniza y avisa de que `/reload` las carga. Las copias de gomemory que se editaron a mano no se sobrescriben: Pi avisa en amarillo de las que quedaron desfasadas y `pi-gomemory-setup skills-sync --restore <skill>` las repone.
 
@@ -241,6 +246,7 @@ La suite de Go ejecuta las extensiones de Pi con Node.js; requiere `node` en el 
 ## Documentación
 
 - [Guía HTML v1.15](docs/Guia-PI-GOMEMORY-v1.15.html): instalación, contexto por sesión y referencia de comandos
+- [Notas de v1.34.0](docs/releases/v1.34.0.md): aviso de impacto antes de editar, `/pack`, aviso de contexto en `/tokens`, skills externas verificadas, perfil portable y `doctor` más preciso (HCD-093)
 - [Notas de v1.33.0](docs/releases/v1.33.0.md): el launcher deja la compresión de contexto en `max` en los proyectos que no eligieron otro nivel; `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo desactiva (HCD-091)
 - [Notas de v1.32.3](docs/releases/v1.32.3.md): `/plan` bloquea también `forget_memory`, `index_project`, `review_fix_record` y `judge_memories` (HCD-090)
 - [Notas de v1.32.2](docs/releases/v1.32.2.md): `/plan` bloquea órdenes que modifican en cualquier línea del comando y las tools `hcd_*` salvo `hcd_history` (HCD-089)
