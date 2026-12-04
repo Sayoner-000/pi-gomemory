@@ -23,20 +23,26 @@ import (
 type ExternalSkill struct {
 	Name   string
 	Source string
+	// Revision es el commit inmutable comprobado; no seguir HEAD automáticamente.
+	Revision string
+	Tree     string // árbol Git completo de la carpeta fijada
+	// CheckoutTree permite solo una representación completa y fijada adicional
+	// cuando .gitattributes del commit exige CRLF al hacer checkout.
+	CheckoutTree string
 }
 
 // ExternalSkills devuelve las skills externas del meta-harness, en orden.
 func ExternalSkills() []ExternalSkill {
 	return []ExternalSkill{
-		{Name: "impeccable", Source: "pbakaus/impeccable"},
-		{Name: "frontend-design", Source: "anthropics/skills"},
-		{Name: "playwright-cli", Source: "microsoft/playwright-cli"},
+		{Name: "impeccable", Source: "pbakaus/impeccable", Revision: "85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1", Tree: "19e0d5c8a00c4e57398a3f731660ebe0435cb385", CheckoutTree: "9c17a87277154a66dfbc6a85cd2485742b975644"},
+		{Name: "frontend-design", Source: "anthropics/skills", Revision: "e4bb5d960d87126ff3b3a8af1a104b7db67560ba", Tree: "d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6"},
+		{Name: "playwright-cli", Source: "microsoft/playwright-cli", Revision: "dc5f4d5616ab5a28ded12fd7101a4d49bd59a820", Tree: "0cc4729ee620ed1deff6630aa439ace9c0980849"},
 	}
 }
 
 // Manual es la instalación a mano de la skill.
 func (s ExternalSkill) Manual() string {
-	return "npx skills add " + s.Source + " -g -a pi -s " + s.Name + " -y"
+	return "npx skills add " + s.Source + "@" + s.Revision + " -g -a pi -s " + s.Name + " -y"
 }
 
 // RemoveCmd es cómo retirar la skill, que uninstall conserva.
@@ -48,7 +54,7 @@ func (s ExternalSkill) RemoveCmd() string {
 // `-a pi` solo se escribe ~/.agents/skills: sin -a, skills enlaza la skill en
 // los directorios de decenas de agentes.
 func externalSkillAddArgs(s ExternalSkill) []string {
-	return []string{"-y", "skills", "add", s.Source, "-g", "-a", "pi", "-s", s.Name, "-y"}
+	return []string{"-y", "skills", "add", s.Source + "@" + s.Revision, "-g", "-a", "pi", "-s", s.Name, "-y"}
 }
 
 // externalSkillUpdateArgs son los argumentos de npx para actualizar skills.
@@ -105,7 +111,7 @@ func skillLockEntries(home string) map[string]skillLockEntry {
 type ExternalSkillsResult struct {
 	Installed []string
 	Updated   []string
-	// Changed son las instaladas y las que `skills update` cambió.
+	// Changed son las carpetas publicadas tras verificar el contenido fijado.
 	Changed []string
 	Failed  []string
 	// Skipped, si no está vacío, dice por qué no se hizo nada.
@@ -119,8 +125,8 @@ var externalSkillsTimeout = 2 * time.Minute
 // para terminar antes del límite del arranque de Pi (10 min en gomemory-status.ts).
 var externalSkillsTotalTimeout = 8 * time.Minute
 
-// UpdateExternalSkills instala las skills externas que faltan y actualiza
-// siempre las presentes. Nunca falla: avisa en out con el comando manual y
+// UpdateExternalSkills verifica las skills presentes e instala la revisión
+// fijada cuando falta o no coincide. Nunca falla: avisa en out con el comando manual y
 // sigue. Se omite desinstalado, en modo lite y con PI_GOMEMORY_SKIP_DEPS.
 func UpdateExternalSkills(opts *Options, out io.Writer) ExternalSkillsResult {
 	var res ExternalSkillsResult
@@ -146,73 +152,31 @@ func UpdateExternalSkills(opts *Options, out io.Writer) ExternalSkillsResult {
 		return res
 	}
 
-	before := skillLockEntries(opts.HomeDir)
 	deadline := time.Now().Add(externalSkillsTotalTimeout)
-	stepTimeout := func() (time.Duration, bool) {
-		rem := time.Until(deadline)
-		if rem <= 0 {
-			return 0, false
-		}
-		if rem > externalSkillsTimeout {
-			return externalSkillsTimeout, true
-		}
-		return rem, true
-	}
-
-	var present []string
 	for _, s := range ExternalSkills() {
-		// Solo se actualiza lo que skills gestiona desde la fuente oficial del
-		// catálogo; una copia manual o de otro repositorio se adopta con add,
-		// que la reemplaza por la oficial y la registra en el lockfile.
-		if entry, managed := before[s.Name]; managed && strings.EqualFold(strings.TrimSpace(entry.Source), s.Source) && ExternalSkillPresent(opts.HomeDir, s.Name) {
-			present = append(present, s.Name)
+		remaining := time.Until(deadline)
+		if remaining > externalSkillsTimeout {
+			remaining = externalSkillsTimeout
+		}
+		if remaining > 0 && verifiedExternalSkill(opts.HomeDir, s) {
+			res.Updated = append(res.Updated, s.Name)
+			fmt.Fprintf(out, "    ✓ %s conserva revisión verificada %s\n", s.Name, s.Revision)
 			continue
 		}
-		timeout, ok := stepTimeout()
-		if !ok {
-			err := fmt.Errorf("tiempo máximo agotado (%v)", externalSkillsTotalTimeout)
-			res.Failed = append(res.Failed, s.Name)
-			fmt.Fprintf(out, "%s    ⚠ no se pudo instalar la skill %s (%v). Instálala a mano con: %s%s\n", ColorWarning, s.Name, err, s.Manual(), ColorReset)
-			continue
-		}
-		fmt.Fprintf(out, "%s    → instalando la skill %s desde skills.sh (%s)…%s\n", ColorMuted, s.Name, s.Source, ColorReset)
-		err := runInstaller("npx", externalSkillAddArgs(s), nil, opts.HomeDir, io.Discard, timeout)
-		if err == nil && !ExternalSkillPresent(opts.HomeDir, s.Name) {
-			err = fmt.Errorf("npx terminó pero %s no aparece en %s", s.Name, externalSkillDir(opts.HomeDir, s.Name))
+		var err error
+		if remaining <= 0 {
+			err = fmt.Errorf("tiempo máximo agotado")
+		} else {
+			err = installVerifiedExternal(opts, s, remaining)
 		}
 		if err != nil {
 			res.Failed = append(res.Failed, s.Name)
-			fmt.Fprintf(out, "%s    ⚠ no se pudo instalar la skill %s (%v). Instálala a mano con: %s%s\n", ColorWarning, s.Name, err, s.Manual(), ColorReset)
+			fmt.Fprintf(out, "    ⚠ %s: verificación fallida; se conserva la copia anterior (%v). %s\n", s.Name, err, s.Manual())
 			continue
 		}
 		res.Installed = append(res.Installed, s.Name)
 		res.Changed = append(res.Changed, s.Name)
-		fmt.Fprintf(out, "%s    ✓ skill %s instalada%s\n", ColorMuted, s.Name, ColorReset)
-	}
-	if len(present) > 0 {
-		timeout, ok := stepTimeout()
-		if !ok {
-			err := fmt.Errorf("tiempo máximo agotado (%v)", externalSkillsTotalTimeout)
-			res.Failed = append(res.Failed, present...)
-			fmt.Fprintf(out, "%s    ⚠ no se pudieron actualizar las skills %s (%v). Actualízalas a mano con: npx skills update %s -g -y%s\n",
-				ColorWarning, strings.Join(present, ", "), err, strings.Join(present, " "), ColorReset)
-		} else {
-			fmt.Fprintf(out, "%s    → actualizando las skills %s desde skills.sh…%s\n", ColorMuted, strings.Join(present, ", "), ColorReset)
-			if err := runInstaller("npx", externalSkillUpdateArgs(present), nil, opts.HomeDir, io.Discard, timeout); err != nil {
-				res.Failed = append(res.Failed, present...)
-				fmt.Fprintf(out, "%s    ⚠ no se pudieron actualizar las skills %s (%v). Actualízalas a mano con: npx skills update %s -g -y%s\n",
-					ColorWarning, strings.Join(present, ", "), err, strings.Join(present, " "), ColorReset)
-			} else {
-				res.Updated = present
-				after := skillLockEntries(opts.HomeDir)
-				for _, n := range present {
-					if after[n].SkillFolderHash != before[n].SkillFolderHash {
-						res.Changed = append(res.Changed, n)
-					}
-				}
-				fmt.Fprintf(out, "%s    ✓ skills %s al día%s\n", ColorMuted, strings.Join(present, ", "), ColorReset)
-			}
-		}
+		fmt.Fprintf(out, "    ✓ %s instalada y verificada en %s\n", s.Name, s.Revision)
 	}
 	return res
 }

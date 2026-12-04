@@ -84,6 +84,9 @@ func planHostLinks(home string, owner map[string]string) (map[string]string, []S
 	for _, src := range hostSkillSources {
 		abs := expandHome(src, home)
 		for _, n := range skillNames(abs) {
+			if !externalSkillAllowed(home, n, filepath.Join(abs, n)) {
+				continue
+			}
 			if w, ok := owner[n]; ok {
 				collisions = append(collisions, SkillCollision{Name: n, Winner: w, Loser: src})
 				continue

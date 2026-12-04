@@ -54,7 +54,8 @@ func TestInstallAllHostSkillsIdempotent(t *testing.T) {
 
 func TestDoctorHostSkills(t *testing.T) {
 	opts := sandbox(t)
-	for _, n := range []string{"impeccable", "skill-propia"} {
+	// Los nombres del catálogo externo requieren contenido fijado (HCD-093).
+	for _, n := range []string{"skill-anfitrion", "skill-propia"} {
 		writeFile(t, filepath.Join(opts.HomeDir, ".config", "opencode", "skills", n, "SKILL.md"), "x")
 	}
 	if _, err := InstallSkills(repoAssets(t), opts); err != nil {

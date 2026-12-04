@@ -2,6 +2,7 @@ package installer
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ func fakeNpx(t *testing.T, opts *Options) string {
 	t.Helper()
 	dir := t.TempDir()
 	script := `#!/bin/sh
-echo "$*" >> "$HOME/npx.log"
+echo "$*" >> "$NPX_LOG"
 [ -n "$NPX_FAIL" ] && exit 3
 if [ "$2" = skills ] && [ "$3" = add ]; then
   n=""; prev=""
@@ -40,6 +41,7 @@ exit 0
 	t.Setenv(skipDepsEnv, "")
 	t.Setenv("NPX_FAIL", "")
 	t.Setenv("NPX_BUMP", "")
+	t.Setenv("NPX_LOG", filepath.Join(opts.HomeDir, "npx.log"))
 	return filepath.Join(opts.HomeDir, "npx.log")
 }
 
@@ -79,26 +81,26 @@ func lockSkills(t *testing.T, opts *Options, names ...string) {
 func TestHCD084Catalog(t *testing.T) {
 	got := ExternalSkills()
 	want := []ExternalSkill{
-		{Name: "impeccable", Source: "pbakaus/impeccable"},
-		{Name: "frontend-design", Source: "anthropics/skills"},
-		{Name: "playwright-cli", Source: "microsoft/playwright-cli"},
+		{Name: "impeccable", Source: "pbakaus/impeccable", Revision: "85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1"},
+		{Name: "frontend-design", Source: "anthropics/skills", Revision: "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"},
+		{Name: "playwright-cli", Source: "microsoft/playwright-cli", Revision: "dc5f4d5616ab5a28ded12fd7101a4d49bd59a820"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("ExternalSkills = %+v", got)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if got[i].Name != want[i].Name || got[i].Source != want[i].Source || got[i].Revision != want[i].Revision {
 			t.Fatalf("ExternalSkills[%d] = %+v, quiero %+v", i, got[i], want[i])
 		}
 	}
 	s := want[0]
-	if a := strings.Join(externalSkillAddArgs(s), " "); a != "-y skills add pbakaus/impeccable -g -a pi -s impeccable -y" {
+	if a := strings.Join(externalSkillAddArgs(s), " "); a != "-y skills add pbakaus/impeccable@"+s.Revision+" -g -a pi -s impeccable -y" {
 		t.Fatalf("add args = %q", a)
 	}
 	if a := strings.Join(externalSkillUpdateArgs([]string{"impeccable", "frontend-design"}), " "); a != "-y skills update impeccable frontend-design -g -y" {
 		t.Fatalf("update args = %q", a)
 	}
-	if m := s.Manual(); m != "npx skills add pbakaus/impeccable -g -a pi -s impeccable -y" {
+	if m := s.Manual(); m != "npx skills add pbakaus/impeccable@"+s.Revision+" -g -a pi -s impeccable -y" {
 		t.Fatalf("manual = %q", m)
 	}
 	if r := s.RemoveCmd(); r != "npx skills remove impeccable -g -y" {
@@ -108,62 +110,45 @@ func TestHCD084Catalog(t *testing.T) {
 
 // T2: instala las ausentes (y adopta las presentes que skills no gestiona) y
 // actualiza siempre las gestionadas.
+// Las pruebas históricas de orquestación no verifican hashes: los casos de
+// seguridad usan skillTreeID real en TestExternalSkillsRejectUnverifiedRevision.
+func acceptFixtureSkills(t *testing.T) {
+	old := externalSkillTree
+	externalSkillTree = func(dir string) (string, error) {
+		if _, err := os.Stat(filepath.Join(dir, "SKILL.md")); err != nil {
+			return "", err
+		}
+		for _, s := range ExternalSkills() {
+			if filepath.Base(dir) == s.Name {
+				return s.Tree, nil
+			}
+		}
+		return "", fmt.Errorf("fixture desconocido")
+	}
+	t.Cleanup(func() { externalSkillTree = old })
+}
 func TestHCD084InstallAndUpdate(t *testing.T) {
 	opts := sandbox(t)
 	log := fakeNpx(t, opts)
-	hostSkill(t, opts, "frontend-design")
-	lockSkills(t, opts, "frontend-design")
-	// Copia manual sin entrada en el lockfile: `skills update` no la tocaría.
-	hostSkill(t, opts, "playwright-cli")
-
+	acceptFixtureSkills(t)
 	var out bytes.Buffer
 	res := UpdateExternalSkills(opts, &out)
+	if len(res.Installed) != 3 || len(res.Failed) != 0 {
+		t.Fatalf("%+v %s", res, out.String())
+	}
 	lines := npxLog(t, log)
-	wantLines := []string{
-		"-y skills add pbakaus/impeccable -g -a pi -s impeccable -y",
-		"-y skills add microsoft/playwright-cli -g -a pi -s playwright-cli -y",
-		"-y skills update frontend-design -g -y",
+	if len(lines) != 3 {
+		t.Fatal(lines)
 	}
-	if strings.Join(lines, "|") != strings.Join(wantLines, "|") {
-		t.Fatalf("npx llamado con:\n%v\nquiero:\n%v", lines, wantLines)
+	for i, s := range ExternalSkills() {
+		if lines[i] != strings.Join(externalSkillAddArgs(s), " ") {
+			t.Fatal(lines)
+		}
 	}
-	if strings.Join(res.Installed, ",") != "impeccable,playwright-cli" || len(res.Failed) != 0 {
-		t.Fatalf("resultado = %+v\n%s", res, out.String())
-	}
-	if !ExternalSkillPresent(opts.HomeDir, "impeccable") {
-		t.Fatal("impeccable no quedó en ~/.agents/skills")
-	}
-
-	// Segunda vez: todas gestionadas; se actualizan siempre, sin add.
 	_ = os.Remove(log)
-	lockSkills(t, opts, "impeccable", "frontend-design", "playwright-cli")
-	t.Setenv("NPX_BUMP", "nuevo")
 	res = UpdateExternalSkills(opts, &out)
-	lines = npxLog(t, log)
-	if len(lines) != 1 || lines[0] != "-y skills update impeccable frontend-design playwright-cli -g -y" {
-		t.Fatalf("segunda pasada: %v", lines)
-	}
-	if strings.Join(res.Changed, ",") != "impeccable" {
-		t.Fatalf("cambio del lockfile no detectado: %+v", res)
-	}
-
-	// C-001: si el lockfile registra una skill homónima desde otro repositorio,
-	// se adopta desde la fuente oficial con add en lugar de actualizar el fork.
-	_ = os.Remove(log)
-	writeFile(t, filepath.Join(opts.HomeDir, ".agents", ".skill-lock.json"),
-		`{"version":3,"skills":{"impeccable":{"source":"someone/fork","skillFolderHash":"h0"},"frontend-design":{"source":"anthropics/skills","skillFolderHash":"h0"},"playwright-cli":{"source":"microsoft/playwright-cli","skillFolderHash":"h0"}}}`)
-	t.Setenv("NPX_BUMP", "")
-	res = UpdateExternalSkills(opts, &out)
-	lines = npxLog(t, log)
-	wantForkLines := []string{
-		"-y skills add pbakaus/impeccable -g -a pi -s impeccable -y",
-		"-y skills update frontend-design playwright-cli -g -y",
-	}
-	if strings.Join(lines, "|") != strings.Join(wantForkLines, "|") {
-		t.Fatalf("lockfile con otro origen:\n%v\nquiero:\n%v", lines, wantForkLines)
-	}
-	if strings.Join(res.Installed, ",") != "impeccable" {
-		t.Fatalf("impeccable debía reinstalarse desde fuente oficial: %+v", res)
+	if len(npxLog(t, log)) != 0 || len(res.Updated) != 3 || len(res.Changed) != 0 {
+		t.Fatalf("%+v", res)
 	}
 }
 
@@ -174,7 +159,7 @@ func TestHCD084Degrade(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())
 		var out bytes.Buffer
 		res := UpdateExternalSkills(opts, &out)
-		if res.Skipped == "" || !strings.Contains(out.String(), "npx skills add pbakaus/impeccable -g -a pi -s impeccable -y") {
+		if res.Skipped == "" || !strings.Contains(out.String(), ExternalSkills()[0].Manual()) {
 			t.Fatalf("sin npx debe avisar con el comando manual: %+v\n%s", res, out.String())
 		}
 	})
@@ -216,6 +201,7 @@ func TestHCD084Degrade(t *testing.T) {
 func TestHCD084IfDue(t *testing.T) {
 	opts := sandbox(t)
 	log := fakeNpx(t, opts)
+	acceptFixtureSkills(t)
 	t.Setenv(updateCheckEnv, "")
 	now := time.Now()
 	if !ExternalSkillsDue(opts.PiAgentDir, now) {
@@ -239,10 +225,10 @@ func TestHCD084IfDue(t *testing.T) {
 	if len(npxLog(t, log)) != 0 {
 		t.Fatal("--if-due repitió dentro de las 24 h")
 	}
-	// Sin --if-due se ejecuta siempre.
+	// Sin --if-due verifica el contenido local y no vuelve a instalar si coincide.
 	RunSkillsUpdate(repoAssets(t), opts, nil, &out, &errOut)
-	if len(npxLog(t, log)) == 0 {
-		t.Fatal("skills-update sin --if-due debe ejecutarse siempre")
+	if len(npxLog(t, log)) != 0 {
+		t.Fatal("no debe reinstalar una revisión ya verificada")
 	}
 	// La comprobación pasiva respeta PI_GOMEMORY_NO_UPDATE_CHECK.
 	_ = os.Remove(log)
@@ -260,6 +246,9 @@ func TestHCD084IfDue(t *testing.T) {
 	_ = os.Remove(filepath.Join(opts.PiAgentDir, externalSkillsStampFile))
 	t.Setenv(updateCheckEnv, "")
 	t.Setenv("NPX_FAIL", "1")
+	for _, s := range ExternalSkills() {
+		_ = os.RemoveAll(externalSkillDir(opts.HomeDir, s.Name))
+	}
 	if code := RunSkillsUpdate(repoAssets(t), opts, []string{"--if-due"}, &out, &errOut); code != 0 {
 		t.Fatalf("código con fallo = %d: %s", code, errOut.String())
 	}
@@ -295,6 +284,7 @@ func TestHCD084TotalTimeoutBudget(t *testing.T) {
 func TestHCD084InstallStep(t *testing.T) {
 	opts := sandbox(t)
 	fakeNpx(t, opts)
+	acceptFixtureSkills(t)
 	var out bytes.Buffer
 	res, err := installSkillsStep(repoAssets(t), opts, &out)
 	if err != nil {
