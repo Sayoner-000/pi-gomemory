@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,7 +37,7 @@ var otherAgents = []struct{ bin, setupName string }{
 	{"opencode", "opencode"},
 }
 
-func RunDoctor(opts *Options) []CheckItem {
+func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 	piAgentDir := opts.PiAgentDir
 	var items []CheckItem
 	status, details := clipboardDiagnostic(runtime.GOOS, os.Getenv("DISPLAY"), os.Getenv("WAYLAND_DISPLAY"), exec.LookPath)
@@ -228,7 +229,10 @@ func RunDoctor(opts *Options) []CheckItem {
 			Details: "no se encontraron skills instaladas",
 		})
 	}
-	items = append(items, skillDriftItem(opts.HomeDir))
+	items = append(items, skillDriftItem(opts.HomeDir, assets...))
+	if len(assets) > 0 {
+		items = append(items, skillSourcesItem(assets[0], opts.HomeDir, installedMemSkillVersion()))
+	}
 	items = append(items, externalSkillsItem(opts.HomeDir))
 	items = append(items, CheckItem{
 		Name:    "Repositorio de skills",

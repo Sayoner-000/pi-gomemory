@@ -151,7 +151,7 @@ export default function (pi: ExtensionAPI) {
 					const s = await pi.exec("pi-gomemory-setup", ["skills-sync"], { timeout: 30_000 });
 					const list = drifted.length ? ` (${drifted.join(", ")})` : "";
 					if (s.code === 0) {
-						ctx.ui?.notify?.(`Skills de gomemory actualizadas desde mem${list}. Usa /reload para cargarlas.`, "info");
+						ctx.ui?.notify?.(`Skills de gomemory actualizadas desde la fuente elegida${list}. Usa /reload para cargarlas.`, "info");
 					} else {
 						ctx.ui?.notify?.(`Skills de gomemory desfasadas${list}; no se pudieron sincronizar. Ejecuta pi-gomemory-setup skills-sync.`, "warning");
 					}
@@ -159,7 +159,7 @@ export default function (pi: ExtensionAPI) {
 				// Las editadas a mano no se pisan: se avisa cómo reponerlas (Q1).
 				if (edited.length) {
 					ctx.ui?.notify?.(
-						`Skills de gomemory editadas localmente y desfasadas respecto a mem: ${edited.join(", ")}. Para recibir la versión nueva: pi-gomemory-setup skills-sync --restore ${edited.join(" ")}`,
+						`Skills de gomemory editadas localmente y desfasadas respecto a la fuente elegida: ${edited.join(", ")}. Para recibir la versión nueva: pi-gomemory-setup skills-sync --restore ${edited.join(" ")}`,
 						"warning",
 					);
 				}

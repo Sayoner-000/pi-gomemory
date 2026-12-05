@@ -12,7 +12,7 @@ func TestSkillRepoScan(t *testing.T) {
 	opts := sandbox(t)
 	h := opts.HomeDir
 	writeFile(t, filepath.Join(h, ".agents", "skills", "humanizer", "SKILL.md"), "agents")
-	writeFile(t, filepath.Join(h, ".config", "opencode", "skills", "hcd", "SKILL.md"), "oc")
+	hcd095WriteMem(t, filepath.Join(h, ".config", "opencode", "skills", "hcd", "SKILL.md"), "oc")
 	writeFile(t, filepath.Join(h, ".config", "opencode", "skills", "humanizer", "SKILL.md"), "oc")
 	writeFile(t, filepath.Join(h, ".claude", "skills", "semantica", "SKILL.md"), "cl")
 	writeFile(t, filepath.Join(h, ".claude", "skills", "synced", "abc", "x", "SKILL.md"), "cl")

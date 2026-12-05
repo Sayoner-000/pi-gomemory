@@ -39,7 +39,7 @@ func main() {
 	cmd := os.Args[1]
 	switch cmd {
 	case "doctor", "status", "check":
-		installer.PrintDoctor(installer.RunDoctor(opts))
+		installer.PrintDoctor(installer.RunDoctor(opts, EmbeddedAssets))
 	case "claude-usage", "claude.usage":
 		summary, err := installer.FetchClaudeUsage("")
 		if err != nil {

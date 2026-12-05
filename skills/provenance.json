@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "tag": "v2.64.0",
+  "mem_version": "",
+  "skills": {
+    "adversarial-consensus-review": {
+      "sha256": "96ad91547be442e0a3b9e5f335ef6205b2e287b61d4a2c2907d0e1990d4d283b",
+      "source": "infrastructure/templates/adversarial-consensus-review/SKILL.md"
+    },
+    "atomic-decomposition": {
+      "sha256": "9235664e0338e383b16982333abb54d1bf814a645fffa96d273e385b3404664f",
+      "source": ""
+    },
+    "constitution": {
+      "sha256": "dc20db192093b30f4b294257a9120566171c9e4de242ec7bdd9bc1b6c7c8dbfc",
+      "source": ""
+    },
+    "data-intensive-design": {
+      "sha256": "a9bd02280ee117ea4561b55aff13206238eafb8319045099ed21371856556395",
+      "source": ""
+    },
+    "defensive-qa-audit": {
+      "sha256": "6aed009ef18e88a81f0cb52806546e8eaf06ca92bdea7eec5a9263fc944712ac",
+      "source": ""
+    },
+    "gitlab-release": {
+      "sha256": "f150d30bbe71d4b4fe456a6f90200497b57393dbe5c03d0ecd98a33ac65de47d",
+      "source": ""
+    },
+    "hcd": {
+      "sha256": "b7a6688a256791aad60e8c9749f217c583f9e4fdaadf119880b922a35c9c6920",
+      "source": "infrastructure/templates/hcd/hcd/SKILL.md"
+    },
+    "hcd-analyze": {
+      "sha256": "aab2838e3938220fa06a8a8c2e37ac72170875019119d57b3e4a8941e9d0101a",
+      "source": "infrastructure/templates/hcd/hcd-analyze/SKILL.md"
+    },
+    "hcd-approve": {
+      "sha256": "739e75ad84657455b9d3c43db414359ebc56d21cdbada7195b239f3de8c1f4ab",
+      "source": "infrastructure/templates/hcd/hcd-approve/SKILL.md"
+    },
+    "hcd-clarify": {
+      "sha256": "f599d01e1a2d321246a29aa33582bbedf8e0b53ef7af4000d9b1b6f865118371",
+      "source": "infrastructure/templates/hcd/hcd-clarify/SKILL.md"
+    },
+    "hcd-close": {
+      "sha256": "6545e2ba77e189d554b9d4b153f094ef4ea00e310f8b1030a4b624a23dbbbbfa",
+      "source": "infrastructure/templates/hcd/hcd-close/SKILL.md"
+    },
+    "hcd-define": {
+      "sha256": "938a4f39cfe452de685e1dc14dafc019f0f66dd626ab40855d162e7007a474a1",
+      "source": "infrastructure/templates/hcd/hcd-define/SKILL.md"
+    },
+    "hcd-implement": {
+      "sha256": "05570a8ddafc04333b2ca2457ec5e592bbd9263743896be0e142d85efa81198a",
+      "source": "infrastructure/templates/hcd/hcd-implement/SKILL.md"
+    },
+    "hcd-slice": {
+      "sha256": "1bec0cab2a80021f3c5438fed6892f592062fb99ed50ed969f40df544f729288",
+      "source": "infrastructure/templates/hcd/hcd-slice/SKILL.md"
+    },
+    "hcd-tasks": {
+      "sha256": "c8efcc02f2bc1f23c1378207c4f649d892969096745e37b5500453994f5511fa",
+      "source": "infrastructure/templates/hcd/hcd-tasks/SKILL.md"
+    },
+    "hcd-verify": {
+      "sha256": "dd75462e50091577de23271650356938bed53abd6cab5aeeb93c136f557cc193",
+      "source": "infrastructure/templates/hcd/hcd-verify/SKILL.md"
+    },
+    "instincts": {
+      "sha256": "9ee7f436f898d1de0ff4d6bd5f14571f9c4c2752e5a5532c104662d2a03de7a0",
+      "source": "infrastructure/templates/expand/instincts/SKILL.md"
+    },
+    "iterative-retrieval": {
+      "sha256": "80da54d394cc04bd03258f2c8c447a1580c54f3de331557e17e5a98d07640104",
+      "source": "infrastructure/templates/expand/iterative-retrieval/SKILL.md"
+    },
+    "search-first": {
+      "sha256": "b3fa64fb3026dc04fe085276fce94f70bc0078c6a71c374db5f1a1454bbd6c91",
+      "source": "infrastructure/templates/expand/search-first/SKILL.md"
+    },
+    "socratica": {
+      "sha256": "a51ffca092a4d4bef893b864aab0837e73a0aec55809c358f2bebf594b4d06b0",
+      "source": "infrastructure/templates/socratica/SKILL.md"
+    },
+    "strategic-compact": {
+      "sha256": "bc559f1243571f8be67ab2112d4c2bcc5e1006406f870d29296edec7a640c966",
+      "source": "infrastructure/templates/expand/strategic-compact/SKILL.md"
+    },
+    "verify-loop": {
+      "sha256": "210e68c06f35ddc492cb18728616bcfe5d9c76d44d8678d3a520c08c65ba5b5b",
+      "source": "infrastructure/templates/expand/verify-loop/SKILL.md"
+    }
+  }
+}

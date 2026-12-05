@@ -121,6 +121,6 @@ func InstallAll(assets fs.FS, opts *Options) error {
 
 	fmt.Printf("\n%s✓ Instalación completa.%s\n", ColorBrillo, ColorReset)
 
-	PrintDoctor(RunDoctor(opts))
+	PrintDoctor(RunDoctor(opts, assets))
 	return nil
 }

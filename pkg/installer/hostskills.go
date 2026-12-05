@@ -335,7 +335,7 @@ func isUnder(target, root string) bool {
 
 // skillDriftItem informa si las copias intactas de Pi difieren de las que
 // instaló mem (HCD-073). Solo lee.
-func skillDriftItem(home string) CheckItem {
+func skillDriftItem(home string, assets ...fs.FS) CheckItem {
 	const name = "Skills de gomemory al día"
 	repo := SkillRepoDir(home)
 	entries, err := os.ReadDir(repo)
@@ -350,6 +350,11 @@ func skillDriftItem(home string) CheckItem {
 			continue // enlaces del anfitrión y copias personalizadas no se comparan
 		}
 		mem, ok := memSkillContent(home, repo, e.Name())
+		if len(assets) > 0 {
+			var err error
+			mem, err = wantedSkillContent(assets[0], repo, home, e.Name())
+			ok = err == nil
+		}
 		if !ok {
 			continue
 		}
@@ -361,11 +366,11 @@ func skillDriftItem(home string) CheckItem {
 	}
 	switch {
 	case len(drift) > 0:
-		return CheckItem{Name: name, Status: "WARN", Details: fmt.Sprintf("%d difieren de las que instaló mem (%s); ejecuta pi-gomemory-setup skills-sync", len(drift), strings.Join(drift, ", "))}
+		return CheckItem{Name: name, Status: "WARN", Details: fmt.Sprintf("%d difieren de la fuente elegida (%s); ejecuta pi-gomemory-setup skills-sync", len(drift), strings.Join(drift, ", "))}
 	case compared == 0:
-		return CheckItem{Name: name, Status: "INFO", Details: "mem no instaló skills en ningún agente; Pi usa las embebidas"}
+		return CheckItem{Name: name, Status: "INFO", Details: "sin copias íntegras de mem para comparar; la fuente de respaldo es la embebida"}
 	}
-	return CheckItem{Name: name, Status: "OK", Details: fmt.Sprintf("%d coinciden con las que instaló mem", compared)}
+	return CheckItem{Name: name, Status: "OK", Details: fmt.Sprintf("%d coinciden con la fuente elegida", compared)}
 }
 
 // SkillRepoSummary describe el repositorio para doctor. Solo lee.

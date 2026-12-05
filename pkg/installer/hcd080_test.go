@@ -156,7 +156,7 @@ func TestHCD080SkillRepoEdited(t *testing.T) {
 	assets := hcd073Assets()
 	assets["skills/hcd-define/SKILL.md"] = assets["skills/hcd-close/SKILL.md"]
 	memVerify := filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md")
-	hcd073Write(t, memVerify, "---\nname: hcd-verify\ndescription: mem 2.59\n---\nv2\n")
+	hcd095WriteMem(t, memVerify, "---\nname: hcd-verify\ndescription: mem 2.59\n---\nv2\n")
 	if _, err := SyncSkillRepo(assets, home); err != nil {
 		t.Fatal(err)
 	}
@@ -196,8 +196,8 @@ func TestHCD080EmbeddedSkillDrift(t *testing.T) {
 		t.Fatalf("sin copias de mem: n=%d deriva=%v", n, drift)
 	}
 	home := t.TempDir()
-	hcd073Write(t, filepath.Join(home, ".codex", "skills", "hcd-close", "SKILL.md"), string(assets["skills/hcd-close/SKILL.md"].Data))
-	hcd073Write(t, filepath.Join(home, ".codex", "skills", "hcd-verify", "SKILL.md"), "---\nname: hcd-verify\ndescription: mem 2.59\n---\nnueva\n")
+	hcd095WriteMem(t, filepath.Join(home, ".codex", "skills", "hcd-close", "SKILL.md"), string(assets["skills/hcd-close/SKILL.md"].Data))
+	hcd095WriteMem(t, filepath.Join(home, ".codex", "skills", "hcd-verify", "SKILL.md"), "---\nname: hcd-verify\ndescription: mem 2.59\n---\nnueva\n")
 	// Una copia que resuelve dentro del repositorio central no es de mem.
 	hcd073Write(t, filepath.Join(SkillRepoDir(home), "otra", "SKILL.md"), "x\n")
 	drift, n := EmbeddedSkillDrift(assets, home)
@@ -215,8 +215,8 @@ func TestHCD080SkillRepoDrift(t *testing.T) {
 	assets := hcd073Assets()
 	memVerify := filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md")
 	memClose := filepath.Join(home, ".claude", "skills", "hcd-close", "SKILL.md")
-	hcd073Write(t, memVerify, "---\nname: hcd-verify\ndescription: mem 2.58\n---\nv1\n")
-	hcd073Write(t, memClose, "---\nname: hcd-close\ndescription: mem 2.58\n---\nv1\n")
+	hcd095WriteMem(t, memVerify, "---\nname: hcd-verify\ndescription: mem 2.58\n---\nv1\n")
+	hcd095WriteMem(t, memClose, "---\nname: hcd-close\ndescription: mem 2.58\n---\nv1\n")
 	if _, err := SyncSkillRepo(assets, home); err != nil {
 		t.Fatal(err)
 	}
@@ -228,8 +228,8 @@ func TestHCD080SkillRepoDrift(t *testing.T) {
 
 	// `mem update` cambia sus copias; la persona editó su hcd-close.
 	repo := SkillRepoDir(home)
-	hcd073Write(t, memVerify, "---\nname: hcd-verify\ndescription: mem 2.59\n---\nv2\n")
-	hcd073Write(t, memClose, "---\nname: hcd-close\ndescription: mem 2.59\n---\nv2\n")
+	hcd095WriteMem(t, memVerify, "---\nname: hcd-verify\ndescription: mem 2.59\n---\nv2\n")
+	hcd095WriteMem(t, memClose, "---\nname: hcd-close\ndescription: mem 2.59\n---\nv2\n")
 	repoClose := filepath.Join(repo, "hcd-close", "SKILL.md")
 	hcd073Write(t, repoClose, "mi versión\n")
 	before := hcd073Read(t, filepath.Join(repo, "hcd-verify", "SKILL.md"))

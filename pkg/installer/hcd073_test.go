@@ -82,8 +82,8 @@ func TestHCD073GeminiConfig(t *testing.T) {
 func TestHCD073DoctorDesfase(t *testing.T) {
 	home := t.TempDir()
 	memPath := filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md")
-	hcd073Write(t, memPath, "---\nname: hcd-verify\ndescription: v1\n---\nv1\n")
-	hcd073Write(t, filepath.Join(home, ".claude", "skills", "hcd-close", "SKILL.md"), "---\nname: hcd-close\ndescription: v1\n---\nv1\n")
+	hcd095WriteMem(t, memPath, "---\nname: hcd-verify\ndescription: v1\n---\nv1\n")
+	hcd095WriteMem(t, filepath.Join(home, ".claude", "skills", "hcd-close", "SKILL.md"), "---\nname: hcd-close\ndescription: v1\n---\nv1\n")
 	if _, err := SyncSkillRepo(hcd073Assets(), home); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestHCD073DoctorDesfase(t *testing.T) {
 		t.Fatalf("recién sincronizado se espera OK: %+v", item)
 	}
 
-	hcd073Write(t, memPath, "---\nname: hcd-verify\ndescription: v2\n---\nv2\n")
+	hcd095WriteMem(t, memPath, "---\nname: hcd-verify\ndescription: v2\n---\nv2\n")
 	hcd073Write(t, filepath.Join(SkillRepoDir(home), "hcd-close", "SKILL.md"), "personalizada")
 	item := skillDriftItem(home)
 	if item.Status != "WARN" || !strings.Contains(item.Details, "hcd-verify") || strings.Contains(item.Details, "hcd-close") || !strings.Contains(item.Details, "skills-sync") {
@@ -105,7 +105,7 @@ func TestHCD073DoctorDesfase(t *testing.T) {
 func TestHCD073SkillsDesdeMem(t *testing.T) {
 	home := t.TempDir()
 	mem := "---\nname: hcd-verify\ndescription: de mem\n---\nversión de mem\n"
-	hcd073Write(t, filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md"), mem)
+	hcd095WriteMem(t, filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md"), mem)
 
 	if _, err := SyncSkillRepo(hcd073Assets(), home); err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestHCD073SkillsDesdeMem(t *testing.T) {
 
 	// mem publica una versión nueva: la siguiente sincronización la recoge.
 	mem2 := strings.Replace(mem, "versión de mem", "versión nueva de mem", 1)
-	hcd073Write(t, filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md"), mem2)
+	hcd095WriteMem(t, filepath.Join(home, ".claude", "skills", "hcd-verify", "SKILL.md"), mem2)
 	if _, err := SyncSkillRepo(hcd073Assets(), home); err != nil {
 		t.Fatal(err)
 	}

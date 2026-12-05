@@ -16,9 +16,8 @@ import (
 // el SHA256 del SKILL.md escrito, para no borrar nunca una skill ajena o editada.
 const skillMarkerFile = ".pi-gomemory"
 
-// memSkillSources son las carpetas donde `mem` instala sus skills, en orden de
-// preferencia. Su copia es la vigente: gana a la embebida, que solo queda como
-// respaldo si `mem` no instaló la skill en ningún agente (HCD-073).
+// memSkillSources desempata versiones iguales o no comparables. Una copia
+// íntegra de mem gana a la embebida; entre versiones comparables gana la mayor.
 var memSkillSources = []string{
 	"~/.claude/skills",
 	"~/.config/opencode/skills",
@@ -29,24 +28,11 @@ var memSkillSources = []string{
 // maxSkillBytes acota la lectura de un SKILL.md ajeno.
 const maxSkillBytes = 1 << 20
 
-// memSkillContent devuelve el SKILL.md que `mem` instaló para name. Ignora
-// rutas que resuelven dentro de repo (evita leer su propia copia) y archivos
-// que no son regulares o superan maxSkillBytes.
+// memSkillContent devuelve únicamente la copia íntegra elegida conforme al
+// contrato de gomemory HCD-079; no modifica ni repara las fuentes.
 func memSkillContent(home, repo, name string) ([]byte, bool) {
-	for _, src := range memSkillSources {
-		p := filepath.Join(expandHome(src, home), name, "SKILL.md")
-		if real, err := filepath.EvalSymlinks(p); err != nil || isUnder(real, repo) {
-			continue
-		}
-		fi, err := os.Stat(p)
-		if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxSkillBytes {
-			continue
-		}
-		if b, err := os.ReadFile(p); err == nil && len(bytes.TrimSpace(b)) > 0 {
-			return b, true
-		}
-	}
-	return nil, false
+	copy, ok := selectMemSkill(home, repo, name)
+	return copy.content, ok
 }
 
 func contentHash(b []byte) string {
