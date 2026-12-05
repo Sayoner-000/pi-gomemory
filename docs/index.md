@@ -8,7 +8,7 @@ Esta carpeta contiene la documentación técnica de pi-gomemory, el instalador y
 Guía larga de uso, con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher, memoria y grafos, skills, comandos dentro de Pi, `/sidebar`, `/tdd` (retirado en HCD-085), HCD, revisión con Splash/ACR/ADM, una sesión de punta a punta y mantenimiento. Se puede imprimir o guardar como PDF.
 
 [Arquitectura del sistema](architecture.md)
-Detalla el binario autocontenido con `embed.FS`, la integración de los servidores MCP, la retirada de Antigravity y de `/tdd` (HCD-085), la interfaz TUI y la sanitización de skills.
+Detalla el binario autocontenido con `embed.FS`, la integración de los servidores MCP, la retirada de Antigravity y de `/tdd` (HCD-085), la interfaz TUI y la selección, procedencia y sanitización de skills.
 
 [Guía de instalación](installation.md)
 Instrucciones paso a paso para instalar con el script de una línea, compilar desde el código fuente o usar los binarios de release.
@@ -18,6 +18,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
+
+[Notas de v1.35.0](releases/v1.35.0.md)
+Nueva skill `data-intensive-design`, lector de procedencia `.gomemory-skill.json`, selección por versión de las copias íntegras de `mem` y avisos de `doctor`. Incluye el cambio de comportamiento para instalaciones sin marca y los límites de la base embebida.
 
 [Notas de v1.34.0](releases/v1.34.0.md)
 Aviso antes de editar sin exploración de CodeGraph, `/pack`, aviso de contexto en `/tokens`, `/plan` que se apaga al cambiar de sesión, skills externas fijadas y verificadas, perfil portable y `doctor` más preciso con el índice, `pi-antigravity` y los otros agentes (HCD-093).
@@ -173,7 +176,7 @@ Cambios de cuota Codex, plataformas, verificación de binarios y límites de la 
 Estado de los hallazgos recientes, correcciones históricas, mitigaciones y límites de validación.
 
 [Decisiones de arquitectura (ADR)](adr/README.md)
-Registro de las decisiones vigentes: repositorio central de skills, extensiones TUI de HCD y orquestación de dependencias.
+Registro de decisiones sobre el repositorio central de skills, su procedencia y versiones, las extensiones TUI de HCD y la orquestación de dependencias.
 
 ## Histórico
 

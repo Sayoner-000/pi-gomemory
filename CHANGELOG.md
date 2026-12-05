@@ -4,6 +4,18 @@ Todos los cambios notables de este proyecto se documentan en este archivo.
 
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+## [v1.35.0] - 2026-12-05
+
+### Added
+- Skill `data-intensive-design` para diseñar, revisar y diagnosticar sistemas que almacenan o transforman datos. Viaja embebida y se instala en el repositorio de skills de Pi (HCD-094).
+- `doctor` informa de la procedencia de las skills. Recomienda `mem update` si la copia elegida es anterior a una base embebida verificable, o `mem setup-mcp --scope global` si es anterior al `mem` instalado.
+
+### Changed
+- Una skill de `mem` solo tiene prioridad si su marca `.gomemory-skill.json` valida el esquema, el nombre y el SHA256 actual. Gana la copia íntegra con mayor versión comparable; sin ninguna se usa la embebida, también en instalaciones antiguas sin marca. Las ediciones de Pi se conservan (HCD-095, gemela de gomemory HCD-079).
+- `make skills-embed GOMEMORY_TAG=vX.Y.Z` toma las skills de un único tag de gomemory y rechaza un inventario incompleto antes de copiar. `skills/provenance.json` registra las huellas; la base de esta entrega queda sin versión verificable y no se usa para avisos de versión embebida.
+
 ## [v1.34.0] - 2026-12-03
 
 Varias reglas que dependían del agente pasan a comprobarse en el harness: impacto antes de editar, ciclo de `/plan`, revisiones de las skills externas y diagnóstico de otros agentes (HCD-093).

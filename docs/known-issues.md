@@ -1,5 +1,13 @@
 # Problemas conocidos
 
+## Procedencia y versión de las skills
+
+Desde [v1.35.0](releases/v1.35.0.md), una copia sin `.gomemory-skill.json` válido no se acepta como fuente de `mem`. Esto incluye instalaciones anteriores al escritor de marcas de gomemory HCD-079. Hasta reinstalarlas con una versión compatible, Pi usa las embebidas y conserva las ediciones locales. Ejecuta `pi-gomemory-setup doctor` para ver la fuente elegida.
+
+La base embebida de esta entrega está **sin versión verificable**. No coincide por completo con un tag publicado de gomemory: `data-intensive-design` no existe en el tag contrastado `v2.64.0`, y las skills generadas `atomic-decomposition` y `constitution` no tienen un `SKILL.md` canónico allí. `gitlab-release` es propia de Pi. Por eso no se emite el aviso que compara contra la versión embebida; la selección de copias íntegras y la comparación contra el `mem` instalado siguen disponibles.
+
+La marca contiene una huella de integridad, no una firma de autenticidad. Una versión ausente, de otro tipo o con sufijos no se compara. Las copias íntegras con versiones no comparables conservan la prioridad de las fuentes. [Uso y recuperación](usage.md#procedencia-de-las-skills-embebidas).
+
 ## Antigravity: retirado (HCD-085)
 
 pi-gomemory dejó de instalar `pi-antigravity`, de consultar la cuota de Google y de distribuir el guard `antigravity-prompt-guard.js`: usar la API interna de Google desde un cliente no oficial expone la cuenta a bloqueos. El historial siguiente queda como referencia.
@@ -164,4 +172,6 @@ El heartbeat del panel es de 30 segundos, pero abrirlo y otros eventos fuerzan c
 
 ## Límites de validación
 
-Las pruebas usan cuentas y respuestas sintéticas. La API autenticada de Codex no se ha comprobado con una cuenta real. El modo watch se verificó en Pi 1.5.2 real mediante su modo RPC y el panel TDD en una sesión interactiva; el resto de la TUI se valida con pruebas de renderizado. No se garantiza la ausencia de otros defectos.
+Las pruebas automatizadas usan respuestas sintéticas. La integración autenticada de Codex se comprobó en HCD-093 con una cuenta autorizada; esa observación no garantiza la estabilidad de su API externa. El modo watch y el panel TDD se verificaron en Pi 1.5.2 antes de su retirada en HCD-085. La TUI actual combina pruebas de renderizado con las observaciones de integración descritas en las notas de cada release.
+
+En v1.35.0 se ejecutó el binario empaquetado de macOS arm64 contra un HOME con marcas reales de gomemory HCD-079: `skills-sync --check` terminó con 0 y doctor reconoció 21 copias íntegras. Los paquetes de macOS amd64 y Linux arm64/amd64 se compilaron, pero no se ejecutaron en sus plataformas.

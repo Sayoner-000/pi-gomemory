@@ -1,7 +1,8 @@
 # Notas de release
 
-La versión vigente es [v1.34.0](v1.34.0.md). Las notas anteriores describen cada entrega; no sustituyen la [referencia de uso actual](../usage.md).
+La versión vigente es [v1.35.0](v1.35.0.md). Las notas anteriores describen cada entrega; no sustituyen la [referencia de uso actual](../usage.md).
 
+- [v1.35.0](v1.35.0.md)
 - [v1.34.0](v1.34.0.md)
 - [v1.33.0](v1.33.0.md)
 - [v1.32.3](v1.32.3.md)

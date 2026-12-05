@@ -27,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/instal
 Desde v1.26.0 el script no lleva una versión fija. Lee la etiqueta de la redirección de `https://github.com/Sayoner-000/pi-gomemory/releases/latest` y verifica el binario con `SHA256SUMS`, como antes. Para instalar una versión concreta:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | PI_GOMEMORY_VERSION=v1.30.0 bash
+curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | PI_GOMEMORY_VERSION=v1.35.0 bash
 ```
 
 Si la etiqueta no se puede resolver, el script se detiene y sugiere `PI_GOMEMORY_VERSION`. Al compilar desde el código fuente no consulta la red.
@@ -76,22 +76,22 @@ El comando compila `bin/pi-gomemory-setup` sin símbolos de depuración (`-ldfla
 Los binarios de cada versión se publican en [GitHub Releases](https://github.com/Sayoner-000/pi-gomemory/releases):
 
 1. Descarga el archivo `.tar.gz` para tu sistema y `SHA256SUMS`:
-   * `pi-gomemory-setup_v1.30.0_darwin_arm64.tar.gz` (Apple Silicon)
-   * `pi-gomemory-setup_v1.30.0_darwin_amd64.tar.gz` (Intel Mac)
-   * `pi-gomemory-setup_v1.30.0_linux_amd64.tar.gz` (Linux x86_64)
-   * `pi-gomemory-setup_v1.30.0_linux_arm64.tar.gz` (Linux ARM64)
+   * `pi-gomemory-setup_v1.35.0_darwin_arm64.tar.gz` (Apple Silicon)
+   * `pi-gomemory-setup_v1.35.0_darwin_amd64.tar.gz` (Intel Mac)
+   * `pi-gomemory-setup_v1.35.0_linux_amd64.tar.gz` (Linux x86_64)
+   * `pi-gomemory-setup_v1.35.0_linux_arm64.tar.gz` (Linux ARM64)
 
 2. Verifica la suma, extrae el binario y muévelo a tu carpeta de ejecutables:
 
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf pi-gomemory-setup_v1.30.0_darwin_arm64.tar.gz
+tar -xzf pi-gomemory-setup_v1.35.0_darwin_arm64.tar.gz
 mkdir -p ~/.local/bin
 mv pi-gomemory-setup ~/.local/bin/
 pi-gomemory-setup install
 ```
 
-Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.30.0` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
+Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.35.0` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
 
 Si vienes de v1.12.0 o anterior, revisa los permisos de `~/.pi/agent` y los [problemas conocidos](known-issues.md). Desde v1.15.0, `install` no crea un protocolo en `AGENTS.md`: retira el bloque heredado sin modificar el texto propio. Conserva los permisos y los enlaces; si solo había protocolo, borra el archivo normal o vacía el destino enlazado. Desde v1.15.1, lo retira solo después de instalar `gomemory-context.ts`, quita a la vez el bloque marcado y las copias históricas sin marcas, y si los marcadores de pi-gomemory son ambiguos (huérfanos, repetidos o invertidos) conserva el archivo completo y avisa.
 
@@ -115,7 +115,7 @@ El nivel de compresión de ese contexto es un ajuste de cada proyecto en `mem`. 
 
 ## Repositorio de skills
 
-`pi-gomemory-setup install` reúne las skills en `~/.pi-gomemory/skills` y registra solo esa carpeta en el array `skills` de `~/.pi/agent/settings.json`, sin tocar el resto de tu configuración. Las 21 skills embebidas (las 20 de gomemory y `gitlab-release`) se copian adaptadas para Pi y siempre ganan; si `mem` instaló su propia copia de una skill en otro agente, se usa esa. Las de los demás agentes se enlazan, en este orden de prioridad: `~/.agents/skills`, `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills` y `~/.gemini/skills`. No se copia ni se modifica ninguna skill de otro agente. El launcher vuelve a sincronizar en cada arranque (`pi-gomemory-setup skills-sync`) y `pi-gomemory-setup doctor` muestra el total y las colisiones resueltas.
+`pi-gomemory-setup install` reúne las skills en `~/.pi-gomemory/skills` y registra solo esa carpeta en el array `skills` de `~/.pi/agent/settings.json`, sin tocar el resto de tu configuración. Los 22 nombres embebidos tienen prioridad sobre los enlaces del anfitrión. Para las 21 skills de gomemory se elige una copia íntegra de `mem` según su marca `.gomemory-skill.json` y su versión; sin ella se usa la embebida. `gitlab-release` es propia de Pi. La marca `.pi-gomemory` protege las copias de Pi que hayas editado. Las de los demás agentes se enlazan, en este orden de prioridad: `~/.agents/skills`, `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills` y `~/.gemini/config/skills`. El instalador no escribe en esas fuentes. El launcher vuelve a sincronizar en cada arranque (`pi-gomemory-setup skills-sync`) y `pi-gomemory-setup doctor` muestra el total y las colisiones resueltas.
 
 Desde v1.30.0, `install` y `update` también instalan o actualizan las skills externas `impeccable`, `frontend-design` y `playwright-cli` desde skills.sh con `npx skills` en `~/.agents/skills`, y las enlazan en `~/.pi-gomemory/skills`. Al arrancar Pi, `skills-update --if-due` las revisa en segundo plano como mucho una vez cada 24 h (respetando `PI_GOMEMORY_NO_UPDATE_CHECK`). Si falta `npx`, está activo `PI_GOMEMORY_SKIP_DEPS=1` o el modo lite, muestra el comando manual y sigue sin detener la instalación. `uninstall` conserva estas skills e indica cómo retirar cada una con `npx skills remove`.
 
@@ -129,7 +129,9 @@ pi-gomemory-setup skills-sync --restore hcd-verify    # repone una skill de gome
 pi-gomemory-setup skills-update                       # instala impeccable, frontend-design y playwright-cli en su revisión fijada
 ```
 
-`--restore` se niega si la carpeta tiene otros archivos tuyos aparte de `SKILL.md`.
+`--restore` se niega si la carpeta contiene archivos adicionales a `SKILL.md` y la marca de Pi.
+
+Desde v1.35.0 una instalación de `mem` sin marcas de procedencia no tiene prioridad sobre las embebidas. Para recibir sus copias necesitas una versión de `mem` que escriba `.gomemory-skill.json` y reinstalar su integración global. `doctor` informa del fallback y de los desfases que puede comparar. Consulta el [contrato de selección](usage.md#catálogo-de-skills-instaladas) y las [limitaciones de procedencia](known-issues.md#procedencia-y-versión-de-las-skills).
 
 ## Actualización
 
@@ -210,7 +212,7 @@ Deberías ver una salida como esta:
   ✓ MCP gomemory                     conectado
   ✓ MCP codegraph                    conectado
   ✓ Claude Code TUI (pi-cc-extensions) activo (diffs, summaries, /context)
-  ✓ Skills gomemory en Pi            20 skills cargadas
+  ✓ Skills gomemory en Pi            22 skills cargadas
   ✓ TUI Status Bar & Tokens          extensión gomemory-status activa
   ✓ Launcher Herdr (pi-gomemory)     /Users/usuario/.local/bin/pi-gomemory
 ```

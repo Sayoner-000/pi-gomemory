@@ -3,6 +3,7 @@
 * **Estado**: Aceptado
 * **Fecha**: 2026-11-11
 * **Contexto Técnico**: HCD-003, HCD-006
+* **Actualización en v1.35.0**: [ADR-0005](0005-procedencia-skills-mem.md) complementa la selección del contenido con marcas de procedencia y versiones de `mem`. Este documento conserva el contexto de la decisión original.
 
 ## Contexto
 

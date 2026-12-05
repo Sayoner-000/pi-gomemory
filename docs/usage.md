@@ -37,7 +37,7 @@ Comandos:
   plugin        Configura pi-cc-extensions en settings.json
   skills        Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills/
   skills-sync   Sincroniza el repositorio central de skills y purga copias legadas
-                --check: solo comprueba; sale con 10 si hay skills desfasadas o editadas que difieren de mem
+                --check: solo comprueba; sale con 10 si hay skills desfasadas o editadas que difieren de la fuente elegida
                 --restore <skill>…: repone skills de gomemory editadas localmente
   skills-update Instala impeccable, frontend-design y playwright-cli en su revisión fijada (npx skills)
                 y solo las publica si su contenido coincide con el árbol Git fijado en el catálogo
@@ -214,9 +214,25 @@ Muestra el desglose de espacio ocupado en la ventana de contexto del modelo para
 
 ## Catálogo de skills instaladas
 
-El instalador copia y sanitiza 20 skills en `~/.pi-gomemory/skills/`, junto con enlaces a las skills de los demás agentes. Si `mem` instaló su propia copia de una skill en otro agente, esa copia gana a la embebida.
+Desde v1.35.0 hay 22 skills embebidas: 21 de gomemory y `gitlab-release`, propia de Pi. `data-intensive-design` añade un método para revisar modelos de datos, compatibilidad entre versiones, concurrencia y copias derivadas.
 
-**Skills al día tras `mem update`.** Al iniciar cada sesión y después de un `mem update` ejecutado desde Pi, `gomemory-status` lanza `pi-gomemory-setup skills-sync --check`. Si hay copias desfasadas, sincroniza y avisa de que `/reload` carga la versión nueva. Las copias de gomemory editadas a mano no se sobrescriben nunca: si difieren de la versión de `mem`, Pi avisa en amarillo y `pi-gomemory-setup skills-sync --restore <skill>` las repone, salvo que la carpeta tenga otros archivos tuyos. En el repositorio de pi-gomemory, `TestHCD080EmbeddedSkillsMatchMem` falla si `skills/` se queda por detrás de las copias de `mem` de tu máquina (se omite si no hay ninguna o con `PI_GOMEMORY_SKIP_SKILL_DRIFT=1`); `make skills-embed` las copia.
+El instalador copia y sanitiza las skills embebidas en `~/.pi-gomemory/skills/`, junto con enlaces a las skills de los demás agentes. Para los nombres embebidos acepta una copia de `mem` solo si su marca `.gomemory-skill.json`, en la carpeta nominal, es un objeto JSON de hasta 4 KiB: `schema` numérico exactamente 1, `skill` igual al nombre de carpeta y `sha256` de 64 hexadecimales minúsculos coincidente con los bytes actuales de `SKILL.md`. Los campos desconocidos se ignoran. Un `SKILL.md` enlazado se admite; una carpeta de skill enlazada no. Una marca ausente, inválida o de esquema desconocido no acredita procedencia.
+
+Entre copias íntegras gana la de mayor `mem_version` comparable; empate o versiones no comparables conservan el orden Claude, OpenCode, Codex y Gemini. Solo se comparan versiones decimales `MAJOR.MINOR.PATCH`, tolerando `v` y sin sufijos. `mem_version` ausente, vacío o no textual no invalida la integridad. Sin copia íntegra gana la embebida, también para instalaciones anteriores sin marca; el lector no escribe ni repara los destinos de `mem`.
+
+`doctor` informa del fallback y recomienda `mem update` cuando la copia elegida es anterior a una base embebida verificable, o `mem setup-mcp --scope global` cuando es anterior al `mem` instalado (último campo de `mem version`). No emite el aviso correspondiente si no puede comparar las versiones o falla el comando.
+
+### Sincronización tras `mem update`
+
+Al iniciar cada sesión y después de un `mem update` ejecutado desde Pi, `gomemory-status` lanza `pi-gomemory-setup skills-sync --check`. Si hay copias desfasadas, sincroniza y avisa de que `/reload` carga la versión nueva. Las copias de gomemory editadas a mano en Pi no se sobrescriben: si difieren de la fuente elegida, Pi avisa en amarillo y `pi-gomemory-setup skills-sync --restore <skill>` las repone, salvo que la carpeta tenga otros archivos tuyos.
+
+### Procedencia de las skills embebidas
+
+`skills/provenance.json` registra un tag publicado de gomemory y el SHA256 original por skill. Solo una base completa idéntica byte a byte a las rutas canónicas del mismo tag acredita `mem_version`; si alguna skill no coincide o no existe allí, la base queda **sin versión verificable** y no se compara su versión. No se infiere del binario `mem` de la máquina. La base actual, contrastada con `v2.64.0`, es desconocida: entre otras, `data-intensive-design` aún no existe en ese tag.
+
+Para mantener el repositorio: `make skills-provenance GOMEMORY_TAG=vX.Y.Z` registra el estado sin copiar; `make skills-embed GOMEMORY_TAG=vX.Y.Z` copia exclusivamente desde ese tag en `../gomemory` (configurable con `GOMEMORY_SOURCE`). La copia rechaza un inventario sin ruta canónica antes de escribir: no mezcla tags ni toma archivos del working tree o de otros agentes. Tras una interrupción, los hashes inconsistentes invalidan la versión declarada. `TestHCD095EmbeddedProvenance` comprueba el inventario y los hashes; una base declarada conocida se contrasta además contra el tag.
+
+### Skills por función
 
 Harness Continual Development (HCD):
 `hcd`, `hcd-define`, `hcd-clarify`, `hcd-approve`, `hcd-slice`, `hcd-tasks`, `hcd-implement`, `hcd-verify`, `hcd-analyze`, `hcd-close`.
@@ -228,7 +244,10 @@ Auditoría y control de calidad:
 `adversarial-consensus-review`, `defensive-qa-audit`.
 
 Memoria y asistencia técnica:
-`constitution`, `socratica`.
+`constitution`, `socratica`, `data-intensive-design`.
+
+Publicación de versiones:
+`gitlab-release`.
 
 ## Supresión y prevención de advertencias (warnings)
 
@@ -236,7 +255,7 @@ El instalador `pi-gomemory-setup` previene y elimina en origen las advertencias 
 
 1. **Colisiones de nombres de skills (`name "<skill>" collision`):**
    - Pi emite warnings al inicio si descubre skills con el mismo nombre en múltiples rutas del anfitrión (`~/.agents/skills`, `~/.claude/skills`, `~/.config/opencode/skills`, etc.).
-   - `pi-gomemory-setup` consolida todas las skills en un repositorio central unificado (`~/.pi-gomemory/skills`), resolviendo colisiones mediante prioridad determinista (las 21 de gomemory primero, seguidas por el orden de precedencia del anfitrión) y registrando solo esta ruta única en `~/.pi/agent/settings.json`.
+   - `pi-gomemory-setup` consolida todas las skills en un repositorio central unificado (`~/.pi-gomemory/skills`), resolviendo colisiones mediante prioridad determinista (los 22 nombres embebidos primero, seguidos por el orden de precedencia del anfitrión) y registrando solo esta ruta única en `~/.pi/agent/settings.json`.
 
 2. **Formato YAML frontmatter en skills (`failed to parse skill file`):**
    - Si un archivo `SKILL.md` contiene caracteres de dos puntos (`:`) sin comillas en el campo `description:`, el analizador de YAML de Pi emite warnings o descarta la skill.
