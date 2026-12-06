@@ -6,6 +6,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.37.0] - 2026-12-06
+
+### Changed
+- La primera instalación explica que Anthropic factura por token el uso de Pi con una suscripción de Claude. Si no hay una preferencia explícita, desactiva el aviso de arranque repetitivo. Las actualizaciones y reinstalaciones no cambian esa preferencia. Para reactivar el aviso, usa `/settings` → **Anthropic extra usage**.
+
 ## [v1.36.0] - 2026-12-06
 
 ### Added

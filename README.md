@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.36.0"><img src="https://img.shields.io/badge/version-1.36.0-blue" alt="Version 1.36.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.37.0"><img src="https://img.shields.io/badge/version-1.37.0-blue" alt="Version 1.37.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -37,7 +37,7 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.36.0`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.37.0`.
 
 El primer paso deja cada herramienta del meta-harness instalada y en su última versión. Si falta, la trae de su canal oficial; si está vieja, la actualiza con su propio comando, sin preguntar una por una:
 
@@ -51,6 +51,8 @@ El primer paso deja cada herramienta del meta-harness instalada y en su última 
 Si lo ejecutas desde una terminal, antes de empezar ves la lista con la versión instalada y la publicada de cada una. Escribe los números de las opcionales que no quieras y pulsa Enter; `pi` y `mem` no se pueden desmarcar. Sin terminal, o si solo pulsas Enter, se tratan todas.
 
 Si falta Node.js 22.19 o npm, la instalación se detiene antes de lanzar el instalador de Pi y te dice cómo instalarlos. Los scripts se ejecutan con la entrada en `/dev/null` y un límite de 10 minutos. Los instaladores oficiales pueden añadir su directorio al `PATH` en `~/.zshrc` o `~/.bashrc`. Para omitir este paso define `PI_GOMEMORY_SKIP_DEPS=1` (vacía, `0` o `false` lo dejan activo); con el modo lite las opcionales salen desmarcadas. `uninstall` conserva estas herramientas y te dice cómo quitar cada una.
+
+> **Anthropic:** Si inicias sesión en Pi con tu suscripción de Claude, las solicitudes se facturan por token como [uso extra](https://claude.ai/settings/usage), fuera de los límites de tu plan. En la primera instalación, pi-gomemory muestra esta nota y desactiva el aviso de arranque si no has configurado esa preferencia. Las actualizaciones y reinstalaciones no la cambian. Puedes reactivar el aviso en `/settings` → **Anthropic extra usage**. Este ajuste no cambia la facturación.
 
 Después:
 
@@ -247,6 +249,7 @@ La suite de Go ejecuta las extensiones de Pi con Node.js; requiere `node` en el 
 ## Documentación
 
 - [Guía HTML v1.15](docs/Guia-PI-GOMEMORY-v1.15.html): instalación, contexto por sesión y referencia de comandos
+- [Notas de v1.37.0](docs/releases/v1.37.0.md): nota de facturación de Anthropic en la primera instalación.
 - [Notas de v1.36.0](docs/releases/v1.36.0.md): portada compacta, estado del modo plan y atajos por plataforma.
 - [Notas de v1.35.0](docs/releases/v1.35.0.md): procedencia y versiones de las skills de `mem`, avisos de `doctor` y nueva skill `data-intensive-design`
 - [Notas de v1.34.0](docs/releases/v1.34.0.md): aviso de impacto antes de editar, `/pack`, aviso de contexto en `/tokens`, skills externas verificadas, perfil portable y `doctor` más preciso (HCD-093)

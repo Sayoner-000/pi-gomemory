@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.37.0](releases/v1.37.0.md)
+La primera instalación avisa de la facturación de Anthropic y evita repetir el aviso al arrancar Pi si no habías elegido otra preferencia.
+
 [Notas de v1.36.0](releases/v1.36.0.md)
 Describe la portada compacta, el nuevo pie y los atajos del modo plan.
 
