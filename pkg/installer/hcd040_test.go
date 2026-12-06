@@ -143,8 +143,8 @@ func TestHCD040PinsBumped(t *testing.T) {
 			t.Errorf("pi-antigravity %s debe quedar como pin histórico", v)
 		}
 	}
-	if CCExtensionsVersion != "1.0.24" || CCExtensionsSource != "npm:pi-cc-extensions@1.0.24" {
-		t.Errorf("pi-cc-extensions: %s / %s, se espera 1.0.24", CCExtensionsVersion, CCExtensionsSource)
+	if CCExtensionsVersion != "1.0.25" || CCExtensionsSource != "npm:pi-cc-extensions@1.0.25" {
+		t.Errorf("pi-cc-extensions: %s / %s, se espera 1.0.25", CCExtensionsVersion, CCExtensionsSource)
 	}
 	for _, v := range []string{"1.0.21", "1.0.22"} {
 		if !isHistoricPin("pi-cc-extensions", "npm:pi-cc-extensions@"+v) {
