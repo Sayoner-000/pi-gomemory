@@ -6,6 +6,19 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.36.0] - 2026-12-06
+
+### Added
+- La portada de Pi muestra la rama Git, la ruta de trabajo y los conteos de skills cargadas, extensiones visibles y servidores MCP habilitados.
+
+### Changed
+- El instalador usa `quietStartup: "header"` si no has elegido otro valor. El listado de recursos se oculta sin desactivar nada; `pi-gomemory --verbose` lo vuelve a mostrar.
+- La versión de gomemory y el estado de `/plan` pasan al pie. La portada conserva la versión del lanzador.
+- `pi-cc-extensions` se fija en `1.0.25`.
+
+### Fixed
+- El pie indica el atajo que Pi registra: `Alt+Ctrl+P` en macOS, Windows y WSL; `Alt+P` en Linux, donde `Alt+Ctrl+P` también funciona.
+
 ## [v1.35.0] - 2026-12-05
 
 ### Added

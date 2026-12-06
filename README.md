@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.35.0"><img src="https://img.shields.io/badge/version-1.35.0-blue" alt="Version 1.35.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.36.0"><img src="https://img.shields.io/badge/version-1.36.0-blue" alt="Version 1.36.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -37,7 +37,7 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.35.0`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.36.0`.
 
 El primer paso deja cada herramienta del meta-harness instalada y en su última versión. Si falta, la trae de su canal oficial; si está vieja, la actualiza con su propio comando, sin preguntar una por una:
 
@@ -194,7 +194,7 @@ La extensión de contexto ejecuta `mem context` una vez por sesión con un timeo
 | `/plan [petición]` | Sin argumentos alterna el modo plan; con una petición lo activa y envía el texto |
 | `/plan on`, `/plan off`, `/plan status` | Activa, desactiva o consulta el modo plan sin iniciar un turno |
 | `/plan run` | Desactiva el modo plan; no ejecuta el plan automáticamente |
-| `Alt+P` (respaldo `Ctrl+Alt+P`) | Activa o desactiva el modo plan sin iniciar un turno. En Windows y WSL solo `Ctrl+Alt+P` |
+| Modo plan | `Alt+Ctrl+P` en macOS, Windows y WSL; en Linux también `Alt+P`. En macOS, Alt es la tecla Option (⌥). Alterna el modo sin iniciar un turno. |
 | `/tasks` | Muestra u oculta las tareas HCD y su árbol de actividad |
 | `/tasks expand [N]`, `/tasks collapse [N]`, `/tasks focus N` | Abre o cierra el detalle y elige la tarea que recibe las próximas llamadas |
 | `/sidebar` | Panel lateral: sesión/HCD, contexto, coste, límites de Anthropic y OpenAI Codex, y servidores MCP. Los de Anthropic salen de las respuestas del modelo; la consulta propia solo se hace con `PI_GOMEMORY_ANTHROPIC_USAGE=1`. Ante un 429 o resource exhausted, Pi avisa de cambiar de modelo con `/model` |
@@ -208,8 +208,8 @@ El clic en `[−]` / `[+]` funciona en el modo `fullscreen` de Pi (el predetermi
 
 ### Banner, modo /plan y repositorio de skills
 
-- **Banner:** al abrir Pi, la cabecera muestra el logo de pi-gomemory en caracteres de color de alta resolución, «HCD · pi - gomemory», la versión de pi-gomemory (`PI_GOMEMORY_RUNNING_VERSION`) y la de gomemory instalada (`GOMEMORY_INSTALLED_VERSION`, leída de `mem --version`), junto con el lema HCD. Con `NO_COLOR` se dibuja sin colores.
-- **`/plan`:** activa el modo plan. Bloquea `edit`, `write` y los comandos de consola que modifican archivos (lista en `~/.pi/agent/extensions/gomemory-plan-patterns.json`), añade al contexto el método de `mem plan-context` y muestra «PLAN» en la barra. Usa `/plan on` para activarlo, `/plan off` para salir y `/plan status` para consultar el estado. `/plan` sin argumentos lo alterna y `/plan run` sigue desactivándolo sin ejecutar el plan. Con `/plan <petición>` activa el modo y envía la petición en el mismo paso. `Alt+P` lo alterna desde el teclado (`Ctrl+Alt+P` si la terminal de macOS no envía Option como Alt; en Windows y WSL solo `Ctrl+Alt+P`, porque Pi usa allí `Alt+P`). La cabecera muestra el estado: `◆ MODO PLAN ON · Alt+P` en ámbar o `○ plan off · Alt+P` atenuado. Bloquea las modificaciones comunes, aunque no aísla del todo. Desde v1.34.0 se apaga al abrir otra sesión (`new`, `resume` o `fork`) y conserva su estado con `/reload`.
+- **Portada:** el cuadro bajo el logo muestra la versión de pi-gomemory, la rama Git, la ruta de trabajo y los conteos de skills, extensiones visibles y servidores MCP habilitados. La versión de gomemory aparece en el pie. Usa `pi-gomemory --verbose` para recuperar el listado de recursos y `NO_COLOR=1` para quitar el color del banner.
+- **`/plan`:** activa el modo plan. Bloquea `edit`, `write` y los comandos de consola que modifican archivos (lista en `~/.pi/agent/extensions/gomemory-plan-patterns.json`) y añade al contexto el método de `mem plan-context`. Usa `/plan on` para activarlo, `/plan off` para salir y `/plan status` para consultar el estado. `/plan` sin argumentos lo alterna y `/plan run` sigue desactivándolo sin ejecutar el plan. Con `/plan <petición>` activa el modo y envía la petición en el mismo paso. El pie muestra `◆ PLAN ON` u `○ plan off` junto al atajo: `Alt+Ctrl+P` en macOS, Windows y WSL, y `Alt+P` en Linux (también admite `Alt+Ctrl+P`). En macOS, Alt corresponde a Option (⌥). Si la terminal intercepta la combinación, usa `/plan`. Bloquea las modificaciones comunes, aunque no aísla del todo. Desde v1.34.0 se apaga al abrir otra sesión (`new`, `resume` o `fork`) y conserva su estado con `/reload`.
 - **Panel de tareas (`/tasks`):** encima del editor muestra las tareas de la unidad HCD activa, leídas de `mem hcd show --json`: `○` pendiente, `●`/`○` parpadeando en curso, `●` verificada (atenuado si caducó durante `implement`, que gomemory ≥ 2.59.0 cuenta como progreso), `↻` verificación caducada que hay que revalidar en `verify`, `✗` con fallo. La cabecera lleva una barra continua `━━━───` con el avance. El árbol de actividad muestra el estado y la duración de las llamadas de esta sesión.
 - **Procedencia de skills de gomemory:** solo se aceptan copias con `.gomemory-skill.json` válido y hash coincidente. Gana la copia íntegra con mayor `mem_version` comparable; con empate o versiones no comparables se conserva el orden Claude, OpenCode, Codex y Gemini. Sin copia íntegra se usa la embebida, incluso en instalaciones antiguas sin marca. `doctor` informa de la fuente de respaldo y recomienda `mem update` si la copia es anterior a una base embebida verificable, o `mem setup-mcp --scope global` si es anterior al `mem` instalado. Las ediciones de Pi se conservan. La base actual está sin versión verificable; véase [procedencia embebida](docs/usage.md#procedencia-de-las-skills-embebidas).
 - **Repositorio de skills:** `~/.pi-gomemory/skills` reúne las skills embebidas (las de gomemory y `gitlab-release`, con prioridad de nombre; el contenido sigue las reglas de procedencia anteriores), las de skills.sh (`impeccable`, `frontend-design`, `playwright-cli`) y enlaces a las skills de los demás agentes, en este orden de prioridad: `~/.agents/skills`, `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills` y `~/.gemini/config/skills`. La configuración de Pi registra ese repositorio para evitar duplicados entre las fuentes reunidas. Se sincroniza al instalar y en cada arranque de `pi-gomemory`, sin escribir en las carpetas de otros agentes ni sobrescribir tus ediciones. Si `mem update` trae skills nuevas, Pi lo detecta al iniciar la sesión o justo después de un `mem update` lanzado desde Pi (`pi-gomemory-setup skills-sync --check`), sincroniza y avisa de que `/reload` las carga. Las copias de gomemory que se editaron a mano no se sobrescriben: Pi avisa en amarillo de las que quedaron desfasadas y `pi-gomemory-setup skills-sync --restore <skill>` las repone.
@@ -222,7 +222,7 @@ Dentro de Pi, el pie muestra **`↑ actualizaciones disponibles`** en su extremo
 
 `pi-gomemory-setup sync` es la forma directa de dejar las herramientas al día. `update` lo ejecuta al terminar, y `deps-update` le pasa las herramientas desactualizadas en una sola llamada, así que ninguna se actualiza dos veces.
 
-`pi-cc-extensions` se instala fijado a una versión exacta (`npm:pi-cc-extensions@1.0.24`); cambia solo con una release nueva de pi-gomemory, que antes valida cada versión candidata contra lo que pi-gomemory necesita de ella. Si npm publica una versión más nueva que todavía no se ha validado, `pi-gomemory-setup doctor` lo avisa con `⚠`, pero `deps-update` sigue instalando solo la versión fijada.
+`pi-cc-extensions` se instala fijado a una versión exacta (`npm:pi-cc-extensions@1.0.25`); cambia solo con una release nueva de pi-gomemory, que antes valida cada versión candidata contra lo que pi-gomemory necesita de ella. Si npm publica una versión más nueva que todavía no se ha validado, `pi-gomemory-setup doctor` lo avisa con `⚠`, pero `deps-update` sigue instalando solo la versión fijada.
 
 ### Cuota de OpenAI Codex
 
@@ -247,6 +247,7 @@ La suite de Go ejecuta las extensiones de Pi con Node.js; requiere `node` en el 
 ## Documentación
 
 - [Guía HTML v1.15](docs/Guia-PI-GOMEMORY-v1.15.html): instalación, contexto por sesión y referencia de comandos
+- [Notas de v1.36.0](docs/releases/v1.36.0.md): portada compacta, estado del modo plan y atajos por plataforma.
 - [Notas de v1.35.0](docs/releases/v1.35.0.md): procedencia y versiones de las skills de `mem`, avisos de `doctor` y nueva skill `data-intensive-design`
 - [Notas de v1.34.0](docs/releases/v1.34.0.md): aviso de impacto antes de editar, `/pack`, aviso de contexto en `/tokens`, skills externas verificadas, perfil portable y `doctor` más preciso (HCD-093)
 - [Notas de v1.33.0](docs/releases/v1.33.0.md): el launcher deja la compresión de contexto en `max` en los proyectos que no eligieron otro nivel; `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo desactiva (HCD-091)

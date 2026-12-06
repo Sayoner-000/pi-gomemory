@@ -120,7 +120,9 @@ El cliente tiene un timeout de 10 segundos y un máximo de respuesta de 1 MiB. S
 
 ## Interfaz visual y extensiones
 
-La interfaz combina dos componentes:
+La portada se instala con `quietStartup: "header"` si el usuario no ha elegido otro valor. `gomemory-banner.ts` consulta el cargador de recursos de la sesión de Pi 1.8 para contar skills y extensiones visibles. Para MCP usa la configuración que resuelve Pi y los registros de extensiones; excluye servidores deshabilitados. Si el inventario no está disponible, muestra `—`.
+
+El banner publica `gomemory-version` y `gomemory-plan.ts` publica `gomemory-plan` mediante `ctx.ui.setStatus`. Pi-cc-extensions los muestra en la tercera línea con la configuración predeterminada y conserva la distribución de filas que el usuario ya haya guardado.
 
 pi-cc-extensions:
 Configura el formato visual de los diffs de edición y escritura en Pi con barras laterales y prefijos limpios. También habilita el comando `/context` para revisar el peso de los mensajes en la ventana de contexto.

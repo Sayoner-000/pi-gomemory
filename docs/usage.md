@@ -111,7 +111,9 @@ El perfil solo lleva `theme` (si es `gomemory`), `hideThinkingBlock` y las refer
 Durante una sesión interactiva de Pi:
 
 ### Banner de inicio
-Al abrir Pi con `pi-gomemory`, la cabecera muestra la versión de pi-gomemory y la de gomemory instalada. El launcher las exporta en `PI_GOMEMORY_RUNNING_VERSION` (de `pi-gomemory-setup version`) y `GOMEMORY_INSTALLED_VERSION` (de `mem --version`). Las lee después de la pregunta de actualización, así que si aceptas actualizar al arrancar ya ves las versiones nuevas. Si falta alguna, se omite. Debajo del lema va el estado del modo plan (ver más abajo). Con `NO_COLOR` se dibuja sin colores.
+Al abrir Pi con `pi-gomemory`, el cuadro de inicio muestra la versión del lanzador, la rama Git, el directorio de trabajo y los conteos de skills cargadas, extensiones visibles y servidores MCP habilitados. Contar un servidor MCP no significa que esté conectado. Si Pi no facilita un inventario, el cuadro muestra `—` en lugar de `0`.
+
+La versión de gomemory y el estado del modo plan aparecen en el pie. El lanzador obtiene las versiones después de ofrecer la actualización y las exporta en `PI_GOMEMORY_RUNNING_VERSION` y `GOMEMORY_INSTALLED_VERSION`. Si una versión no está disponible, se omite. Para volver a ver los nombres de los recursos al iniciar, usa `pi-gomemory --verbose`. `NO_COLOR=1` quita el color del banner.
 
 Antes de abrir Pi, el launcher también revisa la compresión de contexto de gomemory. Si el proyecto tiene `.memory/` en su raíz git y en `.memory/settings.json` no aparece `context_compression_level`, ejecuta `mem settings --compression-level=max` sin mostrar nada. Un nivel que ya hayas elegido se respeta, y en carpetas sin `.memory/` no se crea nada. `PI_GOMEMORY_COMPRESSION_DEFAULT=1` desactiva este paso; vacía, `0` o `false` lo dejan activo (desde v1.33.0, HCD-091).
 
@@ -128,11 +130,11 @@ Mientras el modo plan está activo, Pi bloquea las modificaciones comunes del ag
 - `/plan status` muestra si está activo, sin cambiar el estado.
 - `/plan run` conserva el comportamiento anterior: desactiva el modo, pero no ejecuta el plan automáticamente.
 - `/plan` sin argumentos alterna el modo; `/plan <petición>` lo activa y envía la petición.
-- `Alt+P` alterna el modo desde el teclado, sin iniciar un turno. `Ctrl+Alt+P` hace lo mismo y sirve en terminales de macOS que no envían Option como Alt (en ese caso Option+P escribe `π`). En Windows y WSL solo existe `Ctrl+Alt+P`, porque Pi usa allí `Alt+P` para volver al modelo anterior.
+- `Alt+Ctrl+P` alterna el modo en macOS, Windows y WSL sin iniciar un turno. En macOS, Alt es Option (⌥). Linux también admite `Alt+P`. Si la terminal intercepta el atajo, usa `/plan`.
 
 Desde v1.34.0, abrir otra sesión con `new`, `resume` o `fork` apaga el modo plan (indicador, prompt y bloqueo). `/reload` de la misma sesión lo deja como estaba, activo o apagado.
 
-La cabecera indica el estado en todo momento: `◆ MODO PLAN ON · Alt+P` en ámbar (el color `warning` del tema gomemory) o `○ plan off · Alt+P` atenuado. Cambia al instante con el atajo o con `/plan`. La etiqueta `PLAN` del pie sigue apareciendo, aunque con pi-cc-extensions el pie la pinta con su propio color.
+El pie muestra `◆ PLAN ON` u `○ plan off` con el atajo de la plataforma. Se actualiza al pulsar el atajo o usar `/plan`. Pi-cc-extensions controla el color de estos indicadores; su configuración predeterminada reserva la tercera línea para la versión de gomemory y el modo plan.
 
 ### Panel de tareas (`/tasks`)
 `/tasks` muestra u oculta las tareas de la unidad HCD activa encima del editor. La cabecera lleva una barra de progreso (`━━━━──────  5/13 · 38 %`): tramo grueso para lo hecho y fino para lo que falta. El estado de cada tarea viene del motor y se dibuja como un círculo que se llena:

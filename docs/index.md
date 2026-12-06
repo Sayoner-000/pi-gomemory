@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.36.0](releases/v1.36.0.md)
+Describe la portada compacta, el nuevo pie y los atajos del modo plan.
+
 [Notas de v1.35.0](releases/v1.35.0.md)
 Nueva skill `data-intensive-design`, lector de procedencia `.gomemory-skill.json`, selección por versión de las copias íntegras de `mem` y avisos de `doctor`. Incluye el cambio de comportamiento para instalaciones sin marca y los límites de la base embebida.
 
