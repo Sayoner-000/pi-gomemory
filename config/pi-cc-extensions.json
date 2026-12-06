@@ -37,5 +37,5 @@
   "footerHiddenKeys": [],
   "footerLine1Keys": ["model", "context", "cache", "rate", "cost", "tokens"],
   "footerLine2Keys": ["cwd", "git"],
-  "footerLine3Keys": []
+  "footerLine3Keys": ["gomemory-version", "gomemory-plan"]
 }

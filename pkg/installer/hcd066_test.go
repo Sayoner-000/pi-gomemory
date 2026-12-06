@@ -8,6 +8,35 @@ import (
 	"testing"
 )
 
+func TestCompactStartupDefault(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, input, want string
+	}{
+		{"default", `{}`, `"header"`},
+		{"verbose", `{"quietStartup":false}`, `false`},
+		{"quiet", `{"quietStartup":true}`, `true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			piDir := t.TempDir()
+			path := filepath.Join(piDir, "settings.json")
+			if err := os.WriteFile(path, []byte(tc.input), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := InstallTheme(repoAssets(t), piDir); err != nil {
+				t.Fatal(err)
+			}
+			settings, err := readJSONObject(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := string(settings["quietStartup"]); got != tc.want {
+				t.Fatalf("quietStartup = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // HCD-066 T1 (1A): InstallTheme fija hideThinkingBlock=true por defecto en
 // settings.json sin tocar defaultThinkingLevel ni pisar una preferencia previa
 // explícita del usuario, y RunDoctor informa su estado.

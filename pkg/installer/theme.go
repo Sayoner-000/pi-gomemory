@@ -41,5 +41,12 @@ func InstallTheme(assets fs.FS, piAgentDir string) error {
 			return err
 		}
 	}
+	// Pi conserva el header, pero omite el listado de recursos. --verbose
+	// muestra el detalle y una preferencia escrita por la persona prevalece.
+	if _, exists := settings["quietStartup"]; !exists {
+		if err := setJSONField(settings, "quietStartup", "header"); err != nil {
+			return err
+		}
+	}
 	return writeJSONObject(settingsPath, settings)
 }

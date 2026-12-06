@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import registerPlan, { PLAN_SECTION, PLAN_STATE_KEY, planShortcutKeys } from "../extensions/gomemory-plan.ts";
+import registerPlan, { PLAN_SECTION, PLAN_STATE_KEY, planShortcutHint, planShortcutKeys } from "../extensions/gomemory-plan.ts";
+
+const planOnLabel = `◆ PLAN ON · ${planShortcutHint()}`;
+const planOffLabel = `○ plan off · ${planShortcutHint()}`;
 
 function setup(exec = async () => ({ code: 0, stdout: "Método de prueba" }), preserve = false) {
 	if (!preserve) globalThis[PLAN_STATE_KEY]?.set(false);
@@ -46,7 +49,7 @@ test("ciclo plan: reload de la misma sesión", async () => {
 		const next = setup(undefined, true);
 		await next.hooks.get("session_start")({ reason: "reload" }, next.ctx);
 		assert.equal(globalThis[PLAN_STATE_KEY].on, on);
-		assert.equal(Boolean(next.status.get("gomemory-plan")), on);
+		assert.equal(next.status.get("gomemory-plan"), on ? planOnLabel : planOffLabel);
 		const sections = {};
 		await next.turn(sections);
 		assert.equal(Boolean(sections[PLAN_SECTION]), on);
@@ -62,7 +65,7 @@ test("ciclo plan: cambio de sesión", async () => {
 		assert.equal(globalThis[PLAN_STATE_KEY].on, true);
 		await s.hooks.get("session_start")({ reason }, s.ctx);
 		assert.equal(globalThis[PLAN_STATE_KEY].on, false, reason);
-		assert.equal(s.status.get("gomemory-plan"), undefined, reason);
+		assert.equal(s.status.get("gomemory-plan"), planOffLabel, reason);
 		const sections = {};
 		await s.turn(sections);
 		assert.equal(sections[PLAN_SECTION], undefined, reason);
@@ -102,7 +105,7 @@ test("on → off → siguiente turno mantiene el estado, el prompt y el bloqueo 
 	await pi.plan("on");
 	await pi.plan("status");
 	assert.match(pi.notices.at(-1), /^Modo plan activo\b/);
-	assert.equal(pi.status.get("gomemory-plan"), "PLAN");
+	assert.equal(pi.status.get("gomemory-plan"), planOnLabel);
 	assert.equal(loads, 1);
 	await pi.turn(sections);
 	assert.match(sections[PLAN_SECTION], /Método 1/);
@@ -115,7 +118,7 @@ test("on → off → siguiente turno mantiene el estado, el prompt y el bloqueo 
 	await pi.turn(sections);
 	await pi.plan("status");
 	assert.equal(pi.notices.at(-1), "El modo plan no está activo");
-	assert.equal(pi.status.get("gomemory-plan"), undefined);
+	assert.equal(pi.status.get("gomemory-plan"), planOffLabel);
 	assert.deepEqual(sections, { gomemory: "Otra sección" });
 	assert.equal(await pi.tool("write"), undefined);
 	assert.equal(await pi.tool("edit"), undefined);
@@ -192,7 +195,7 @@ test("off no deja que una carga tardía vuelva a activar el modo", async () => {
 	await turn;
 	await pi.turn(sections);
 	assert.deepEqual(sections, {});
-	assert.equal(pi.status.get("gomemory-plan"), undefined);
+	assert.equal(pi.status.get("gomemory-plan"), planOffLabel);
 	assert.equal(await pi.tool("write"), undefined);
 	assert.deepEqual(pi.messages, []);
 });
@@ -231,33 +234,38 @@ test("modo plan permite lecturas de codegraph y bloquea mutaciones HCD o de índ
 	}
 });
 
-// HCD-067: Alt+P (y Ctrl+Alt+P de respaldo) alternan el modo y el estado se publica al header.
-test("planShortcutKeys: Alt+P y Ctrl+Alt+P; en Windows y WSL solo Ctrl+Alt+P", () => {
-	assert.deepEqual(planShortcutKeys("darwin", "25.0.0", {}), ["alt+p", "ctrl+alt+p"]);
-	assert.deepEqual(planShortcutKeys("linux", "6.8.0", {}), ["alt+p", "ctrl+alt+p"]);
-	assert.deepEqual(planShortcutKeys("win32", "10.0", {}), ["ctrl+alt+p"]);
-	assert.deepEqual(planShortcutKeys("linux", "5.15.0-microsoft-standard-WSL2", {}), ["ctrl+alt+p"]);
-	assert.deepEqual(planShortcutKeys("linux", "6.8.0", { WSL_DISTRO_NAME: "Ubuntu" }), ["ctrl+alt+p"]);
+test("el atajo registrado y su etiqueta coinciden en macOS, Windows, WSL y Linux", () => {
+	for (const [platform, osRelease, env, expected, hint] of [
+		["darwin", "25.0.0", {}, ["ctrl+alt+p"], "Alt+Ctrl+P"],
+		["win32", "10.0", {}, ["ctrl+alt+p"], "Alt+Ctrl+P"],
+		["linux", "5.15.0-microsoft-standard-WSL2", {}, ["ctrl+alt+p"], "Alt+Ctrl+P"],
+		["linux", "6.8.0", { WSL_DISTRO_NAME: "Ubuntu" }, ["ctrl+alt+p"], "Alt+Ctrl+P"],
+		["linux", "6.8.0", {}, ["alt+p", "ctrl+alt+p"], "Alt+P"],
+	]) {
+		const keys = planShortcutKeys(platform, osRelease, env);
+		assert.deepEqual(keys, expected);
+		assert.equal(planShortcutHint(keys[0]), hint);
+	}
 });
 
-test("Alt+P alterna el modo plan, bloquea y publica el estado para el header", async () => {
+test("el atajo alterna el modo plan, bloquea y actualiza el estado para el pie", async () => {
 	const pi = setup();
 	const shared = globalThis[PLAN_STATE_KEY];
 	assert.ok(shared, "el estado debe publicarse en Symbol.for('pi-gomemory.plan')");
 	let changes = 0;
 	const off = shared.subscribe(() => changes++);
-	assert.ok(pi.shortcuts.has("ctrl+alt+p"));
-	const key = pi.shortcuts.has("alt+p") ? "alt+p" : "ctrl+alt+p";
+	assert.deepEqual([...pi.shortcuts.keys()], planShortcutKeys());
+	const key = planShortcutKeys()[0];
 
 	await pi.key(key);
 	assert.equal(shared.on, true);
-	assert.equal(pi.status.get("gomemory-plan"), "PLAN");
+	assert.equal(pi.status.get("gomemory-plan"), planOnLabel);
 	assert.equal((await pi.tool("edit")).block, true);
 	assert.equal(pi.messages.length, 0, "el atajo no debe enviar mensajes");
 
 	await pi.key(key);
 	assert.equal(shared.on, false);
-	assert.equal(pi.status.get("gomemory-plan"), undefined);
+	assert.equal(pi.status.get("gomemory-plan"), planOffLabel);
 	assert.equal(await pi.tool("edit"), undefined);
 
 	await pi.plan("on");

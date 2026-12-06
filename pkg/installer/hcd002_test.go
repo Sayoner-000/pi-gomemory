@@ -118,7 +118,7 @@ func readAsset(t *testing.T, name string) string {
 
 func TestBannerExtensionEmbedded(t *testing.T) {
 	s := readAsset(t, "extensions/gomemory-banner.ts")
-	for _, want := range []string{"setHeader", "session_start", "pi - gomemory", "PI_GOMEMORY_RUNNING_VERSION", "GOMEMORY_INSTALLED_VERSION", "NO_COLOR", `"dev"`} {
+	for _, want := range []string{"setHeader", "session_start", `ink("pi-gomemory"`, "PI_GOMEMORY_RUNNING_VERSION", "GOMEMORY_INSTALLED_VERSION", `"gomemory-version"`, "NO_COLOR", `"dev"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("gomemory-banner.ts no contiene %q", want)
 		}
@@ -179,7 +179,7 @@ func TestPlanPatterns(t *testing.T) {
 
 func TestPlanExtensionEmbedded(t *testing.T) {
 	s := readAsset(t, "extensions/gomemory-plan.ts")
-	for _, want := range []string{`registerCommand("plan"`, `"tool_call"`, "block: true", "gomemory-plan-patterns.json", `"run"`, `"PLAN"`, "setStatus"} {
+	for _, want := range []string{`registerCommand("plan"`, `"tool_call"`, "block: true", "gomemory-plan-patterns.json", `"run"`, "PLAN ON", "plan off", "setStatus"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("gomemory-plan.ts no contiene %q", want)
 		}

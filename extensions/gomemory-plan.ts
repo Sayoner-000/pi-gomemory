@@ -90,8 +90,8 @@ export function toolBlocked(toolName: string, input: any): string | undefined {
 }
 
 /**
- * HCD-067: estado del modo plan compartido con el header (gomemory-banner.ts, otro
- * módulo). Se publica en globalThis, igual que el dock del sidebar y /tdd.
+ * HCD-067: estado del modo plan compartido con las demás extensiones de gomemory.
+ * Se publica en globalThis, igual que el dock del sidebar y /tdd.
  */
 export const PLAN_STATE_KEY = Symbol.for("pi-gomemory.plan");
 export interface PlanState {
@@ -126,36 +126,42 @@ export function planState(): PlanState {
 	return g[PLAN_STATE_KEY];
 }
 
-/**
- * Atajos del modo plan: Alt+P y Ctrl+Alt+P de respaldo (terminales macOS que no
- * envían Option como Alt). En Windows y WSL Pi usa Alt+P para el modelo anterior.
- */
+type PlanShortcutKey = "alt+p" | "ctrl+alt+p";
+
+/** macOS, Windows y WSL usan el atajo combinado; Linux conserva Alt+P. */
 export function planShortcutKeys(
 	platform: string = process.platform,
 	osRelease: string = release(),
 	env: Record<string, string | undefined> = process.env,
-): string[] {
+): [PlanShortcutKey, ...PlanShortcutKey[]] {
 	const windowsLike = platform === "win32" || /microsoft/i.test(osRelease) || Boolean(env.WSL_DISTRO_NAME);
-	return windowsLike ? ["ctrl+alt+p"] : ["alt+p", "ctrl+alt+p"];
+	return platform === "darwin" || windowsLike ? ["ctrl+alt+p"] : ["alt+p", "ctrl+alt+p"];
+}
+
+export function planShortcutHint(key = planShortcutKeys()[0]): string {
+	return key === "alt+p" ? "Alt+P" : "Alt+Ctrl+P";
 }
 
 export default function (pi: ExtensionAPI) {
 	// La promesa existe solo mientras el modo está activo. Su resolución no cambia el estado.
 	let method: Promise<string> | undefined;
 	const shared = planState();
+	const shortcuts = planShortcutKeys();
+	const shortcutHint = planShortcutHint(shortcuts[0]);
 
 	function planOn(ctx: any) {
 		const cwd = ctx.cwd;
 		// Publica la promesa que activa la guardia antes de entrar en pi.exec.
 		method = Promise.resolve().then(() => loadMethod(cwd));
 		const theme = ctx.ui?.theme;
-		ctx.ui.setStatus("gomemory-plan", typeof theme?.fg === "function" ? theme.fg("warning", "PLAN") : "PLAN");
+		const label = `◆ PLAN ON · ${shortcutHint}`;
+		ctx.ui.setStatus("gomemory-plan", typeof theme?.fg === "function" ? theme.fg("warning", label) : label);
 		shared.set(true);
 	}
 
 	function planOff(ctx: any) {
 		method = undefined;
-		ctx.ui.setStatus("gomemory-plan", undefined);
+		ctx.ui.setStatus("gomemory-plan", `○ plan off · ${shortcutHint}`);
 		shared.set(false);
 	}
 
@@ -164,8 +170,8 @@ export default function (pi: ExtensionAPI) {
 		else planOff(ctx);
 	});
 
-	for (const key of planShortcutKeys()) {
-		pi.registerShortcut?.(key as any, {
+	for (const key of shortcuts) {
+		pi.registerShortcut?.(key, {
 			description: "Modo plan de gomemory: activar o desactivar",
 			handler: async (ctx: any) => {
 				if (method) {

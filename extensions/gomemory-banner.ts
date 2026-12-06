@@ -1,5 +1,7 @@
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { planState } from "./gomemory-plan.ts";
+import { homedir } from "node:os";
+import { join, relative, isAbsolute, sep } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 // One glyph per terminal column. Colors are stored left to right for visible glyphs.
 const artwork = [
@@ -106,65 +108,205 @@ export function gomemoryVersion(raw: string | undefined): string {
   return v === "" || v === "dev" ? "" : v.startsWith("v") ? v : "v" + v;
 }
 
-export const HCD_TAGLINE = "HCD · Harness Continual Development";
+const HCD_TAGLINE = "Harness Continual Development";
+// Pi-gomemory palette: brillo/abismo, text, muted and dim.
+const CYAN = "1;38;2;34;227;247";
+const CYAN_BADGE = "1;38;2;6;19;40;48;2;34;227;247";
+const TEXT = "38;2;229;244;255";
+const SLATE = "38;2;145;169;197";
+const EDGE = "38;2;83;100;126";
+const VERSION_STATUS_KEY = "gomemory-version";
 
-export function bannerTitle(width: number, noColor: boolean, version: string, gomemory = ""): string {
-  const text = "HCD · pi - gomemory" + (version ? "  " + version : "") + (gomemory ? " · gomemory " + gomemory : "");
-  const margin = " ".repeat(Math.max(0, Math.floor((width - text.length) / 2)));
-  return noColor ? margin + text : margin + "\x1b[1;38;2;34;227;247m" + text + "\x1b[0m";
+function ink(text: string, style: string, noColor: boolean): string {
+  return noColor ? text : `\x1b[${style}m${text}\x1b[0m`;
 }
 
-export function bannerTagline(width: number, noColor: boolean): string {
-  const margin = " ".repeat(Math.max(0, Math.floor((width - HCD_TAGLINE.length) / 2)));
-  return noColor ? margin + HCD_TAGLINE : margin + "\x1b[2;38;2;145;169;197m" + HCD_TAGLINE + "\x1b[0m";
+type HeaderDetails = {
+  version: string;
+  branch: string;
+  path: string;
+  skills?: number;
+  extensions?: number;
+  mcp?: number;
+};
+type HeaderLayout = {
+  visibleWidth(text: string): number;
+  truncateToWidth(text: string, width: number, ellipsis?: string): string;
+};
+
+export function renderHeaderDetails(width: number, noColor: boolean, details: HeaderDetails, layout?: HeaderLayout): string[] {
+  if (width < 1) return [];
+  // On very narrow terminals give the four border/padding cells back to the content.
+  const panel = Math.min(width, 70);
+  const framed = panel >= 28;
+  const column = panel - (framed ? 4 : 0);
+  const margin = " ".repeat(Math.floor((width - panel) / 2));
+  const color = !noColor && Boolean(layout);
+  const measure = layout?.visibleWidth ?? ((text: string) => Array.from(text).length);
+  const clip = layout?.truncateToWidth ?? ((text: string, max: number) => {
+    const cells = Array.from(text);
+    return cells.length <= max ? text : cells.slice(0, max - 1).join("") + "…";
+  });
+  const muted = (text: string) => ink(text, SLATE, !color);
+  const padTo = (text: string, target: number) => text + " ".repeat(Math.max(0, target - measure(text)));
+  const title = ink(" HCD ", CYAN_BADGE, !color) + " " + ink("pi-gomemory", CYAN, !color);
+  const identity = title + (details.version ? ` ${muted(clean(details.version))}` : "");
+  const heading = [identity, muted(HCD_TAGLINE)].map(text => {
+    const fitted = clip(text, column, "…");
+    const inset = Math.max(0, Math.floor((column - measure(fitted)) / 2));
+    return " ".repeat(inset) + fitted;
+  });
+
+  const field = (name: string, value: string) => {
+    const key = muted(`${name}:`);
+    const aligned = column >= 22 ? padTo(key, 11) : key + " ";
+    return aligned + ink(clean(value), TEXT, !color);
+  };
+  const workspace = [field("Rama Git", details.branch), field("Ruta", details.path)];
+  const metric = (name: string, value?: number) => `${muted(`${name}:`)} ${ink(String(value ?? "—"), `1;${TEXT}`, !color)}`;
+  const metrics = [metric("Skills", details.skills), metric("Extensiones", details.extensions), metric("MCP", details.mcp)];
+  const cell = Math.floor(column / metrics.length);
+  const resourceRow = metrics.every((text, i) => measure(text) <= (i === 2 ? column - cell * 2 : cell - 2))
+    ? [padTo(metrics[0], cell) + padTo(metrics[1], cell) + metrics[2]]
+    : measure(metrics.join("  ")) <= column ? [metrics.join("  ")] : metrics;
+
+  if (!framed) return [...heading, ...workspace, ...resourceRow].map(row => margin + clip(row, column, "…"));
+  const border = (text: string) => ink(text, EDGE, !color);
+  const edge = (left: string, right: string) => margin + border(left + "─".repeat(panel - 2) + right);
+  const line = (row: string) => margin + border("│") + " " + padTo(clip(row, column, "…"), column) + " " + border("│");
+  const divider = edge("├", "┤");
+  return [edge("╭", "╮"), ...heading.map(line), divider, ...workspace.map(line), divider, ...resourceRow.map(line), edge("╰", "╯")];
 }
 
-// HCD-067: línea del modo plan. ON en ámbar (#f4c66b, `warning` del theme gomemory),
-// OFF atenuado para que también se sepa que está apagado.
-export function planHeaderLine(width: number, noColor: boolean, on: boolean): string {
-  const text = on ? "◆ MODO PLAN ON · Alt+P" : "○ plan off · Alt+P";
-  const margin = " ".repeat(Math.max(0, Math.floor((width - text.length) / 2)));
-  if (noColor) return margin + text;
-  return margin + (on ? "\x1b[1;38;2;244;198;107m" : "\x1b[2;38;2;145;169;197m") + text + "\x1b[0m";
+type StartupResources = {
+  getSkills(): { skills: readonly unknown[] };
+  getExtensions(): { extensions: readonly { path: string; hidden?: boolean }[] };
+};
+type HeaderFactory = NonNullable<Parameters<ExtensionContext["ui"]["setHeader"]>[0]>;
+type HeaderMount = { session?: { resourceLoader?: StartupResources }; setExtensionHeader?(factory: HeaderFactory): void };
+
+// Pi 1.8 exposes neither inventory in ExtensionContext. Capture the live loader
+// during the synchronous setHeader call, without rediscovery or a lasting patch.
+export function mountWithInventory(
+  prototype: object | undefined,
+  mount: (factory: HeaderFactory) => void,
+  create: (loader: StartupResources | undefined, ...args: Parameters<HeaderFactory>) => ReturnType<HeaderFactory>,
+): void {
+  const host = prototype as HeaderMount | undefined;
+  const original = host?.setExtensionHeader;
+  let loader: StartupResources | undefined;
+  const factory: HeaderFactory = (...args) => create(loader, ...args);
+  if (!host || typeof original !== "function" || !Object.getOwnPropertyDescriptor(host, "setExtensionHeader")?.writable) {
+    mount(factory);
+    return;
+  }
+  const intercept = function (this: HeaderMount, next: HeaderFactory) {
+    if (next === factory) loader = this.session?.resourceLoader;
+    return original.call(this, next);
+  };
+  host.setExtensionHeader = intercept;
+  try {
+    mount(factory);
+  } finally {
+    if (host.setExtensionHeader === intercept) host.setExtensionHeader = original;
+  }
 }
 
-let unsubscribePlan: (() => void) | undefined;
+type Server = { name: string; config: { enabled?: boolean } };
+export function countEnabledMcp(configured: readonly Server[], registered: readonly Server[]): number {
+  // Pi gives mcp.json precedence over dynamic registrations for the same namespace.
+  const namespace = (name: string) => name.replaceAll("-", "_");
+  const configuredNames = new Set(configured.map(({ name }) => namespace(name)));
+  return configured.filter(({ config }) => config.enabled !== false).length +
+    registered.filter(({ name, config }) => !configuredNames.has(namespace(name)) && config.enabled !== false).length;
+}
+
+async function loadMcpEntries(packageDir: string, agentDir: string, ctx: ExtensionContext): Promise<readonly Server[] | undefined> {
+  // PI_PACKAGE_DIR can point to an assets-only directory; never import code from it.
+  if (process.env.PI_PACKAGE_DIR) return undefined;
+  try {
+    // Use Pi's own merge, validation, trust and disabled-server rules.
+    const url = pathToFileURL(join(packageDir, "dist", "extensions", "mcp", "config.js")).href;
+    const { loadMcpConfig } = await import(url);
+    return loadMcpConfig({ agentDir, cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() }).servers;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function loadGitBranch(ask: (cmd: string, args: string[], cwd?: string) => Promise<string>, cwd: string): Promise<string> {
+  const branch = (await ask("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], cwd)).trim();
+  if (branch) return branch;
+  const commit = (await ask("git", ["rev-parse", "--short", "HEAD"], cwd)).trim();
+  return commit ? `HEAD separado (${commit})` : "—";
+}
+
+function displayPath(cwd: string): string {
+  const fromHome = relative(homedir(), cwd);
+  if (!fromHome) return "~";
+  return fromHome === ".." || fromHome.startsWith(`..${sep}`) || isAbsolute(fromHome) ? cwd : `~${sep}${fromHome}`;
+}
+
+// Only host-derived Git/path text is sanitized before rendering, including C1 controls.
+const clean = (value: string) => value.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, "?");
 
 export default function (pi: ExtensionAPI) {
-  pi.on("session_shutdown", async () => {
-    unsubscribePlan?.();
-    unsubscribePlan = undefined;
+  pi.on("session_shutdown", async (_event, ctx) => {
+    if (ctx.mode === "tui") ctx.ui.setStatus(VERSION_STATUS_KEY, undefined);
   });
   pi.on("session_start", async (_event, ctx) => {
     if (ctx.mode !== "tui") return;
-    const noColor = Boolean(process.env.NO_COLOR);
     // Si Pi se lanzó sin el launcher pi-gomemory, las variables no existen: se consultan.
-    const ask = async (cmd: string, args: string[]) => {
+    const ask = async (cmd: string, args: string[], cwd?: string) => {
       try {
-        const r = await pi.exec(cmd, args, { timeout: 2000 });
+        const r = await pi.exec(cmd, args, { cwd, timeout: 2000 });
         return r.code === 0 ? r.stdout : "";
       } catch {
         return "";
       }
     };
-    const version = bannerVersion(process.env.PI_GOMEMORY_RUNNING_VERSION || (await ask("pi-gomemory-setup", ["version"])));
-    const gomemory = gomemoryVersion(process.env.GOMEMORY_INSTALLED_VERSION || (await ask("mem", ["--version"])));
-    const plan = planState();
-    ctx.ui.setHeader((tui: any) => {
-      unsubscribePlan?.();
-      unsubscribePlan = plan.subscribe(() => tui?.requestRender?.());
+    const cwd = ctx.cwd ?? process.cwd();
+    const [rawVersion, rawGomemory, branch, host, layout] = await Promise.all([
+      process.env.PI_GOMEMORY_RUNNING_VERSION || ask("pi-gomemory-setup", ["version"]),
+      process.env.GOMEMORY_INSTALLED_VERSION || ask("mem", ["--version"]),
+      loadGitBranch(ask, cwd),
+      import("@earendil-works/pi-coding-agent").catch(() => undefined),
+      import("@earendil-works/pi-tui").catch(() => undefined),
+    ]);
+    const noColor = Boolean(process.env.NO_COLOR) || !layout;
+    const version = bannerVersion(rawVersion);
+    const gomemory = gomemoryVersion(rawGomemory);
+    const configured = host?.getPackageDir && host.getAgentDir
+      ? await loadMcpEntries(host.getPackageDir(), host.getAgentDir(), ctx)
+      : undefined;
+    ctx.ui.setStatus(VERSION_STATUS_KEY, gomemory ? `gomemory ${clean(gomemory)}` : undefined);
+    const path = displayPath(cwd);
+    mountWithInventory(host?.InteractiveMode?.prototype, f => ctx.ui.setHeader(f), loader => {
+      let mcp: number | undefined;
       return {
-        render: (width: number) => [
-          ...renderBanner(width, noColor),
-          bannerTitle(width, noColor, version, gomemory),
-          bannerTagline(width, noColor),
-          planHeaderLine(width, noColor, plan.on),
-        ],
-        invalidate() {},
-        dispose() {
-          unsubscribePlan?.();
-          unsubscribePlan = undefined;
+        render: (width: number) => {
+          if (width < 1) return [];
+          const extensions = loader?.getExtensions?.()?.extensions;
+          const skills = loader?.getSkills?.()?.skills?.length;
+          const visibleExtensions = extensions?.filter(ext => !ext.hidden).length;
+          if (extensions) {
+            if (!extensions.some(ext => ext.path === "builtin:mcp")) mcp = 0;
+            else if (configured && pi.getMcpServers) {
+              try {
+                mcp = countEnabledMcp(configured, pi.getMcpServers());
+              } catch {
+                // During session replacement Pi can repaint after revoking this API.
+              }
+            }
+          }
+          return [
+            ...renderBanner(width, noColor),
+            ...renderHeaderDetails(width, noColor, {
+              version, branch, path, skills, extensions: visibleExtensions, mcp,
+            }, layout),
+          ];
         },
+        invalidate() {},
       };
     });
   });
