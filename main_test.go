@@ -12,6 +12,13 @@ import (
 	"pi-gomemory/pkg/installer"
 )
 
+func TestInstallChildCmdMarksUpdate(t *testing.T) {
+	cmd := installChildCmd("pi-gomemory-setup", []string{"PI_GOMEMORY_FROM_UPDATE=0"})
+	if got := strings.Join(cmd.Environ(), "\n"); !strings.Contains(got, "PI_GOMEMORY_FROM_UPDATE=1") {
+		t.Fatalf("el proceso hijo de update no quedó marcado como actualización: %q", got)
+	}
+}
+
 // HCD-084: update ya al día también revisa las skills externas.
 func TestHCD084UpdateRunsSkills(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

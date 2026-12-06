@@ -46,6 +46,7 @@ var InstallSyncOptions = SyncOptions{Yes: os.Getenv("PI_GOMEMORY_SYNC_YES") == "
 // InstallAll orquesta la instalación completa a partir de los recursos
 // embebidos en el binario. No escribe nada en el directorio actual.
 func InstallAll(assets fs.FS, opts *Options) error {
+	freshInstall := isFreshInstall(opts.HomeDir)
 	// Las herramientas van primero: sin pi no se puede configurar nada, y si
 	// una obligatoria falla no se toca ni la marca de desinstalado (HCD-062).
 	fmt.Printf("%s%s%s\n", ColorCyan, InstallStepToolsText(), ColorReset)
@@ -122,5 +123,8 @@ func InstallAll(assets fs.FS, opts *Options) error {
 	fmt.Printf("\n%s✓ Instalación completa.%s\n", ColorBrillo, ColorReset)
 
 	PrintDoctor(RunDoctor(opts, assets))
+	if freshInstall {
+		printAnthropicInstallNote(opts.PiAgentDir)
+	}
 	return nil
 }

@@ -452,7 +452,7 @@ func defaultUpdateDeps(opts *installer.Options) updateDeps {
 // estándar: con `curl | bash` sería el resto del script (HCD-062, C-10).
 func installChildCmd(exe string, env []string) *exec.Cmd {
 	cmd := exec.Command(exe, "install")
-	cmd.Env = env
+	cmd.Env = append(env, installer.InstallFromUpdateEnv+"=1")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd
 }
