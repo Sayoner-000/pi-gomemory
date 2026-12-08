@@ -19,6 +19,7 @@ var tuiResources = []struct{ source, destination string }{
 	{"extensions/gomemory-sidebar.ts", "gomemory-sidebar.ts"},
 	{"extensions/gomemory-context.ts", "gomemory-context.ts"}, // contexto vivo de gomemory (HCD-045)
 	{"extensions/gomemory-suggest.ts", "gomemory-suggest.ts"}, // sugerencia del siguiente comando (HCD-057)
+	{"extensions/gomemory-socratica.ts", "gomemory-socratica.ts"}, // ventana interactiva de Socrática (Paso 2 y Paso 4)
 	{"config/splash.md", "gomemory-splash-prompt.md"},
 }
 

@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.37.0"><img src="https://img.shields.io/badge/version-1.37.0-blue" alt="Version 1.37.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.38.0"><img src="https://img.shields.io/badge/version-1.38.0-blue" alt="Version 1.38.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -37,7 +37,7 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.37.0`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.38.0`.
 
 El primer paso deja cada herramienta del meta-harness instalada y en su última versión. Si falta, la trae de su canal oficial; si está vieja, la actualiza con su propio comando, sin preguntar una por una:
 
@@ -84,7 +84,7 @@ make install
 | **22 skills embebidas** | El ciclo HCD (`hcd`, `hcd-define` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva, diseño de datos (`data-intensive-design`) y `gitlab-release` (commit, tag y changelog) | `~/.pi-gomemory/skills/` |
 | **Skills de skills.sh** | `impeccable` ([pbakaus/impeccable](https://www.skills.sh/pbakaus/impeccable/impeccable)), `frontend-design` ([anthropics/skills](https://www.skills.sh/anthropics/skills/frontend-design)) y `playwright-cli` ([microsoft/playwright-cli](https://www.skills.sh/microsoft/playwright-cli/playwright-cli)), instaladas con `npx skills` desde un commit fijado en `install`, `update` y al arrancar Pi (una vez cada 24 h); solo se enlazan si su contenido coincide con la revisión fijada | `~/.agents/skills/`, enlazadas en `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Carga `mem context` por sesión y exige medir impacto con `codegraph` antes de editar o abrir un HCD | `~/.pi/agent/extensions/gomemory-context.ts` |
-| **Interfaz** | `pi-cc-extensions` (diffs laterales, `/context`), thinking colapsado por defecto (`Ctrl+T`) con indicador animado y etiqueta `(thinking...)`, barra de tokens y coste (`/tokens`), panel `/tasks`, sugerencia en el input (`Tab`) y el tema gomemory en Truecolor | `~/.pi/agent/` |
+| **Interfaz** | `pi-cc-extensions` (diffs laterales, `/context`), thinking colapsado por defecto (`Ctrl+T`) con indicador animado y etiqueta `(thinking...)`, barra de tokens y coste (`/tokens`), panel `/tasks`, ventana interactiva de preguntas y revisión para Socrática, `/plan` y `hcd-clarify`, sugerencia en el input (`Tab`) y el tema gomemory en Truecolor | `~/.pi/agent/` |
 | **Launcher** | `pi-gomemory` prepara el entorno de Herdr y carga el contexto del proyecto | `~/.local/bin/` |
 
 Retirado en HCD-085 (v1.31.0): el inspector `/tdd` y la integración con Antigravity, es decir, el plugin `pi-antigravity`, la cuota en `/sidebar`, el comando `usage` y el arreglo `antigravity-prompt-guard.js`. Consultar la API interna de Google con el token de tu cuenta la expone a un bloqueo. Al actualizar, `install` borra lo que dejaron versiones anteriores si nadie lo tocó y conserva con un aviso lo que editaste. Tu sesión de Google en `~/.pi/agent/antigravity-accounts.json` no se toca; bórrala o revoca el acceso desde tu cuenta si ya no la usas.

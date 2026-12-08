@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.38.0] - 2026-12-08
+
+### Added
+- Extensión `gomemory-socratica.ts` con ventana interactiva centrada en Pi para responder preguntas con pestañas (`socratica_questions`) y revisar la propuesta antes de aprobar (`socratica_review`).
+- Comandos `/socratica`, `/socratic-q` y `/socratica-hu` que conservan el flujo y la invocación de gomemory.
+- Activación de la misma ventana para aclaraciones en `/plan` (`mode='plan'`) y en `hcd-clarify` (`mode='hcd'`, una pregunta a la vez), con respaldo automático en texto cuando no hay TUI.
+
 ## [v1.37.0] - 2026-12-06
 
 ### Changed
