@@ -6,6 +6,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.38.1] - 2026-12-08
+
+### Changed
+- `socratica_questions` incorpora el modo por defecto `decision` (`◆ Decisión`) y `gomemory-context.ts` indica usar la ventana interactiva ante cualquier pregunta con opciones en Pi (despliegues, releases, arquitectura, Socrática, `/plan` o `hcd-clarify`).
+
 ## [v1.38.0] - 2026-12-08
 
 ### Added

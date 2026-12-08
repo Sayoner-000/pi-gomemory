@@ -12,7 +12,7 @@ import {
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 
-export type SocraticaMode = "refine" | "scrutiny" | "specify" | "plan" | "hcd";
+export type SocraticaMode = "refine" | "scrutiny" | "specify" | "plan" | "hcd" | "decision";
 
 export interface QuestionOptionInput {
 	label: string;
@@ -126,6 +126,7 @@ const MODE_TITLE: Record<SocraticaMode, string> = {
 	specify: "Socrática · Spec Kit",
 	plan: "Plan · Aclaración",
 	hcd: "HCD · Aclarar",
+	decision: "Decisión",
 };
 
 const MODE_LABEL: Record<SocraticaMode, string> = {
@@ -134,14 +135,24 @@ const MODE_LABEL: Record<SocraticaMode, string> = {
 	specify: "Spec Kit",
 	plan: "Plan",
 	hcd: "HCD",
+	decision: "Decisión",
 };
 
 const MAX_QUESTIONS = 3;
 const VIEWPORT_LINES = 14;
 
-export function normalizeMode(mode?: string): SocraticaMode {
-	if (mode === "scrutiny" || mode === "specify" || mode === "plan" || mode === "hcd") return mode;
-	return "refine";
+export function normalizeMode(mode?: string, fallback: SocraticaMode = "decision"): SocraticaMode {
+	if (
+		mode === "refine" ||
+		mode === "scrutiny" ||
+		mode === "specify" ||
+		mode === "plan" ||
+		mode === "hcd" ||
+		mode === "decision"
+	) {
+		return mode;
+	}
+	return fallback;
 }
 
 export function countWords(text: string): number {
@@ -550,7 +561,7 @@ export function reviewActionsFor(state: ReviewState): { kind: ReviewActionKind; 
 
 export function createReviewState(params: ReviewParamsInput): ReviewState {
 	return {
-		mode: normalizeMode(params.mode),
+		mode: normalizeMode(params.mode, "refine"),
 		original: String(params.original ?? "").trim(),
 		proposed: String(params.proposed ?? "").trim(),
 		additions: (Array.isArray(params.additions) ? params.additions : [])
@@ -797,6 +808,7 @@ const SocraticaQuestionsParams = Type.Object({
 	mode: Type.Optional(
 		Type.Union(
 			[
+				Type.Literal("decision"),
 				Type.Literal("refine"),
 				Type.Literal("scrutiny"),
 				Type.Literal("specify"),
@@ -804,11 +816,12 @@ const SocraticaQuestionsParams = Type.Object({
 				Type.Literal("hcd"),
 			],
 			{
-				description: "Contexto activo: refine, scrutiny, specify (Socrática), plan (/plan) o hcd (hcd-clarify)",
+				description:
+					"Contexto activo: decision (por defecto, cualquier pregunta/despliegue/elección), refine/scrutiny/specify (Socrática), plan (/plan) o hcd (hcd-clarify)",
 			},
 		),
 	),
-	title: Type.Optional(Type.String({ description: "Resumen breve en una línea del objetivo o aclaración" })),
+	title: Type.Optional(Type.String({ description: "Resumen breve en una línea del objetivo o decisión" })),
 	questions: Type.Array(QuestionSchema, { description: "De 1 a 3 preguntas (en hcd-clarify usa 1 pregunta a la vez)" }),
 });
 
@@ -833,7 +846,7 @@ export default function registerSocratica(pi: ExtensionAPI) {
 			name: "socratica_questions",
 			label: "Preguntas interactivas",
 			description:
-				"Muestra una ventana interactiva estilo OpenCode para guiar a la persona por 1–3 preguntas con opciones, 'Otra', 'Omitir', 'Omitir el resto' y confirmación. Úsala en Socrática (refine/scrutiny/specify), para aclarar dudas en /plan (mode='plan') y en hcd-clarify (mode='hcd', una pregunta a la vez).",
+				"Muestra una ventana interactiva estilo OpenCode para guiar a la persona por 1–3 preguntas con opciones, 'Otra', 'Omitir', 'Omitir el resto' y confirmación. Úsala siempre que necesites pedir decisiones o aclaraciones con opciones (despliegues, releases, arquitectura, etc., con mode='decision'), en Socrática (refine/scrutiny/specify), en /plan (mode='plan') y en hcd-clarify (mode='hcd', una pregunta a la vez).",
 			parameters: SocraticaQuestionsParams,
 			async execute(_id, params, signal, _update, ctx) {
 				const state = createQuestionsState(params);
@@ -1184,7 +1197,7 @@ export default function registerSocratica(pi: ExtensionAPI) {
 				};
 			},
 			renderCall(args, theme) {
-				const mode = MODE_LABEL[normalizeMode(args.mode)];
+				const mode = MODE_LABEL[normalizeMode(args.mode, "refine")];
 				const before = countWords(String(args.original ?? ""));
 				const after = countWords(String(args.proposed ?? ""));
 				return new Text(

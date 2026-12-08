@@ -443,4 +443,14 @@ test("Modos /plan y hcd-clarify renderizan encabezado propio y respetan 1 pregun
 	const hcdLines = renderQuestionsWindow(hcdState, 76);
 	assert.ok(hcdLines[0].includes("HCD · Aclarar"));
 	assert.ok(!hcdLines.some((l) => l.includes("✓ Confirmar")), "con 1 sola pregunta no muestra barra de pestañas redundante");
+
+	const generalState = createQuestionsState({
+		title: "Despliegue a producción",
+		questions: [
+			{ label: "Entorno", text: "¿Dónde desplegamos?", options: [{ label: "Staging" }, { label: "Producción" }] },
+		],
+	});
+	const generalLines = renderQuestionsWindow(generalState, 76);
+	assert.equal(generalState.mode, "decision");
+	assert.ok(generalLines[0].includes("◆ Decisión"));
 });
