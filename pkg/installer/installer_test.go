@@ -222,3 +222,29 @@ func TestSplashResourcesAreInstalledFromEmbeddedAssets(t *testing.T) {
 		}
 	}
 }
+
+func TestSocraticaExtensionInstalledAndManifested(t *testing.T) {
+	opts := sandbox(t)
+	assets := repoAssets(t)
+	if err := InstallTUIExtension(assets, opts.PiAgentDir); err != nil {
+		t.Fatal(err)
+	}
+	want, err := fs.ReadFile(assets, "extensions/gomemory-socratica.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(opts.PiAgentDir, "extensions", "gomemory-socratica.ts")
+	if got := readFile(t, dst); got != string(want) {
+		t.Errorf("gomemory-socratica.ts differs from embedded resource")
+	}
+	if err := WriteManifest(opts, "test"); err != nil {
+		t.Fatal(err)
+	}
+	m, err := ReadManifest(opts.HomeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m == nil || m.Files[dst] == "" {
+		t.Errorf("manifest no registró %s", dst)
+	}
+}
