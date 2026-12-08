@@ -214,6 +214,13 @@ Lista pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y los paquetes fijados, con
 ### Ventana de contexto (`/context`)
 Muestra el desglose de espacio ocupado en la ventana de contexto del modelo para identificar qué archivos o mensajes consumen más memoria.
 
+### Ventana interactiva de preguntas y revisión (`/socratica`, `/plan`, `hcd-clarify`)
+Desde v1.38.0, `gomemory-socratica.ts` abre un overlay centrado cuando hace falta recoger decisiones con opciones:
+
+- **`socratica_questions`**: muestra hasta tres preguntas con pestañas (`Tab` / `←→`), selección con `↑↓` o teclas `1`–`6`, respuesta libre en línea («Otra»), «Omitir» y «Omitir el resto». Funciona en Socrática (`refine`, `scrutiny`, `specify`), en `/plan` (`mode='plan'`) y en `hcd-clarify` (`mode='hcd'`, una pregunta a la vez).
+- **`socratica_review`**: muestra el Paso 4 de Socrática con conteo de palabras, vistas **Propuesto**, **Comparar** y **Qué añadí**, copia al portapapeles del sistema sin cerrar la ventana y acciones de aprobación, edición o cancelación. Solo recoge la decisión; nunca ejecuta por su cuenta.
+- **Comandos**: `/socratica`, `/socratic-q` y `/socratica-hu` reenvían la invocación a la skill `socratica` de gomemory. Si se llaman sin argumento en terminal interactiva, piden el texto antes de enviarlo. Sin TUI, ambas tools devuelven `ui_unavailable` y el flujo continúa en texto.
+
 ## Catálogo de skills instaladas
 
 Desde v1.35.0 hay 22 skills embebidas: 21 de gomemory y `gitlab-release`, propia de Pi. `data-intensive-design` añade un método para revisar modelos de datos, compatibilidad entre versiones, concurrencia y copias derivadas.
