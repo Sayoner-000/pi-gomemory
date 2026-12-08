@@ -124,10 +124,6 @@ func skillVersionCompare(a, b string) (int, bool) {
 }
 
 func selectMemSkill(home, repo, name string) (memSkillCopy, bool) {
-	// This skill belongs to pi-gomemory, not the gomemory skill distribution.
-	if name == "gitlab-release" {
-		return memSkillCopy{}, false
-	}
 	var winner memSkillCopy
 	found := false
 	for _, src := range memSkillSources {

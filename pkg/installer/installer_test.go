@@ -181,11 +181,16 @@ func TestInstallAllUsesEmbeddedAssetsAndLeavesCwdClean(t *testing.T) {
 		t.Errorf("launcher ausente o no ejecutable: %v", err)
 	}
 	skills, _ := os.ReadDir(SkillRepoDir(opts.HomeDir))
-	// 20 desde v1.28.0, que retiró la skill codebase-memory (HCD-079, Q1), y
-	// 21 con gitlab-release embebida (HCD-084) y 22 con data-intensive-design
-	// (HCD-094). Sin npx en el PATH de la prueba no se añaden las externas.
-	if len(skills) != 22 {
-		t.Errorf("skills instaladas = %d, se esperan 22", len(skills))
+	// gitlab-release ya no forma parte del conjunto embebido. Si el mem del
+	// entorno la ofrece, se instala como copia gestionada adicional.
+	count := 0
+	for _, skill := range skills {
+		if skill.Name() != releaseSkillName {
+			count++
+		}
+	}
+	if count != 21 {
+		t.Errorf("skills embebidas instaladas = %d, se esperan 21", count)
 	}
 }
 

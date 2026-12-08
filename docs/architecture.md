@@ -42,7 +42,7 @@ El instalador compila todos sus activos dentro del propio binario mediante `embe
 var EmbeddedAssets embed.FS
 ```
 
-El ejecutable contiene 22 skills (21 de gomemory, incluida `data-intensive-design`, y `gitlab-release`), el tema (`themes/gomemory.json`), la configuración predeterminada de `pi-cc-extensions` (`config/pi-cc-extensions.json`) y las extensiones. Estos recursos se pueden instalar sin un checkout del proyecto. La instalación no escribe en el directorio desde el que se ejecuta.
+El ejecutable contiene 21 skills de gomemory (incluida `data-intensive-design`), el tema (`themes/gomemory.json`), la configuración predeterminada de `pi-cc-extensions` (`config/pi-cc-extensions.json`) y las extensiones. Estos recursos se pueden instalar sin un checkout del proyecto. La instalación no escribe en el directorio desde el que se ejecuta.
 
 `~/.pi-gomemory/skills` reúne las copias gestionadas y los enlaces del anfitrión. Cada copia gestionada tiene una marca `.pi-gomemory` con el SHA256 de su `SKILL.md`; si el contenido cambia, la sincronización lo conserva. Para los nombres embebidos, el contenido puede salir de una copia íntegra de `mem` o del recurso embebido. Las demás skills se enlazan con prioridad `~/.agents/skills` → `~/.config/opencode/skills` → `~/.claude/skills` → `~/.codex/skills` → `~/.gemini/config/skills`. La sincronización solo lee las carpetas de otros agentes. Pi registra el repositorio central en `settings.json`; `doctor` informa del total y las colisiones.
 
@@ -50,7 +50,7 @@ Desde v1.30.0, `pkg/installer/externalskills.go` gestiona las skills externas de
 
 ### Selección y procedencia de skills (v1.35.0)
 
-`selectMemSkill` (`skillprovenance.go`) examina las carpetas de Claude, OpenCode, Codex y Gemini en ese orden. Acepta una copia solo si `.gomemory-skill.json`, junto a `SKILL.md`, cumple el contrato de gomemory HCD-079: objeto JSON de hasta 4096 bytes, `schema` numérico exactamente 1, nombre de carpeta coincidente y SHA256 minúsculo igual al contenido actual. Se puede seguir un enlace de archivo, pero no una carpeta de skill enlazada. La marca describe procedencia e integridad; no es una firma criptográfica. `gitlab-release` pertenece a Pi y se excluye de esta selección.
+`selectMemSkill` (`skillprovenance.go`) examina las carpetas de Claude, OpenCode, Codex y Gemini en ese orden. Acepta una copia solo si `.gomemory-skill.json`, junto a `SKILL.md`, cumple el contrato de gomemory HCD-079: objeto JSON de hasta 4096 bytes, `schema` numérico exactamente 1, nombre de carpeta coincidente y SHA256 minúsculo igual al contenido actual. Se puede seguir un enlace de archivo, pero no una carpeta de skill enlazada. La marca describe procedencia e integridad; no es una firma criptográfica. Para `gitlab-release`, Pi consulta primero `mem skill gitlab-release`, con plazo y salida acotados. Si el comando no está disponible, aplica la selección de copias íntegras. No hay copia embebida ni se enlazan homónimos sin procedencia.
 
 Entre copias íntegras gana la mayor `mem_version` comparable. La comparación es numérica por `MAJOR.MINOR.PATCH`, tolera `v` y rechaza sufijos. Los empates y versiones no comparables conservan el orden de fuentes. Sin copia íntegra se usa la embebida, también para instalaciones antiguas sin marca. El lector no repara ni escribe las fuentes.
 

@@ -6,6 +6,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- `gitlab-release` se sincroniza desde gomemory, también en instalaciones que solo usan Pi. Se retira la copia embebida; la actualización conserva las ediciones personales y no acepta homónimos sin procedencia.
+
 ## [v1.37.0] - 2026-12-06
 
 ### Changed

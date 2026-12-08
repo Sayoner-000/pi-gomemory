@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -91,26 +92,38 @@ func SanitizeFrontmatter(content []byte) []byte {
 	return buf.Bytes()
 }
 
-// installEmbeddedSkills copia y sanitiza las skills de gomemory en dir, cada
-// una con su marca. El contenido sale de la copia que `mem` instaló en el
-// anfitrión y, si no hay, del binario (HCD-073). Sustituye enlaces y copias
-// intactas; nunca pisa una carpeta propia de la persona ni una copia editada.
-func installEmbeddedSkills(assets fs.FS, dir, home string) ([]string, error) {
+func managedSkillNames(assets fs.FS) ([]string, error) {
 	entries, err := fs.ReadDir(assets, "skills")
 	if err != nil {
 		return nil, fmt.Errorf("leer skills embebidas: %w", err)
+	}
+	names := []string{releaseSkillName}
+	for _, entry := range entries {
+		if entry.IsDir() && entry.Name() != releaseSkillName {
+			names = append(names, entry.Name())
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// installEmbeddedSkills sincroniza las skills con su marca. La fuente de
+// gitlab-release siempre es mem, incluso si el paquete contiene una copia vieja.
+func installEmbeddedSkills(assets fs.FS, dir, home string) ([]string, error) {
+	managed, err := managedSkillNames(assets)
+	if err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return nil, fmt.Errorf("crear %s: %w", dir, err)
 	}
 
 	var names []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
+	for _, skillName := range managed {
+		content, err := wantedSkillContent(assets, dir, home, skillName)
+		if errors.Is(err, errReleaseSkillUnavailable) {
 			continue
 		}
-		skillName := entry.Name()
-		content, err := wantedSkillContent(assets, dir, home, skillName)
 		if err != nil {
 			return names, err
 		}
@@ -120,6 +133,9 @@ func installEmbeddedSkills(assets fs.FS, dir, home string) ([]string, error) {
 		if fi, err := os.Lstat(dstSkillDir); err == nil {
 			switch {
 			case fi.Mode()&os.ModeSymlink != 0:
+				if skillName == releaseSkillName && !hostSourceLink(dstSkillDir, home) {
+					continue
+				}
 				if err := os.Remove(dstSkillDir); err != nil {
 					return names, err
 				}
@@ -127,14 +143,8 @@ func installEmbeddedSkills(assets fs.FS, dir, home string) ([]string, error) {
 				continue
 			}
 		}
-		if err := os.MkdirAll(dstSkillDir, 0755); err != nil {
-			return names, fmt.Errorf("crear dir para skill %s: %w", skillName, err)
-		}
-		if err := writeFileAtomic(filepath.Join(dstSkillDir, "SKILL.md"), content, 0644); err != nil {
-			return names, fmt.Errorf("escribir SKILL.md de %s: %w", skillName, err)
-		}
-		if err := writeFileAtomic(filepath.Join(dstSkillDir, skillMarkerFile), []byte(contentHash(content)+"\n"), 0644); err != nil {
-			return names, fmt.Errorf("escribir marca de %s: %w", skillName, err)
+		if err := writeSkillCopy(dstSkillDir, content); err != nil {
+			return names, err
 		}
 	}
 
@@ -144,9 +154,22 @@ func installEmbeddedSkills(assets fs.FS, dir, home string) ([]string, error) {
 	return names, nil
 }
 
+func writeSkillCopy(dir string, content []byte) error {
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return fmt.Errorf("crear %s: %w", dir, err)
+	}
+	if err := writeFileAtomic(filepath.Join(dir, "SKILL.md"), content, 0644); err != nil {
+		return fmt.Errorf("escribir SKILL.md de %s: %w", dir, err)
+	}
+	return writeFileAtomic(filepath.Join(dir, skillMarkerFile), []byte(contentHash(content)+"\n"), 0644)
+}
+
 // wantedSkillContent es el SKILL.md que la sincronización escribe para name:
 // la copia que instaló `mem` (si hay) o la embebida, saneada (HCD-073).
 func wantedSkillContent(assets fs.FS, repo, home, name string) ([]byte, error) {
+	if name == releaseSkillName {
+		return releaseSkillContent(home, repo)
+	}
 	raw, err := fs.ReadFile(assets, "skills/"+name+"/SKILL.md")
 	if err != nil {
 		return nil, fmt.Errorf("leer skill embebida %s: %w", name, err)
@@ -167,29 +190,32 @@ func SkillRepoDrift(assets fs.FS, home string) ([]string, error) {
 	if IsUninstalled(home) {
 		return nil, nil
 	}
-	entries, err := fs.ReadDir(assets, "skills")
+	names, err := managedSkillNames(assets)
 	if err != nil {
-		return nil, fmt.Errorf("leer skills embebidas: %w", err)
+		return nil, err
 	}
 	repo := SkillRepoDir(home)
 	var drift []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
+	for _, name := range names {
 		dst := filepath.Join(repo, name)
-		fi, err := os.Lstat(dst)
+		fi, statErr := os.Lstat(dst)
+		link := statErr == nil && fi.Mode()&os.ModeSymlink != 0
 		switch {
-		case err != nil, fi.Mode()&os.ModeSymlink != 0:
-			drift = append(drift, name)
-			continue
-		case !isPristineEmbeddedCopy(dst):
+		case link && name == releaseSkillName && !hostSourceLink(dst, home):
+			continue // enlace de la persona
+		case statErr == nil && !link && !isPristineEmbeddedCopy(dst):
 			continue // carpeta propia o copia editada: la sincronización no la toca
 		}
 		want, err := wantedSkillContent(assets, repo, home, name)
+		if errors.Is(err, errReleaseSkillUnavailable) {
+			continue
+		}
 		if err != nil {
 			return drift, err
+		}
+		if statErr != nil || link {
+			drift = append(drift, name)
+			continue
 		}
 		if have, err := os.ReadFile(filepath.Join(dst, "SKILL.md")); err != nil || !bytes.Equal(have, want) {
 			drift = append(drift, name)
@@ -207,17 +233,13 @@ func SkillRepoEdited(assets fs.FS, home string) ([]string, error) {
 	if IsUninstalled(home) {
 		return nil, nil
 	}
-	entries, err := fs.ReadDir(assets, "skills")
+	names, err := managedSkillNames(assets)
 	if err != nil {
-		return nil, fmt.Errorf("leer skills embebidas: %w", err)
+		return nil, err
 	}
 	repo := SkillRepoDir(home)
 	var edited []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		name := entry.Name()
+	for _, name := range names {
 		dst := filepath.Join(repo, name)
 		if fi, err := os.Lstat(dst); err != nil || !fi.IsDir() || isPristineEmbeddedCopy(dst) {
 			continue
@@ -226,6 +248,9 @@ func SkillRepoEdited(assets fs.FS, home string) ([]string, error) {
 			continue // carpeta propia de la persona
 		}
 		want, err := wantedSkillContent(assets, repo, home, name)
+		if errors.Is(err, errReleaseSkillUnavailable) {
+			continue
+		}
 		if err != nil {
 			return edited, err
 		}
@@ -249,9 +274,18 @@ func RestoreSkills(assets fs.FS, opts *Options, names []string) error {
 	}
 	repo := SkillRepoDir(opts.HomeDir)
 	var dirs []string
+	var releaseBody []byte
 	for _, n := range names {
 		if n == "" || n != filepath.Base(n) || strings.HasPrefix(n, ".") {
 			return fmt.Errorf("%q: %w", n, ErrUnknownSkill)
+		}
+		if n == releaseSkillName {
+			var err error
+			releaseBody, err = releaseSkillContent(opts.HomeDir, repo)
+			if err != nil {
+				return err
+			}
+			continue
 		}
 		if _, err := fs.Stat(assets, "skills/"+n+"/SKILL.md"); err != nil {
 			return fmt.Errorf("%q: %w", n, ErrUnknownSkill)
@@ -265,6 +299,11 @@ func RestoreSkills(assets fs.FS, opts *Options, names []string) error {
 			return fmt.Errorf("%s contiene archivos propios; muévelos antes de reponer la skill", dir)
 		}
 		dirs = append(dirs, dir)
+	}
+	if releaseBody != nil {
+		if err := restoreReleaseSkillCopy(repo, releaseBody); err != nil {
+			return err
+		}
 	}
 	for _, d := range dirs {
 		if err := os.RemoveAll(d); err != nil {
