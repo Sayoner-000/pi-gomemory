@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.38.1](releases/v1.38.1.md)
+Generaliza la ventana interactiva con el modo por defecto `decision` para cualquier pregunta con opciones en Pi.
+
 [Notas de v1.38.0](releases/v1.38.0.md)
 Ventana interactiva en Pi para las preguntas y la revisión de Socrática, además de las aclaraciones de `/plan` y `hcd-clarify`.
 
