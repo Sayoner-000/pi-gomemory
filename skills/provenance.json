@@ -23,10 +23,6 @@
       "sha256": "6aed009ef18e88a81f0cb52806546e8eaf06ca92bdea7eec5a9263fc944712ac",
       "source": ""
     },
-    "gitlab-release": {
-      "sha256": "f150d30bbe71d4b4fe456a6f90200497b57393dbe5c03d0ecd98a33ac65de47d",
-      "source": ""
-    },
     "hcd": {
       "sha256": "b7a6688a256791aad60e8c9749f217c583f9e4fdaadf119880b922a35c9c6920",
       "source": "infrastructure/templates/hcd/hcd/SKILL.md"

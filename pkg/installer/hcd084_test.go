@@ -11,7 +11,7 @@ import (
 )
 
 // HCD-084: skills externas (impeccable, frontend-design) desde skills.sh y
-// gitlab-release embebida.
+// las skills externas del paquete.
 
 // fakeNpx pone en el PATH un npx que registra sus argumentos en $HOME/npx.log
 // y, con `skills add … -s <skill>`, crea ~/.agents/skills/<skill>/SKILL.md.
@@ -354,21 +354,9 @@ func TestHCD084Uninstall(t *testing.T) {
 	}
 }
 
-// T10: gitlab-release viaja embebida.
-func TestHCD084GitlabRelease(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "skills", "gitlab-release", "SKILL.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(data), "name: gitlab-release") {
-		t.Fatal("frontmatter de gitlab-release")
-	}
-	opts := sandbox(t)
-	if _, err := InstallSkills(repoAssets(t), opts); err != nil {
-		t.Fatal(err)
-	}
-	dir := filepath.Join(SkillRepoDir(opts.HomeDir), "gitlab-release")
-	if fi, err := os.Lstat(dir); err != nil || fi.Mode()&os.ModeSymlink != 0 || !isPristineEmbeddedCopy(dir) {
-		t.Fatalf("gitlab-release no es copia embebida: %v", err)
+func TestReleaseSkillNotEmbedded(t *testing.T) {
+	path := filepath.Join("..", "..", "skills", releaseSkillName, "SKILL.md")
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("Pi no debe mantener otra fuente de gitlab-release: %v", err)
 	}
 }

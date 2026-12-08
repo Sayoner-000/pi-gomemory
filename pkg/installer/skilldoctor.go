@@ -42,7 +42,7 @@ func skillSourcesItem(assets fs.FS, home, installed string) CheckItem {
 	var fallback, update, setup, unknown []string
 	selected := 0
 	for _, e := range entries {
-		if !e.IsDir() || e.Name() == "gitlab-release" {
+		if !e.IsDir() || e.Name() == releaseSkillName {
 			continue
 		}
 		copy, ok := selectMemSkill(home, SkillRepoDir(home), e.Name())
@@ -83,6 +83,11 @@ func skillSourcesItem(assets fs.FS, home, installed string) CheckItem {
 		item.Status = "WARN"
 	} else if len(fallback) == 0 && len(unknown) == 0 && embedded != "" {
 		item.Status = "OK"
+	}
+	if _, err := releaseSkillContent(home, SkillRepoDir(home)); err != nil {
+		details = append(details, err.Error())
+	} else {
+		details = append(details, "gitlab-release disponible desde mem")
 	}
 	item.Details = strings.Join(details, " · ")
 	return item

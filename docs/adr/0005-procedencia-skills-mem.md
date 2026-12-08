@@ -14,7 +14,7 @@ Pi necesita conservar esa prioridad para las copias íntegras y proteger las edi
 
 El lector acepta una copia de `mem` si `.gomemory-skill.json`, en la carpeta nominal, valida el esquema, el nombre y el SHA256 actual de `SKILL.md`. La marca admite campos desconocidos y ocupa como máximo 4 KiB. Un `SKILL.md` enlazado es válido si coincide su contenido; una carpeta de skill enlazada no lo es.
 
-Gana la copia íntegra con mayor versión numérica comparable `MAJOR.MINOR.PATCH`. Un prefijo `v` se tolera. Con empate o versiones no comparables se conserva el orden de fuentes: Claude, OpenCode, Codex y Gemini. Sin copia íntegra se usa la embebida. `gitlab-release` es propia de Pi y no participa en la selección de `mem`.
+Gana la copia íntegra con mayor versión numérica comparable `MAJOR.MINOR.PATCH`. Un prefijo `v` se tolera. Con empate o versiones no comparables se conserva el orden de fuentes: Claude, OpenCode, Codex y Gemini. Sin copia íntegra se usa la embebida. `gitlab-release` tiene su fuente en gomemory. Pi consulta el binario `mem` y, si no admite el comando, acepta una copia instalada con procedencia íntegra; no mantiene un respaldo embebido. Esta regla sustituye la excepción original de la skill.
 
 La elección se comparte entre instalación, comprobación de deriva y restauración. El contenido elegido se sanea para Pi; `.pi-gomemory` conserva el hash de esa copia derivada y protege las ediciones locales. El lector nunca repara ni escribe las fuentes de otros agentes.
 

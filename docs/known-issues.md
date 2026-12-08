@@ -4,7 +4,7 @@
 
 Desde [v1.35.0](releases/v1.35.0.md), una copia sin `.gomemory-skill.json` válido no se acepta como fuente de `mem`. Esto incluye instalaciones anteriores al escritor de marcas de gomemory HCD-079. Hasta reinstalarlas con una versión compatible, Pi usa las embebidas y conserva las ediciones locales. Ejecuta `pi-gomemory-setup doctor` para ver la fuente elegida.
 
-La base embebida de esta entrega está **sin versión verificable**. No coincide por completo con un tag publicado de gomemory: `data-intensive-design` no existe en el tag contrastado `v2.64.0`, y las skills generadas `atomic-decomposition` y `constitution` no tienen un `SKILL.md` canónico allí. `gitlab-release` es propia de Pi. Por eso no se emite el aviso que compara contra la versión embebida; la selección de copias íntegras y la comparación contra el `mem` instalado siguen disponibles.
+La base embebida de esta entrega está **sin versión verificable**. No coincide por completo con un tag publicado de gomemory: `data-intensive-design` no existe en el tag contrastado `v2.64.0`, y las skills generadas `atomic-decomposition` y `constitution` no tienen un `SKILL.md` canónico allí. `gitlab-release` se obtiene de `mem` y queda fuera del inventario embebido. Por la falta de una base verificable no se emite el aviso que compara contra la versión embebida; la selección de copias íntegras y la comparación contra el `mem` instalado siguen disponibles.
 
 La marca contiene una huella de integridad, no una firma de autenticidad. Una versión ausente, de otro tipo o con sufijos no se compara. Las copias íntegras con versiones no comparables conservan la prioridad de las fuentes. [Uso y recuperación](usage.md#procedencia-de-las-skills-embebidas).
 

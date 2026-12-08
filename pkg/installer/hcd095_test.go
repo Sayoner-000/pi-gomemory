@@ -183,11 +183,11 @@ func TestHCD095Reader(t *testing.T) {
 			}
 		})
 	}
-	t.Run("pi-only", func(t *testing.T) {
+	t.Run("gitlab-release", func(t *testing.T) {
 		home := t.TempDir()
-		hcd095Mark(t, filepath.Join(home, ".claude", "skills", "gitlab-release"), "gitlab-release", "9.0.0", "alien")
-		if _, ok := memSkillContent(home, SkillRepoDir(home), "gitlab-release"); ok {
-			t.Fatal("Pi-owned skill compared with mem")
+		hcd095Mark(t, filepath.Join(home, ".claude", "skills", releaseSkillName), releaseSkillName, "2.68.0", releaseFixture)
+		if got, ok := memSkillContent(home, SkillRepoDir(home), releaseSkillName); !ok || string(got) != releaseFixture {
+			t.Fatal("se excluyó una copia de release con marca íntegra de mem")
 		}
 	})
 	t.Run("unreadable", func(t *testing.T) {

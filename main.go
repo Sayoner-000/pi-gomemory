@@ -332,7 +332,7 @@ func printHelp() {
 	fmt.Println("  pi-gomemory-setup skills-sync --restore <skill>…  Repone skills de gomemory editadas localmente")
 	fmt.Println("  pi-gomemory-setup skills-update [--if-due]  Instala o actualiza desde skills.sh (npx skills) las skills externas")
 	fmt.Println("                                " + strings.Join(installer.ExternalSkillNames(), ", ") + "; con --if-due, como mucho una vez cada 24 h (arranque de Pi)")
-	fmt.Println("                                gitlab-release viaja embebida junto a las skills de gomemory")
+	fmt.Println("                                gitlab-release se sincroniza desde gomemory, sin copia embebida en Pi")
 	fmt.Println("  pi-gomemory-setup profile export  Exporta preferencias permitidas y referencias gestionadas en JSON")
 	fmt.Println("  pi-gomemory-setup profile import  Importa JSON de stdin sin copiar archivos ni sobrescribir colisiones")
 	fmt.Println("  pi-gomemory-setup harness     Instala el launcher pi-gomemory en ~/.local/bin")
