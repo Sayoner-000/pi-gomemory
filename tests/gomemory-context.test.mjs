@@ -205,11 +205,12 @@ test("H-07: before_agent_start reintenta mem context tras un fallo transitorio",
 	assert.ok(turn2.systemPromptOptions.sections[SECTION].includes("# Contexto recuperado"));
 });
 
-test("piBlock documenta las tools interactivas para Socrática, /plan y hcd-clarify", () => {
+test("piBlock documenta las tools interactivas para decisiones generales, Socrática, /plan y hcd-clarify", () => {
 	const block = piBlock([]);
 	assert.match(block, /socratica_questions/);
 	assert.match(block, /socratica_review/);
 	assert.match(block, /socratica_flow/);
+	assert.match(block, /mode='decision'/);
 	assert.match(block, /mode='plan'/);
 	assert.match(block, /hcd-clarify/);
 	assert.match(block, /mode='hcd'/);
