@@ -6,6 +6,32 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.40.0] - 2026-12-10
+
+### Added
+- Pie propio de 2 líneas en Pi (HCD-097): uso de contexto con barra `━─` (umbrales 50 % y 80 %), tokens de entrada y salida, caché, coste, unidad HCD activa y modelo en la primera línea; carpeta, rama y estado de git, servidores MCP, versión, modo plan y avisos de actualización en la segunda. `/tokens` alterna entre este pie y el de Pi.
+- Motores TUI en Go (HCD-098): `pi-gomemory-setup render-context`, `render-diff` y `render-mermaid` reciben los datos por stdin y devuelven texto listo para la terminal.
+- `/context` muestra en un panel centrado el uso de la ventana de contexto por categorías; se cierra con `Esc` o `q` (HCD-098, HCD-100).
+- Los bloques escritos solo con el dialecto de Mermaid (`sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `erDiagram`) se convierten en bloques `mermaid` que Pi dibuja (HCD-098).
+- Avances en vivo para herramientas y razonamiento (HCD-099): indicador, nombre, argumento, duración y salida sangrada bajo `╰`, con el diff de `edit` y `write` integrado; el thinking muestra su titular, su duración y las últimas líneas, y al terminar queda `◆ Pensó durante Xs · <titular>`.
+
+### Changed
+- Toda la TUI usa los colores del tema activo (HCD-101): avances, diffs, `/context`, portada, sugerencia del input y thinking. Las extensiones envían a los motores Go una `palette` con las secuencias del tema, y Go descarta cualquier secuencia que no sea de color.
+- Contraste revisado en las 9 paletas (HCD-101): `dim` llega a ≥3:1 en los 5 fondos y queda para separadores y números de línea; las pistas, duraciones y la sugerencia del input pasan a `muted` (≥4.5:1). Se corrigen `azur` en rosepine y dracula y `error` en nord. `doctor` y el asistente comprueban ahora todos esos fondos.
+- Glifos con cobertura en las 4 Nerd Fonts embebidas (HCD-101): `↻→◇`, `✗→×`, `⇡⇣→↑↓`, `◔→◶`, `⊘→∅`, `▸→❯`, `✎→»` y `↳→╰`. Una prueba lee la tabla de glifos de las fuentes y falla ante cualquier glifo que no exista en ellas.
+- El ancho del texto se mide con la anchura de Asia oriental y el recorte conserva el color; el diff dividido queda alineado con texto en chino o japonés y sin espacios al final (HCD-101).
+- La ayuda de `pi-gomemory-setup`, el README y la documentación describen las extensiones TUI propias, los motores `render-*` y la retirada de `pi-cc-extensions` (HCD-102, HCD-103).
+
+### Fixed
+- `/context` y el diff de `write` llegan a los motores Go por stdin, que `pi.exec` no conecta en Pi 1.9; el diff de `edit` usa el que calcula Pi con sus `edits[]`, y las imágenes de las herramientas vuelven a verse (HCD-100).
+- Las herramientas con renderizador propio, como `socratica_questions` y `socratica_review`, vuelven a verse como las diseñó su extensión (HCD-101).
+- Los mensajes de una sesión reanudada ya no muestran «Pensó durante 1ms», y el indicador del thinking se detiene cuando empieza la respuesta (HCD-101).
+- `render-mermaid` reconoce `-->>`, `-x`, `--x`, `-)` y `--)` en `sequenceDiagram` (HCD-101).
+- `doctor` deja de aconsejar `install` cuando un `pi-cc-extensions.json` instalado por la persona tapa el banner; ahora indica cómo resolverlo (HCD-103).
+
+### Removed
+- `pi-cc-extensions` deja de instalarse: `install` y `update` retiran las versiones que fijó pi-gomemory y su `pi-cc-extensions.json`; si la persona lo instaló desde otra fuente, se conserva con un aviso (HCD-097).
+
 ## [v1.39.1] - 2026-12-10
 
 ### Fixed

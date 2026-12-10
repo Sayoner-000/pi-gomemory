@@ -169,7 +169,9 @@ que hayas editado:
 
 Las piezas visuales son extensiones de TypeScript delgadas; el trabajo de
 maquetación lo hace el binario de Go, así que se comportan igual en cualquier
-terminal y degradan a texto plano si el binario no responde.
+terminal y degradan a texto plano si el binario no responde. Todas usan los
+colores del tema activo, con contraste revisado en las 9 paletas, y solo
+glifos que existen en las Nerd Fonts embebidas.
 
 - **Pie de dos líneas.** Línea 1: barra de contexto `━─` (cambia de color al
   50 % y al 80 %), porcentaje y tokens usados, `↑` entrada / `↓` salida, caché y
@@ -188,13 +190,15 @@ terminal y degradan a texto plano si el binario no responde.
   `sequenceDiagram`, `stateDiagram`, `classDiagram` y `erDiagram` en
   ASCII/Unicode, con un recuadro de código como respaldo.
 - **Thinking.** Pi arranca con el razonamiento colapsado (`Ctrl+T` lo abre o
-  cierra). Mientras piensa muestra `(thinking...)` con una animación, y al
-  terminar el turno la etiqueta indica la duración, por ejemplo
-  `(thinking · 1.4s)`.
-- **Diffs.** `pi-gomemory-setup render-diff` genera diffs al estilo de Claude
-  Code (`--mode=auto|split|unified`, resumen `+N −M`, barras laterales y recorte
-  a `--max-lines`). La extensión `gomemory-diff.ts` ya los calcula tras cada
-  `edit` o `write`, con un límite de 2 s.
+  cierra). Mientras piensa muestra el titular, la duración y las últimas
+  líneas bajo `╰` (`PI_GOMEMORY_THINKING_LINES`, 3 por defecto); al empezar la
+  respuesta queda `◆ Pensó durante 1.4s · <titular>`.
+- **Herramientas y diffs.** Cada llamada se ve como una línea compacta al
+  estilo de Claude Code (indicador, nombre, argumento y duración) con la salida
+  sangrada bajo `╰`; `Ctrl+O` o un clic la expanden. `write` muestra el diff de
+  `render-diff` (resumen `+N −M`, barras laterales y dos columnas desde 120 de
+  ancho) y `edit`, el que calcula Pi. Las imágenes y las herramientas con
+  presentación propia, como Socrática, conservan su render.
 
 ## Cómo funciona
 
@@ -426,6 +430,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.40.0](docs/releases/v1.40.0.md): pie propio, avances en vivo, diffs, `/context` y Mermaid con los colores del tema; contraste por paleta, glifos con cobertura y retirada de `pi-cc-extensions` (HCD-097 a HCD-103)
 - [v1.39.1](docs/releases/v1.39.1.md): teclas de flecha en el selector y el asistente TUI en macOS y Linux
 - [v1.39.0](docs/releases/v1.39.0.md): asistente visual, 9 temas con selector en vivo, 4 Nerd Fonts y glifos adaptativos (HCD-096)
 - [v1.38.1](docs/releases/v1.38.1.md): modo decisión por defecto en la ventana de preguntas
