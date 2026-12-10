@@ -71,19 +71,39 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 	lite := IsLiteMode(opts.HomeDir)
 	items = append(items, codeGraphIndexItem(lite))
 
-	// 2. Tema
-	themePath := filepath.Join(piAgentDir, "themes", "gomemory.json")
+	// 2. Tema y preferencias visuales
+	uiPrefs, _ := ReadUIPrefs(opts.HomeDir)
+	themeName := uiPrefs.Theme
+	if themeName == "" {
+		themeName = DefaultThemeName
+	}
+	themePath := filepath.Join(piAgentDir, "themes", themeName+".json")
 	if _, err := os.Stat(themePath); err == nil {
 		items = append(items, CheckItem{
-			Name:    "Tema gomemory en Pi",
+			Name:    fmt.Sprintf("Tema %s en Pi", themeName),
 			Status:  "OK",
 			Details: themePath,
 		})
 	} else {
 		items = append(items, CheckItem{
-			Name:    "Tema gomemory en Pi",
+			Name:    fmt.Sprintf("Tema %s en Pi", themeName),
 			Status:  "FAIL",
 			Details: "archivo de tema ausente",
+		})
+	}
+
+	// 2b. Nerd Fonts y glifos
+	if foundFonts := DetectInstalledNerdFonts(); len(foundFonts) > 0 {
+		items = append(items, CheckItem{
+			Name:    "Nerd Fonts y glifos",
+			Status:  "OK",
+			Details: fmt.Sprintf("%d Nerd Font(s) detectadas · glifos=%s", len(foundFonts), uiPrefs.GlyphStyle),
+		})
+	} else {
+		items = append(items, CheckItem{
+			Name:    "Nerd Fonts y glifos",
+			Status:  "WARN",
+			Details: fmt.Sprintf("sin Nerd Fonts detectadas · glifos=%s (instala con `pi-gomemory-setup fonts`)", uiPrefs.GlyphStyle),
 		})
 	}
 

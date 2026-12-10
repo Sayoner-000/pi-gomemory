@@ -1,6 +1,8 @@
 package installer
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -16,6 +18,50 @@ type Options struct {
 	HomeDir     string
 	PiAgentDir  string
 	LocalBinDir string
+}
+
+// InstallFlags controla el comportamiento interactivo y visual de `install` y `update`.
+type InstallFlags struct {
+	Yes          bool
+	NoWizard     bool
+	Theme        string
+	GlyphStyle   string
+	InstallFonts *bool
+	FromUpdate   bool
+}
+
+// ParseInstallFlags interpreta las banderas comunes de `install` y `update`.
+func ParseInstallFlags(args []string) (InstallFlags, error) {
+	var f InstallFlags
+	for _, a := range args {
+		switch {
+		case a == "--yes" || a == "-y":
+			f.Yes = true
+		case a == "--no-wizard":
+			f.NoWizard = true
+		case a == "--fonts":
+			v := true
+			f.InstallFonts = &v
+		case a == "--no-fonts":
+			v := false
+			f.InstallFonts = &v
+		case strings.HasPrefix(a, "--theme="):
+			v := strings.TrimSpace(strings.TrimPrefix(a, "--theme="))
+			if !ValidPalette(v) {
+				return f, fmt.Errorf("paleta desconocida %q (usa `pi-gomemory-setup theme --list`)", v)
+			}
+			f.Theme = strings.ToLower(v)
+		case strings.HasPrefix(a, "--glyphs="):
+			v := strings.TrimSpace(strings.TrimPrefix(a, "--glyphs="))
+			if !ValidGlyphStyle(v) {
+				return f, fmt.Errorf("estilo de glifos inválido %q (valores: auto, nerd, unicode)", v)
+			}
+			f.GlyphStyle = strings.ToLower(v)
+		default:
+			return f, fmt.Errorf("opción desconocida: %s", a)
+		}
+	}
+	return f, nil
 }
 
 func DefaultOptions() (*Options, error) {
@@ -40,21 +86,77 @@ func DefaultOptions() (*Options, error) {
 }
 
 // InstallSyncOptions son las opciones del sync de install. `update` relanza
-// install con PI_GOMEMORY_SYNC_YES=1 para que no muestre el selector (HCD-076).
+// install con PI_GOMEMORY_SYNC_YES=1 para modo desatendido (HCD-076).
 var InstallSyncOptions = SyncOptions{Yes: os.Getenv("PI_GOMEMORY_SYNC_YES") == "1"}
 
 // InstallAll orquesta la instalación completa a partir de los recursos
 // embebidos en el binario. No escribe nada en el directorio actual.
 func InstallAll(assets fs.FS, opts *Options) error {
+	return InstallAllWithFlags(assets, opts, InstallFlags{
+		FromUpdate: os.Getenv(InstallFromUpdateEnv) == "1",
+	})
+}
+
+// InstallAllWithFlags orquesta la instalación completa aplicando el asistente
+// visual cuando hay terminal interactiva y no se pidió --yes/--no-wizard.
+func InstallAllWithFlags(assets fs.FS, opts *Options, flags InstallFlags) error {
 	freshInstall := isFreshInstall(opts.HomeDir)
-	// Las herramientas van primero: sin pi no se puede configurar nada, y si
-	// una obligatoria falla no se toca ni la marca de desinstalado (HCD-062).
+
+	plan, err := DefaultInstallPlan(opts)
+	if err != nil {
+		return fmt.Errorf("leer preferencias iniciales: %w", err)
+	}
+	plan.FromUpdate = flags.FromUpdate
+	explicitFlags := false
+	if flags.Theme != "" {
+		plan.Theme = flags.Theme
+		explicitFlags = true
+	}
+	if flags.GlyphStyle != "" {
+		plan.GlyphStyle = GlyphStyle(flags.GlyphStyle)
+		explicitFlags = true
+	}
+	if flags.InstallFonts != nil {
+		plan.InstallFonts = *flags.InstallFonts
+		explicitFlags = true
+	}
+
+	wizardRan := false
+	nonInteractive := flags.Yes || flags.NoWizard || InstallSyncOptions.Yes || os.Getenv("PI_GOMEMORY_SYNC_YES") == "1"
+	if !nonInteractive {
+		if tty := openTTY(); tty != nil {
+			chosen, wErr := RunWizard(opts, plan, tty, os.Stdout)
+			_ = tty.Close()
+			if wErr != nil {
+				if errors.Is(wErr, ErrWizardCancelled) {
+					fmt.Printf("\n%s○ Instalación cancelada. No se ha modificado ningún archivo.%s\n", ColorWarning, ColorReset)
+					return nil
+				}
+				return fmt.Errorf("asistente visual: %w", wErr)
+			}
+			plan = chosen
+			wizardRan = true
+		}
+	}
+
+	// Paso 1: Herramientas del meta-harness (pi, mem, codegraph, herdr).
 	fmt.Printf("%s%s%s\n", ColorCyan, InstallStepToolsText(), ColorReset)
 	RemoveStaleDepsTemps(opts.LocalBinDir)
-	// HCD-076: sync instala lo que falta y actualiza lo desactualizado. Con
-	// terminal y sin InstallSyncOptions.Yes muestra el selector.
-	in, done := syncTerminal(InstallSyncOptions)
-	_, err := Sync(opts, InstallSyncOptions, in, os.Stdout)
+	syncOpts := InstallSyncOptions
+	if flags.Yes || wizardRan {
+		syncOpts.Yes = true
+	}
+	if wizardRan && len(plan.Tools) > 0 {
+		var skip []string
+		for _, t := range catalogTools() {
+			if !t.Required && !plan.Tools[t.Name] {
+				skip = append(skip, t.Name)
+			}
+		}
+		syncOpts.Skip = skip
+	}
+	in, done := syncTerminal(syncOpts)
+	_, err = Sync(opts, syncOpts, in, os.Stdout)
 	done()
 	if err != nil {
 		return fmt.Errorf("paso Herramientas: %w", err)
@@ -63,15 +165,49 @@ func InstallAll(assets fs.FS, opts *Options) error {
 	if err := os.Remove(UninstalledMarkerPath(opts.HomeDir)); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("retirar marca de desinstalado: %w", err)
 	}
-	// Codemode híbrido es el valor por defecto, salvo `codemode off` (HCD-071).
-	fmt.Printf("%s==> [2/9] Registrando servidores MCP (gomemory, codegraph) en modo codemode híbrido (codemode off para directo)...%s\n", ColorCyan, ColorReset)
-	if err := applyCodemodeDefault(opts, os.Stdout); err != nil {
-		return fmt.Errorf("paso MCP: %w", err)
+
+	// Paso 2: Servidores MCP y modo codemode / lite.
+	if wizardRan {
+		if err := SetLiteMode(opts, plan.LiteMode); err != nil {
+			return fmt.Errorf("paso MCP (modo lite): %w", err)
+		}
+		if err := SetCodemodePreference(opts, plan.CodemodeEnabled); err != nil {
+			return fmt.Errorf("paso MCP (codemode): %w", err)
+		}
+		fmt.Printf("%s==> [2/9] Servidores MCP configurados (lite=%v · codemode=%v)...%s\n", ColorCyan, plan.LiteMode, plan.CodemodeEnabled, ColorReset)
+	} else {
+		// Codemode híbrido es el valor por defecto, salvo `codemode off` (HCD-071).
+		fmt.Printf("%s==> [2/9] Registrando servidores MCP (gomemory, codegraph) en modo codemode híbrido (codemode off para directo)...%s\n", ColorCyan, ColorReset)
+		if err := applyCodemodeDefault(opts, os.Stdout); err != nil {
+			return fmt.Errorf("paso MCP: %w", err)
+		}
 	}
 
-	fmt.Printf("%s==> [3/9] Instalando paleta y tema gomemory en Pi...%s\n", ColorCyan, ColorReset)
-	if err := InstallTheme(assets, opts.PiAgentDir); err != nil {
+	// Paso 3: Paleta, tema Pi y preferencias visuales (+ Nerd Fonts si aplica).
+	fmt.Printf("%s==> [3/9] Instalando paleta y tema %s en Pi...%s\n", ColorCyan, plan.Theme, ColorReset)
+	if err := InstallThemeByName(assets, opts.PiAgentDir, plan.Theme); err != nil {
 		return fmt.Errorf("paso Tema: %w", err)
+	}
+	if wizardRan || explicitFlags {
+		if err := WriteUIPrefs(opts.HomeDir, UIPrefs{
+			Theme:        plan.Theme,
+			GlyphStyle:   plan.GlyphStyle,
+			InstallFonts: plan.InstallFonts,
+		}); err != nil {
+			return fmt.Errorf("guardar preferencias visuales: %w", err)
+		}
+	}
+
+	var fontRes FontInstallResult
+	if plan.InstallFonts && (wizardRan || flags.InstallFonts != nil) {
+		resF, fErr := InstallBundledFontsForHome(context.Background(), opts.HomeDir)
+		if fErr != nil {
+			fmt.Printf("%s    ⚠ Aviso al instalar Nerd Fonts: %v%s\n", ColorWarning, fErr, ColorReset)
+		} else {
+			fontRes = resF
+			fmt.Printf("%s    ✓ Nerd Fonts en %s (%d instaladas, %d ya presentes: JetBrainsMono, FiraCode, MesloLGS, Symbols)%s\n",
+				ColorMuted, fontRes.Dir, len(fontRes.Installed), len(fontRes.AlreadyPresent), ColorReset)
+		}
 	}
 
 	// HCD-085: pi-antigravity ya no se instala (riesgo de bloqueo de cuentas
@@ -116,7 +252,7 @@ func InstallAll(assets fs.FS, opts *Options) error {
 		return fmt.Errorf("paso Harness: %w", err)
 	}
 
-	if err := WriteManifest(opts, Version); err != nil {
+	if err := WriteManifestWithMeta(opts, Version, plan.Theme, fontRes.Dir, fontRes.Installed); err != nil {
 		return fmt.Errorf("paso Manifiesto: %w", err)
 	}
 

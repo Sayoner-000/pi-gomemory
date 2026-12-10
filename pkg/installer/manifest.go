@@ -14,9 +14,12 @@ import (
 // Manifest registra lo que escribió install para que uninstall pueda
 // demostrar la propiedad de cada archivo sea cual sea la versión del binario.
 type Manifest struct {
-	Version string            `json:"version"`
-	BinDir  string            `json:"bin_dir"`
-	Files   map[string]string `json:"files"` // ruta absoluta → SHA256
+	Version        string            `json:"version"`
+	BinDir         string            `json:"bin_dir"`
+	Theme          string            `json:"theme,omitempty"`
+	FontsDir       string            `json:"fonts_dir,omitempty"`
+	InstalledFonts []string          `json:"installed_fonts,omitempty"`
+	Files          map[string]string `json:"files"` // ruta absoluta → SHA256
 }
 
 // ManifestPath devuelve ~/.pi-gomemory/manifest.json.
@@ -35,10 +38,13 @@ func IsUninstalled(home string) bool {
 	return err == nil
 }
 
-// installedFiles enumera los archivos completos que escribe install.
-func installedFiles(opts *Options) []string {
+// installedFilesForTheme enumera los archivos completos que escribe install.
+func installedFilesForTheme(opts *Options, themeName string) []string {
+	if themeName == "" {
+		themeName = DefaultThemeName
+	}
 	files := []string{
-		filepath.Join(opts.PiAgentDir, "themes", "gomemory.json"),
+		filepath.Join(opts.PiAgentDir, "themes", themeName+".json"),
 		filepath.Join(opts.LocalBinDir, "pi-gomemory"),
 	}
 	for _, r := range tuiResources {
@@ -47,16 +53,73 @@ func installedFiles(opts *Options) []string {
 	return files
 }
 
+// installedFiles enumera los archivos completos que escribe install (compatibilidad).
+func installedFiles(opts *Options) []string {
+	return installedFilesForTheme(opts, DefaultThemeName)
+}
+
 // WriteManifest registra el SHA256 de cada archivo instalado y el BIN_DIR usado.
 func WriteManifest(opts *Options, version string) error {
-	m := Manifest{Version: version, BinDir: opts.LocalBinDir, Files: map[string]string{}}
-	for _, p := range installedFiles(opts) {
+	return WriteManifestWithMeta(opts, version, DefaultThemeName, "", nil)
+}
+
+// WriteManifestWithMeta registra en ~/.pi-gomemory/manifest.json el tema activo,
+// las fuentes Nerd instaladas (acumulando las ya registradas en el mismo
+// directorio) y el SHA256 de cada archivo instalado.
+func WriteManifestWithMeta(opts *Options, version, themeName, fontsDir string, installedFonts []string) error {
+	if themeName == "" {
+		themeName = DefaultThemeName
+	}
+	prev, _ := ReadManifest(opts.HomeDir)
+	m := Manifest{
+		Version: version,
+		BinDir:  opts.LocalBinDir,
+		Theme:   themeName,
+		Files:   map[string]string{},
+	}
+
+	// Conservar las fuentes previamente registradas por pi-gomemory en el mismo directorio.
+	seenFonts := map[string]bool{}
+	var allFonts []string
+	if prev != nil && len(prev.InstalledFonts) > 0 && (fontsDir == "" || prev.FontsDir == fontsDir) {
+		if fontsDir == "" {
+			fontsDir = prev.FontsDir
+		}
+		for _, f := range prev.InstalledFonts {
+			if f != "" && !seenFonts[f] {
+				seenFonts[f] = true
+				allFonts = append(allFonts, f)
+			}
+		}
+	}
+	for _, f := range installedFonts {
+		if f != "" && !seenFonts[f] {
+			seenFonts[f] = true
+			allFonts = append(allFonts, f)
+		}
+	}
+	if len(allFonts) > 0 && fontsDir != "" {
+		m.FontsDir = fontsDir
+		m.InstalledFonts = allFonts
+	}
+
+	for _, p := range installedFilesForTheme(opts, themeName) {
 		data, err := os.ReadFile(p)
 		if err != nil {
 			continue
 		}
 		m.Files[p] = contentHash(data)
 	}
+	// También conservar registro de temas previos que siga habiendo en themes/.
+	if prev != nil && prev.Theme != "" && prev.Theme != themeName {
+		prevPath := filepath.Join(opts.PiAgentDir, "themes", prev.Theme+".json")
+		if h, ok := prev.Files[prevPath]; ok {
+			if data, err := os.ReadFile(prevPath); err == nil && contentHash(data) == h {
+				m.Files[prevPath] = h
+			}
+		}
+	}
+
 	path := ManifestPath(opts.HomeDir)
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return fmt.Errorf("crear %s: %w", filepath.Dir(path), err)
