@@ -155,7 +155,7 @@ El pie muestra `◆ PLAN ON` u `○ plan off` con el atajo de la plataforma. Se 
 | `↻` | caducada en `verify`/`close`: el código cambió y hay que revalidarla con `mem hcd verify --stale` |
 | `✗` | fallida |
 
-Cada estado tiene también su color; el glifo se mantiene para quien no distingue colores o usa un tema monocromo. Debajo de cada tarea, el árbol (`├─`, `└─`) muestra las llamadas de la sesión con su estado y duración; la que está en marcha usa el spinner braille de Pi.
+Cada estado tiene también su color; el glifo se mantiene para quien no distingue colores o usa un tema monocromo. El panel tiene un fondo propio, un escalón más oscuro que la caja de entrada (1.05:1 frente a la terminal en temas oscuros y 1.20:1 en claros), y el texto secundario usa `muted`. Debajo de cada tarea, el árbol (`├─`, `└─`) muestra las llamadas de la sesión con su estado y duración; la que está en marcha usa el spinner braille de Pi.
 
 Mientras está visible, el panel vuelve a consultar el motor cada 10 segundos. Si la unidad se cierra o se cancela, también desde otra sesión de Pi, el panel desaparece en ese plazo. Con todas las tareas verificadas pero la unidad aún abierta, sigue visible hasta el cierre.
 
@@ -171,8 +171,10 @@ Con el input vacío, Pi muestra en gris lo que probablemente quieras escribir a 
 
 La extensión `gomemory-suggest.ts` envuelve el editor que haya instalado otra extensión en lugar de sustituirlo. La sugerencia se pinta en cursiva con el color `muted` del tema, que llega a 4.5:1 en las 9 paletas (HCD-101).
 
+La caja de entrada sigue el estilo de OpenCode: una barra `┃` a la izquierda en el color del borde del editor (cambia con el nivel de razonamiento y en modo bash), el texto en `text` y un fondo calculado desde el `muted` del tema hasta 1.12:1 frente a la terminal. Ocupa las mismas filas que el editor de Pi, así que el cursor y los clics no se desplazan. En terminales de 256 colores el fondo es `toolPendingBg` (HCD-106).
+
 ### Panel lateral estilo OpenCode (`/sidebar`)
-Alterna la visibilidad de la barra lateral en la esquina superior derecha (`anchor: "top-right"`). Muestra la sesión/HCD activo, el consumo de ventana de contexto en tiempo real (tokens, porcentaje y coste), límites de Anthropic u OpenAI Codex y telemetría de Claude Code, y los servidores MCP declarados en `mcp.json` con el estado `Configured` (no se comprueba la conexión en vivo; sin `mcp.json` válido la lista queda vacía). El panel flota sin capturar el teclado, así que puedes seguir escribiendo; el título incluye la versión instalada. Se oculta con `/sidebar` o automáticamente si el terminal mide menos de 100 columnas.
+El panel lateral se abre al iniciar cada sesión en la esquina superior derecha (`anchor: "top-right"`, 36 columnas y margen de 1) y `/sidebar` lo oculta o lo vuelve a mostrar. Tiene un marco redondeado en el color `border`, cabeceras `▼` en `success` y cifras en `accent`, sobre el fondo de la terminal. Muestra la sesión/HCD activo, el consumo de ventana de contexto en tiempo real (tokens, porcentaje y coste), límites de Anthropic u OpenAI Codex y telemetría de Claude Code, y los servidores MCP declarados en `mcp.json` con el estado `Configured` (no se comprueba la conexión en vivo; sin `mcp.json` válido la lista queda vacía). El panel flota sin capturar el teclado, así que puedes seguir escribiendo; el título incluye la versión instalada. Se oculta con `/sidebar` o automáticamente si el terminal mide menos de 100 columnas. Queda por encima de los demás paneles flotantes y por debajo de las ventanas que piden respuesta (Socrática, `/context`, selectores), que así se ven completas. En `fullscreen`, pi-tui borra las imágenes Kitty o iTerm2 del chat que quedan debajo del panel; ocúltalo con `/sidebar` si necesitas verlas.
 
 **Límites del plan de Anthropic.** Si Pi está conectado a Anthropic con OAuth (suscripción Claude Pro/Max, `/login` en pi), el bloque «▼ Anthropic · plan» muestra el porcentaje usado de la **sesión** (ventana de 5 h) y de la **semana**, con el tiempo hasta cada reinicio. Si Anthropic los envía, añade también los límites semanales de Opus o Sonnet. Los límites se obtienen de forma pasiva a partir de las cabeceras `anthropic-ratelimit-unified-*` que llegan en cada respuesta del modelo (`after_provider_response`), recalculando la cuenta atrás en cada renderizado. El sidebar no hace peticiones propias a Anthropic. Hasta la primera respuesta del modelo, el bloque muestra «Sin lectura: se actualiza con la próxima respuesta del modelo». Si quieres ver el uso antes de escribir, define `PI_GOMEMORY_ANTHROPIC_USAGE=1`: al abrir el panel sin respuesta previa, el sidebar consultará una vez `pi-gomemory-setup anthropic-usage`, que llama a `api.anthropic.com` con tu token OAuth (HCD-086).
 
@@ -183,6 +185,7 @@ Con `PI_GOMEMORY_ANTHROPIC_USAGE=1`, si la consulta falla, el bloque muestra el 
 - Clic en `[−]` de la cabecera: minimiza el panel a una sola fila (`[ HCD · ... [+] ]`); clic en `[+]`: lo restaura. El ratón solo funciona en el modo `fullscreen` de Pi (el predeterminado); en `--tui-mode regular` usa los comandos.
 - `/sidebar min` (o alias `/sidebar m`, `/sidebar -`): alterna el modo minimizado desde el teclado.
 - `/min`: atajo de `/sidebar min`.
+- `/sidebar` con el panel minimizado lo oculta; al volver a abrirlo aparece completo.
 
 Con un título largo, el título se recorta con `…` y el control `[−]` sigue visible.
 

@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.42.0](releases/v1.42.0.md)
+`/sidebar` vuelve al marco de v1.41.0 y se abre al iniciar cada sesión, la caja de entrada adopta el estilo de OpenCode, `/tasks` tiene un fondo propio más oscuro, `/context` y Socrática dejan de recortar recuadros negros y el texto secundario gana contraste (HCD-106).
+
 [Notas de v1.41.1](releases/v1.41.1.md)
 Corrige el fondo de superficie del tema (`toolPendingBg`) en `/sidebar` para evitar recuadros negros al cambiar de paleta, colorea `Claude Code Usage` con tokens del tema y evita truncados en 36 columnas (HCD-105).
 

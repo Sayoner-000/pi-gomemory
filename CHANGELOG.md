@@ -6,6 +6,23 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.42.0] - 2026-12-10
+
+### Added
+- `/sidebar` se abre al iniciar cada sesión. `/sidebar` lo oculta y `/sidebar min` o `/min` lo reducen a una fila (HCD-106).
+- Caja de entrada al estilo OpenCode: barra `┃` en el color del borde del editor, texto `text` y fondo calculado desde el `muted` de cada tema hasta 1.12:1 frente a la terminal (`paintInputBox`, HCD-106).
+- `paintSurface`, `sidebarSurface` y `themeFingerprint` en `extensions/lib/gomemory-render.ts`, compartidos por `/context`, Socrática, `/tasks`, la caja de entrada, los diffs y el pie (HCD-106).
+
+### Changed
+- `/sidebar` vuelve al marco de v1.41.0 (`╭╮╰╯` y `├─┤` en `border`, `▼` en `success`, cifras en `accent`, medidores `█░`) sobre el fondo de la terminal, como panel flotante arriba a la derecha de 36 columnas (HCD-106).
+- La capa del sidebar se recoloca en cada frame: encima de los paneles flotantes que no capturan el teclado y debajo de las ventanas modales (`raiseSidebarLayer`, HCD-106).
+- `/tasks` pinta su panel con un fondo un escalón más oscuro que la caja de entrada (1.05:1 en temas oscuros, 1.20:1 en claros) (HCD-106).
+- El texto secundario legible de `/sidebar` y `/tasks` pasa de `dim` a `muted` (≥ 4.5:1 en las 9 paletas) (HCD-106).
+
+### Fixed
+- `/context` y las ventanas de Socrática pintan su fondo de borde a borde y no dejan recuadros negros sobre el chat al cambiar de paleta (HCD-106).
+- Los diffs en caché y el indicador de trabajo se actualizan al cambiar de tema sin reiniciar Pi (HCD-106).
+
 ## [v1.41.1] - 2026-12-10
 
 ### Fixed
