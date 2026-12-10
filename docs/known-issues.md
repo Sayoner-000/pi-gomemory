@@ -1,5 +1,9 @@
 # Problemas conocidos
 
+## Imágenes del chat bajo `/sidebar`
+
+En el modo `fullscreen` de Pi, el sidebar es un overlay y pi-tui (`hideImagesUnderOverlay`) borra las imágenes Kitty o iTerm2 del chat que quedan debajo. Desde v1.42.0 el panel se abre al iniciar la sesión, así que puede tapar imágenes que antes se veían. Ocúltalo con `/sidebar` mientras las necesites.
+
 ## Procedencia y versión de las skills
 
 Desde [v1.35.0](releases/v1.35.0.md), una copia sin `.gomemory-skill.json` válido no se acepta como fuente de `mem`. Esto incluye instalaciones anteriores al escritor de marcas de gomemory HCD-079. Hasta reinstalarlas con una versión compatible, Pi usa las embebidas y conserva las ediciones locales. Ejecuta `pi-gomemory-setup doctor` para ver la fuente elegida.

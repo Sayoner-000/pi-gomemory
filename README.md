@@ -293,7 +293,7 @@ agente carga el MCP o CodeGraph), sin ejecutar esos agentes.
 | `Alt+Ctrl+P` (`Alt+P` en Linux) | Alterna el modo plan sin iniciar un turno. En macOS, Alt es Option (⌥) |
 | `/tasks` | Muestra u oculta las tareas HCD y su árbol de actividad |
 | `/tasks expand [N]` · `collapse [N]` · `focus N` | Abre o cierra el detalle y elige la tarea que recibe las próximas llamadas |
-| `/sidebar` · `/sidebar min` · `/min` | Panel lateral (sesión, HCD, contexto, coste, límites de Anthropic y Codex, MCP) y su versión minimizada |
+| `/sidebar` · `/sidebar min` · `/min` | Panel lateral (sesión, HCD, límites de Anthropic y Codex, uso de Claude Code, MCP), abierto al iniciar cada sesión, y su versión minimizada |
 | `/tokens` | Alterna entre el pie de pi-gomemory y el de Pi; avisa si el contexto supera el 60 % |
 | `/pack <max-tokens> <tarea>` | Paquete de contexto para la tarea con `mem pack build`, dentro del presupuesto |
 | `/componentes` | Versiones instaladas y publicadas del meta-harness; reconcilia las que marques |
@@ -435,6 +435,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.42.0](docs/releases/v1.42.0.md): `/sidebar` enmarcado y abierto al iniciar, caja de entrada al estilo OpenCode, fondo propio para `/tasks`, `/context` y Socrática sin recuadros negros y más contraste en el texto secundario (HCD-106)
 - [v1.41.1](docs/releases/v1.41.1.md): corrige el fondo del tema en `/sidebar` (sin recuadros negros al cambiar de paleta), colorea `Claude Code Usage` y evita truncados en 36 columnas (HCD-105)
 - [v1.41.0](docs/releases/v1.41.0.md): caja de inferencia pulida en Pi con razonamiento en modo documento sin cursivas, rejilla `│`/`╰` en columna 1 y progreso en vivo de herramientas (HCD-104)
 - [v1.40.0](docs/releases/v1.40.0.md): pie propio, avances en vivo, diffs, `/context` y Mermaid con los colores del tema; contraste por paleta, glifos con cobertura y retirada de `pi-cc-extensions` (HCD-097 a HCD-103)
