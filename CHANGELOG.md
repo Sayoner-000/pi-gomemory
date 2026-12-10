@@ -6,6 +6,17 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.41.0] - 2026-12-10
+
+### Added
+- Bloque de razonamiento en modo documento dentro de `gomemory-status.ts` (HCD-104): sustituye cada `MouseRegion` por `runIndex` sin cursivas forzadas, aplica la jerarquía cromática del tema activo (`accent`, `text`, `muted`, `dim`), adapta el recorte al ancho real del terminal, mantiene estado independiente por bloque al hacer clic con precedencia global de `Ctrl+T` y destaca títulos de sección (`**...**` y `# ...`) en la vista expandida.
+- Progreso en vivo durante la ejecución de herramientas en `gomemory-diff.ts` (HCD-104): muestra duración transcurrida y vista previa parcial en streaming (`PI_GOMEMORY_TOOL_PREVIEW_LINES`, 3 por defecto, rango `0..20`), con refresco mediante `this.ui.requestRender()`.
+
+### Changed
+- Rejilla vertical compartida en columna 1 para toda la caja de inferencia (HCD-104): el razonamiento usa ` │ ` continua en el cuerpo y las herramientas usan ` │ ` en líneas intermedias y ` ╰ ` en el cierre.
+- La animación del bloque de razonamiento usa `tui.requestRender()` (con un widget vacío de respaldo si `/tokens` desactiva el pie) y cancela todos los temporizadores en fin de bloque, `turn_end`, `agent_end` y `session_shutdown`.
+- `TestHCD101GlyphCoverage` escanea también `extensions/lib/*.ts` además de `extensions/*.ts` y `pkg/tui/*.go`.
+
 ## [v1.40.0] - 2026-12-10
 
 ### Added

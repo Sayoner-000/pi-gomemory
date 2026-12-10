@@ -166,6 +166,8 @@ func TestHCD101GlyphCoverage(t *testing.T) {
 	}
 
 	files, _ := filepath.Glob(filepath.Join(root, "extensions", "*.ts"))
+	libfiles, _ := filepath.Glob(filepath.Join(root, "extensions", "lib", "*.ts"))
+	files = append(files, libfiles...)
 	gofiles, _ := filepath.Glob(filepath.Join(root, "pkg", "tui", "*.go"))
 	missing := map[string][]string{}
 	for _, f := range append(files, gofiles...) {
@@ -200,5 +202,16 @@ func TestHCD101GlyphCoverage(t *testing.T) {
 		for _, k := range keys {
 			t.Errorf("%s sin glifo en: %s", k, strings.Join(missing[k], ", "))
 		}
+	}
+
+	var scannedLib bool
+	for _, f := range files {
+		if strings.Contains(filepath.ToSlash(f), "/extensions/lib/") {
+			scannedLib = true
+			break
+		}
+	}
+	if !scannedLib {
+		t.Fatalf("TestHCD101GlyphCoverage debe escanear también extensions/lib/*.ts (HCD-104)")
 	}
 }
