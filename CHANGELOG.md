@@ -6,6 +6,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.39.1] - 2026-12-10
+
+### Fixed
+- El selector interactivo de temas (`pi-gomemory-setup theme`) y el asistente visual ya no se cancelan al pulsar las teclas de flecha en macOS ni en Linux. `hasPendingByte` usa `select(2)` en macOS (donde `poll(2)` sobre `/dev/tty` devuelve `POLLNVAL`) y `poll(2)` en Linux con reintento ante `EINTR`. `readKey` lee secuencias completas en un buffer interno, reconoce flechas CSI y SS3 e ignora secuencias de escape desconocidas sin cerrar el selector.
+
 ## [v1.39.0] - 2026-12-10
 
 ### Added

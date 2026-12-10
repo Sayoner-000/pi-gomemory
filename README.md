@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.39.0"><img src="https://img.shields.io/badge/version-1.39.0-blue" alt="Version 1.39.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.39.1"><img src="https://img.shields.io/badge/version-1.39.1-blue" alt="Version 1.39.1"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -38,7 +38,7 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.39.0`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.39.1`.
 
 Si ejecutas `install` o `update` en una terminal interactiva, se abre un asistente visual guiado para elegir tema con vista previa en vivo, estilo de glifos, Nerd Fonts embebidas, herramientas y servidores MCP. Para omitirlo en scripts o entornos desatendidos usa `--yes` o `--no-wizard`.
 
@@ -285,6 +285,7 @@ La suite de Go ejecuta las extensiones de Pi con Node.js; requiere `node` en el 
 ## Documentación
 
 - [Guía HTML v1.15](docs/Guia-PI-GOMEMORY-v1.15.html): instalación, contexto por sesión y referencia de comandos
+- [Notas de v1.39.1](docs/releases/v1.39.1.md): corrige las teclas de flecha en el selector visual y el asistente TUI en macOS y Linux
 - [Notas de v1.39.0](docs/releases/v1.39.0.md): asistente visual interactivo, 9 temas Pi con selector en vivo, 4 Nerd Fonts embebidas y glifos adaptativos (HCD-096)
 - [Notas de v1.38.1](docs/releases/v1.38.1.md): modo decisión por defecto en la ventana interactiva de preguntas
 - [Notas de v1.38.0](docs/releases/v1.38.0.md): ventana interactiva en Pi para Socrática, `/plan` y `hcd-clarify`
