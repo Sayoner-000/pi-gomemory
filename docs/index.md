@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.39.0](releases/v1.39.0.md)
+Asistente visual interactivo en `install` y `update`, 9 paletas Truecolor con selector en vivo (`theme`), 4 Nerd Fonts embebidas (`fonts`) y glifos adaptativos en las extensiones de Pi (HCD-096).
+
 [Notas de v1.38.1](releases/v1.38.1.md)
 Generaliza la ventana interactiva con el modo por defecto `decision` para cualquier pregunta con opciones en Pi.
 

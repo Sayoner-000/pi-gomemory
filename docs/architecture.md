@@ -144,6 +144,9 @@ Extensión en TypeScript inspirada en OpenCode que renderiza un overlay lateral 
 
 Los límites del plan de Anthropic salen de las cabeceras `anthropic-ratelimit-unified-*` que trae cada respuesta (`after_provider_response`). Desde HCD-086, `refreshAnthropicPlanIfNeeded` solo ejecuta `pi-gomemory-setup anthropic-usage` si `anthropicUsageFetchEnabled()` ve `PI_GOMEMORY_ANTHROPIC_USAGE=1`; la variable se lee en cada apertura del panel. El mismo módulo avisa de los límites del proveedor: un `status` 429 en `after_provider_response` o, en `agent_end`, un mensaje del asistente con `stopReason: "error"` cuyo `errorMessage` reconoce `isRateLimitError` (429, `rate_limit_error`, `RESOURCE_EXHAUSTED`). Los errores que llegan dentro del stream no pasan por `after_provider_response`, por eso hace falta la segunda vía. `adviseRateLimit` limita el aviso a uno por minuto, porque Pi reintenta y cada intento repite el evento.
 
+gomemory-glyphs.ts:
+Módulo auxiliar embebido junto al resto de extensiones que lee `~/.pi-gomemory/ui.json` (con prioridad para `PI_GOMEMORY_GLYPHS`) y detecta Nerd Fonts instaladas en el sistema. Devuelve glifos Nerd Font o su equivalente Unicode para `gomemory-status.ts`, `gomemory-sidebar.ts`, `gomemory-tasks.ts` y `gomemory-banner.ts`. En Go, `pkg/installer` gestiona las 9 paletas Truecolor (`palettes.go`), la persistencia atómica de `~/.pi-gomemory/ui.json` (`ui_prefs.go`), las 4 fuentes `.ttf.gz` embebidas (`fonts.go`) y el asistente TUI con vista previa en vivo (`tui.go`, `wizard.go`, `wizard_preview.go`).
+
 ## Riesgos y límites
 
 Las escrituras JSON conservan permisos y crean los archivos nuevos con modo `0600`. La retirada de archivos revalida su identidad antes de ejecutar la acción; no promete atomicidad frente a sustituciones durante esa acción. La migración de `AGENTS.md` conserva su modo y no crea uno nuevo si no existe. Los fallos y límites que siguen vigentes están en [problemas conocidos](known-issues.md).

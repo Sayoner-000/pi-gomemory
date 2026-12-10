@@ -10,6 +10,7 @@ import (
 
 // tuiResources son las extensiones embebidas y la definición neutral de Splash.
 var tuiResources = []struct{ source, destination string }{
+	{"extensions/gomemory-glyphs.ts", "gomemory-glyphs.ts"},
 	{"extensions/gomemory-status.ts", "gomemory-status.ts"},
 	{"extensions/gomemory-splash.ts", "gomemory-splash.ts"},
 	{"extensions/gomemory-banner.ts", "gomemory-banner.ts"},

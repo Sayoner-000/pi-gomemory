@@ -221,6 +221,14 @@ Desde v1.38.0, `gomemory-socratica.ts` abre un overlay centrado cuando hace falt
 - **`socratica_review`**: muestra el Paso 4 de Socrática con conteo de palabras, vistas **Propuesto**, **Comparar** y **Qué añadí**, copia al portapapeles del sistema sin cerrar la ventana y acciones de aprobación, edición o cancelación. Solo recoge la decisión; nunca ejecuta por su cuenta.
 - **Comandos**: `/socratica`, `/socratic-q` y `/socratica-hu` reenvían la invocación a la skill `socratica` de gomemory. Si se llaman sin argumento en terminal interactiva, piden el texto antes de enviarlo. Sin TUI, ambas tools devuelven `ui_unavailable` y el flujo continúa en texto.
 
+### Temas, Nerd Fonts y glifos (`theme`, `fonts`)
+Desde v1.39.0, `pi-gomemory-setup` trae 9 paletas Truecolor con contraste WCAG ≥ 4.5:1 (`gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`) y cuatro Nerd Fonts embebidas (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`).
+
+- `pi-gomemory-setup theme`: en una terminal interactiva abre el selector de paletas con vista previa en vivo (`↑`/`↓`, `Enter` para aplicar, `Esc` para cancelar). Sin TTY reaplica el tema guardado en `~/.pi-gomemory/ui.json`.
+- `pi-gomemory-setup theme --list` y `pi-gomemory-setup theme <nombre>`: listan o aplican una paleta concreta sin abrir el selector.
+- `pi-gomemory-setup fonts` y `pi-gomemory-setup fonts status`: instalan las 4 Nerd Fonts embebidas o comprueban las fuentes detectadas en el sistema. `uninstall` retira únicamente las fuentes registradas en el manifiesto.
+- `PI_GOMEMORY_GLYPHS=auto|nerd|unicode`: sobreescribe en la sesión el estilo de glifos configurado en `~/.pi-gomemory/ui.json` para la barra de estado, el panel lateral, `/tasks` y la portada.
+
 ## Catálogo de skills instaladas
 
 Desde v1.35.0 hay 22 skills embebidas: 21 de gomemory y `gitlab-release`, propia de Pi. `data-intensive-design` añade un método para revisar modelos de datos, compatibilidad entre versiones, concurrencia y copias derivadas.

@@ -16,6 +16,14 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
+type SidebarGlyphs = { mode: "nerd" | "unicode"; mcpActive: string };
+let activeSidebarGlyphs: SidebarGlyphs = { mode: "unicode", mcpActive: "●" };
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeSidebarGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
+
 const EXTENSION_NAME = "gomemory-sidebar";
 const OVERLAY_WIDTH = 36;
 
@@ -430,8 +438,9 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 	const mcpHeader = theme.style("▼ MCP", { fg: "success", bold: true });
 	lines.push(border("│") + padLine(` ${mcpHeader}`) + border("│"));
 
+	const glyphs = activeSidebarGlyphs;
 	for (const srv of state.servers) {
-		const bullet = theme.fg("success", "•");
+		const bullet = theme.fg("success", glyphs.mode === "nerd" ? glyphs.mcpActive : "•");
 		const nameStyled = theme.fg("accent", srv.name);
 		const statusStyled = theme.fg("dim", srv.status);
 

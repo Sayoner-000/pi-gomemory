@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/term"
 
 	"pi-gomemory/pkg/installer"
 )
@@ -29,7 +32,17 @@ func main() {
 	}
 
 	if len(os.Args) < 2 || os.Args[1] == "install" {
-		if err := installer.InstallAll(EmbeddedAssets, opts); err != nil {
+		var installArgs []string
+		if len(os.Args) > 2 {
+			installArgs = os.Args[2:]
+		}
+		flags, err := installer.ParseInstallFlags(installArgs)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s✗ %v%s\n", installer.ColorError, err, installer.ColorReset)
+			os.Exit(2)
+		}
+		flags.FromUpdate = os.Getenv(installer.InstallFromUpdateEnv) == "1"
+		if err := installer.InstallAllWithFlags(EmbeddedAssets, opts, flags); err != nil {
 			fmt.Fprintf(os.Stderr, "\n%s✗ Falló la instalación: %v%s\n", installer.ColorError, err, installer.ColorReset)
 			os.Exit(1)
 		}
@@ -68,11 +81,15 @@ func main() {
 		fmt.Println(string(data))
 		return
 	case "theme":
-		if err := installer.InstallTheme(EmbeddedAssets, opts.PiAgentDir); err != nil {
-			fmt.Fprintf(os.Stderr, "Error instalando tema: %v\n", err)
+		if err := runThemeCmd(opts, os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error en theme: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("✓ Tema gomemory instalado y activado en Pi.")
+	case "fonts":
+		if err := runFontsCmd(opts, os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error en fonts: %v\n", err)
+			os.Exit(1)
+		}
 	case "mcp":
 		if err := installer.InstallMCPServersForOptions(opts); err != nil {
 			fmt.Fprintf(os.Stderr, "Error configurando MCP: %v\n", err)
@@ -181,7 +198,13 @@ func main() {
 			fmt.Fprintln(os.Stderr, n)
 		}
 	case "update":
-		if err := runUpdate(opts); err != nil {
+		flags, err := installer.ParseInstallFlags(os.Args[2:])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s✗ %v%s\n", installer.ColorError, err, installer.ColorReset)
+			os.Exit(2)
+		}
+		flags.FromUpdate = true
+		if err := runUpdateWithFlags(opts, flags, defaultUpdateDeps(opts)); err != nil {
 			fmt.Fprintf(os.Stderr, "%s✗ Falló la actualización: %v%s\n", installer.ColorError, err, installer.ColorReset)
 			os.Exit(1)
 		}
@@ -318,13 +341,15 @@ func runComponents(opts *installer.Options, args []string, stdout, stderr io.Wri
 func printHelp() {
 	fmt.Printf("%spi-gomemory-setup%s — Instalador de pi-gomemory para Pi Coding Agent\n\n", installer.ColorBrillo, installer.ColorReset)
 	fmt.Println("Uso:")
-	fmt.Println("  pi-gomemory-setup [install]   Instalación completa desde los recursos embebidos")
+	fmt.Println("  pi-gomemory-setup [install] [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]")
+	fmt.Println("                                Instalación completa con asistente visual interactivo (o desatendida con --yes)")
 	fmt.Println("  pi-gomemory-setup anthropic-usage  Límites del plan de Anthropic (sesión y semana) en JSON")
 	fmt.Println("  pi-gomemory-setup codex-usage      Límites del plan de OpenAI Codex (5 horas y semana) en JSON")
-	fmt.Println("  pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, plugins, launcher y otros agentes")
+	fmt.Println("  pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, temas, Nerd Fonts, plugins, launcher y otros agentes")
 	fmt.Println("  pi-gomemory-setup mcp         Registra los servidores MCP (gomemory y codegraph)")
 	fmt.Println("  pi-gomemory-setup codemode <on|off|status>  Activa/desactiva el modo codemode híbrido en Pi y MCP")
-	fmt.Println("  pi-gomemory-setup theme       Instala y activa el tema gomemory en Pi")
+	fmt.Println("  pi-gomemory-setup theme [nombre|--list]  Selector visual de paleta en vivo (o aplica/lista las 9 paletas en Pi)")
+	fmt.Println("  pi-gomemory-setup fonts [install|status] Instala las 4 Nerd Fonts embebidas (JetBrainsMono, FiraCode, MesloLGS, Symbols)")
 	fmt.Println("  pi-gomemory-setup plugin      Configura pi-cc-extensions")
 	fmt.Println("  pi-gomemory-setup skills      Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills")
 	fmt.Println("  pi-gomemory-setup skills-sync Sincroniza el repositorio central y purga copias legadas")
@@ -340,7 +365,8 @@ func printHelp() {
 	fmt.Println("                                otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva")
 	fmt.Println("  pi-gomemory-setup version     Muestra la versión instalada")
 	fmt.Println("  pi-gomemory-setup check-update  Avisa si hay una release nueva (caché de 24 h)")
-	fmt.Println("  pi-gomemory-setup update      Descarga la última release, verifica SHA256SUMS y reinstala (con sync)")
+	fmt.Println("  pi-gomemory-setup update [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]")
+	fmt.Println("                                Descarga la última release, verifica SHA256SUMS y abre el asistente precargado (--yes para desatendido)")
 	fmt.Println("  pi-gomemory-setup sync [--yes] [--json] [--only=a,b | --skip=c]")
 	fmt.Println("                                Instala lo que falta y actualiza lo desactualizado de " + installer.ToolNamesText())
 	fmt.Println("  pi-gomemory-setup components --names | --json  Lista los componentes del meta-harness y su estado")
@@ -523,4 +549,169 @@ func childInstallEnv(home string) ([]string, error) {
 		return env, nil
 	}
 	return append(env, "PI_GOMEMORY_BIN_DIR="+m.BinDir), nil
+}
+
+func hasInteractiveTTY() bool {
+	if term.IsTerminal(int(os.Stdout.Fd())) {
+		if f, err := os.Open("/dev/tty"); err == nil {
+			_ = f.Close()
+			return true
+		}
+	}
+	return false
+}
+
+func installFlagsToArgs(f installer.InstallFlags) []string {
+	var args []string
+	if f.Yes {
+		args = append(args, "--yes")
+	}
+	if f.NoWizard {
+		args = append(args, "--no-wizard")
+	}
+	if f.Theme != "" {
+		args = append(args, "--theme="+f.Theme)
+	}
+	if f.GlyphStyle != "" {
+		args = append(args, "--glyphs="+f.GlyphStyle)
+	}
+	if f.InstallFonts != nil {
+		if *f.InstallFonts {
+			args = append(args, "--fonts")
+		} else {
+			args = append(args, "--no-fonts")
+		}
+	}
+	return args
+}
+
+// runUpdateWithFlags extiende update con el asistente visual precargado en
+// terminales interactivas (y modo desatendido con --yes o sin TTY).
+func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d updateDeps) error {
+	interactive := !flags.Yes && !flags.NoWizard && os.Getenv("PI_GOMEMORY_SYNC_YES") != "1" && hasInteractiveTTY()
+	res := installer.CheckUpdate(version, installer.UpdateCheckConfig{APIURL: d.apiURL, Timeout: 10 * time.Second, Force: true})
+	if res.Err != nil {
+		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
+	}
+	if !res.Newer {
+		if interactive {
+			fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Abriendo asistente para revisar preferencias y reconciliar...\n", version)
+			flags.FromUpdate = true
+			return installer.InstallAllWithFlags(EmbeddedAssets, opts, flags)
+		}
+		fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Reconciliando herramientas...\n", version)
+		if err := d.sync(); err != nil {
+			return err
+		}
+		fmt.Fprintln(d.out, "==> Revisando las skills externas (skills.sh)...")
+		return d.skills()
+	}
+	env, err := childInstallEnv(opts.HomeDir)
+	if err != nil {
+		return err
+	}
+	if !interactive {
+		env = append(env, "PI_GOMEMORY_SYNC_YES=1")
+	}
+	exe, err := d.executable()
+	if err != nil {
+		return err
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	fmt.Fprintf(d.out, "==> Actualizando %s → %s...\n", version, res.Latest)
+	if err := installer.DownloadAndReplace(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
+		return err
+	}
+	_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
+
+	extraArgs := installFlagsToArgs(flags)
+	if len(extraArgs) > 0 {
+		cmd := exec.Command(exe, append([]string{"install"}, extraArgs...)...)
+		cmd.Env = append(env, installer.InstallFromUpdateEnv+"=1")
+		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
+		}
+	} else if err := d.run(exe, env); err != nil {
+		return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
+	}
+	fmt.Fprintf(d.out, "✓ pi-gomemory actualizado a %s.\n", res.Latest)
+	return nil
+}
+
+func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
+	if len(args) > 0 && (args[0] == "--list" || args[0] == "list") {
+		fmt.Fprintln(out, "Paletas de tema disponibles para Pi:")
+		for _, pr := range installer.PalettePresets() {
+			fmt.Fprintf(out, "  %-12s %s\n", pr.Name, pr.Description)
+		}
+		return nil
+	}
+	name := ""
+	if len(args) > 0 {
+		name = strings.ToLower(strings.TrimSpace(args[0]))
+		if !installer.ValidPalette(name) {
+			return fmt.Errorf("paleta desconocida %q (usa `pi-gomemory-setup theme --list`)", name)
+		}
+	} else {
+		if tty := installer.OpenInteractiveTTY(); tty != nil {
+			chosen, err := installer.RunThemePicker(opts, tty, out)
+			_ = tty.Close()
+			if err != nil {
+				if errors.Is(err, installer.ErrWizardCancelled) {
+					fmt.Fprintf(out, "\n%s○ Selección de tema cancelada. No se ha modificado ningún archivo.%s\n", installer.ColorWarning, installer.ColorReset)
+					return nil
+				}
+				return err
+			}
+			name = chosen
+		} else {
+			prefs, err := installer.ReadUIPrefs(opts.HomeDir)
+			if err == nil && prefs.Theme != "" {
+				name = prefs.Theme
+			} else {
+				name = installer.DefaultThemeName
+			}
+		}
+	}
+	if err := installer.InstallThemeByName(EmbeddedAssets, opts.PiAgentDir, name); err != nil {
+		return err
+	}
+	prefs, _ := installer.ReadUIPrefs(opts.HomeDir)
+	prefs.Theme = name
+	_ = installer.WriteUIPrefs(opts.HomeDir, prefs)
+	fmt.Fprintf(out, "✓ Tema %s instalado y activado en Pi.\n", name)
+	return nil
+}
+
+func runFontsCmd(opts *installer.Options, args []string, out io.Writer) error {
+	sub := "install"
+	if len(args) > 0 {
+		sub = args[0]
+	}
+	switch sub {
+	case "status":
+		found := installer.DetectInstalledNerdFonts()
+		if len(found) == 0 {
+			fmt.Fprintln(out, "○ Sin Nerd Fonts detectadas. Ejecuta `pi-gomemory-setup fonts` para instalar las 4 embebidas.")
+			return nil
+		}
+		fmt.Fprintf(out, "✓ %d Nerd Font(s) detectadas en el sistema.\n", len(found))
+		return nil
+	case "install":
+		res, err := installer.InstallBundledFontsForHome(context.Background(), opts.HomeDir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "✓ Nerd Fonts en %s (%d instaladas, %d ya presentes: JetBrainsMono, FiraCode, MesloLGS, Symbols).\n",
+			res.Dir, len(res.Installed), len(res.AlreadyPresent))
+		if res.CacheRefreshed {
+			fmt.Fprintln(out, "  · Caché de fuentes (fc-cache) actualizada.")
+		}
+		return nil
+	default:
+		return fmt.Errorf("subcomando desconocido para fonts: %q (usa: install | status)", sub)
+	}
 }

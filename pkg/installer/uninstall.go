@@ -619,7 +619,10 @@ func (p *UninstallPlan) planAgents(piAgentDir string) {
 
 // planSettings planifica settings.json. state es el registro de codemode, o
 // nil si no se pudo leer o interpretar.
-func (p *UninstallPlan) planSettings(piAgentDir, home, themeFile string, state *codemodeState) {
+func (p *UninstallPlan) planSettings(piAgentDir, home, activeTheme, themeFile string, state *codemodeState) {
+	if activeTheme == "" {
+		activeTheme = DefaultThemeName
+	}
 	path := filepath.Join(piAgentDir, "settings.json")
 	if !p.planConfig(path) {
 		return
@@ -635,7 +638,7 @@ func (p *UninstallPlan) planSettings(piAgentDir, home, themeFile string, state *
 	}
 	var theme string
 	_ = json.Unmarshal(obj["theme"], &theme)
-	if theme == "gomemory" {
+	if theme == activeTheme {
 		target := path + " › theme"
 		switch themeFile {
 		case ActionSkip:
@@ -643,14 +646,14 @@ func (p *UninstallPlan) planSettings(piAgentDir, home, themeFile string, state *
 		case ActionFail:
 			p.add(ActionKeep, target, "el archivo del tema no se pudo inspeccionar y se conserva", nil)
 		default:
-			p.add(ActionRemove, target, "tema gomemory activado por pi-gomemory", func() error {
+			p.add(ActionRemove, target, "tema "+activeTheme+" activado por pi-gomemory", func() error {
 				return editPlannedJSON(path, func(o map[string]json.RawMessage) error {
 					raw, ok := o["theme"]
 					if !ok {
 						return errGoneAfterPlan
 					}
 					var cur string
-					if json.Unmarshal(raw, &cur) != nil || cur != "gomemory" {
+					if json.Unmarshal(raw, &cur) != nil || cur != activeTheme {
 						return errChangedAfterPlan
 					}
 					delete(o, "theme")
@@ -849,8 +852,26 @@ func BuildUninstallPlan(assets fs.FS, opts *Options, flags UninstallFlags) (*Uni
 	for _, name := range retiredResources {
 		plan.planOwnedFile(m, filepath.Join(opts.PiAgentDir, "extensions", name), nil)
 	}
-	themeData, _ := fs.ReadFile(assets, "themes/gomemory.json")
-	themeFile := plan.planOwnedFile(m, filepath.Join(opts.PiAgentDir, "themes", "gomemory.json"), themeData)
+	activeTheme := DefaultThemeName
+	if m != nil && strings.TrimSpace(m.Theme) != "" {
+		activeTheme = strings.ToLower(strings.TrimSpace(m.Theme))
+	}
+	var themeData []byte
+	if activeTheme == DefaultThemeName {
+		themeData, _ = fs.ReadFile(assets, "themes/gomemory.json")
+	} else {
+		themeData, _ = PiThemeJSON(activeTheme)
+	}
+	activeThemePath := filepath.Join(opts.PiAgentDir, "themes", activeTheme+".json")
+	themeFile := plan.planOwnedFile(m, activeThemePath, themeData)
+	if m != nil {
+		themesPrefix := filepath.Join(opts.PiAgentDir, "themes") + string(filepath.Separator)
+		for p := range m.Files {
+			if p != activeThemePath && strings.HasPrefix(p, themesPrefix) {
+				plan.planOwnedFile(m, p, nil)
+			}
+		}
+	}
 	dirs, foreign := launcherDirs(m, opts)
 	backed := backedLauncherDirs(m, opts)
 	for _, dir := range dirs {
@@ -880,7 +901,17 @@ func BuildUninstallPlan(assets fs.FS, opts *Options, flags UninstallFlags) (*Uni
 
 	plan.planMCP(opts.PiAgentDir)
 	plan.planAgents(opts.PiAgentDir)
-	plan.planSettings(opts.PiAgentDir, opts.HomeDir, themeFile, state)
+	plan.planSettings(opts.PiAgentDir, opts.HomeDir, activeTheme, themeFile, state)
+
+	if m != nil && m.FontsDir != "" && len(m.InstalledFonts) > 0 {
+		for _, fname := range m.InstalledFonts {
+			clean := filepath.Base(strings.TrimSpace(fname))
+			if clean == "" || clean == "." || clean == ".." {
+				continue
+			}
+			plan.planPlainFile(filepath.Join(m.FontsDir, clean), "fuente Nerd instalada por pi-gomemory")
+		}
+	}
 
 	plan.planPlainFile(DefaultDepsCachePath(opts.PiAgentDir), "caché de dependencias")
 	plan.planPlainFile(DefaultUpdateCachePath(opts.PiAgentDir), "caché de actualizaciones")
@@ -895,6 +926,7 @@ func BuildUninstallPlan(assets fs.FS, opts *Options, flags UninstallFlags) (*Uni
 	if state != nil {
 		plan.planRegularRemoval(CodemodeStatePath(opts.HomeDir), "preferencia de codemode de pi-gomemory", true)
 	}
+	plan.planRegularRemoval(UIPrefsPath(opts.HomeDir), "preferencias visuales de pi-gomemory", true)
 	plan.planManifest(ManifestPath(opts.HomeDir))
 	return plan, nil
 }

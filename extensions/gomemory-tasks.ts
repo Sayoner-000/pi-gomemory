@@ -10,6 +10,14 @@
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+type TaskGlyphs = { mode: "nerd" | "unicode"; hcd: string };
+let activeTaskGlyphs: TaskGlyphs = { mode: "unicode", hcd: "◆" };
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeTaskGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
+
 interface Task {
 	id: string;
 	text: string;
@@ -158,8 +166,10 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 	// En implement una caducada sigue contando como hecha (HCD-079); después solo cuenta la vigente.
 	const done = u.tasks.filter((t) => t.status === "verified" || (u.stage === "implement" && t.status === "stale")).length;
 	const activeTaskId = tracker ? resolveActiveTaskId(u, tracker.getFocus()) : null;
+	const glyphs = activeTaskGlyphs;
+	const hcdPrefix = glyphs.mode === "nerd" ? `${glyphs.hcd} ` : "";
 	const out: RenderedTaskLine[] = [
-		{ text: `${u.unit_id} · ${u.kind} · paso ${u.stage} · ${progressBar(done, u.tasks.length)}`, tone: "accent" },
+		{ text: `${hcdPrefix}${u.unit_id} · ${u.kind} · paso ${u.stage} · ${progressBar(done, u.tasks.length)}`, tone: "accent" },
 	];
 
 	const currentId = activeTaskId ?? resolveActiveTaskId(u, null);

@@ -9,6 +9,14 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
+type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string };
+let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "" };
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
+
 /** Aviso de actualizaciones del meta-harness (HCD-029); la instalación sigue en el launcher. */
 export const UPDATES_LABEL = "↑ actualizaciones disponibles";
 const UPDATES_STATUS_KEY = "gomemory-updates";
@@ -256,8 +264,10 @@ export default function (pi: ExtensionAPI) {
 					}
 
 					// 4. Componentes de la barra de estado
+					const glyphs = activeGlyphs;
 					// Logo / Badge gomemory en Brillo/Cian
-					const logo = theme.style("⟦mem⟧", { fg: "accent", bold: true });
+					const logoText = glyphs.mode === "nerd" ? `${glyphs.brand} mem` : "⟦mem⟧";
+					const logo = theme.style(logoText, { fg: "accent", bold: true });
 
 					// Barra coloreada con porcentaje
 					const barStyled = theme.style(`[${barVisual}] ${pct}%`, { fg: barColorRole, bold: true });
@@ -274,7 +284,7 @@ export default function (pi: ExtensionAPI) {
 
 					// Lado derecho: modelo, rama git y thinking
 					const branch = footerData.getGitBranch ? footerData.getGitBranch() : "";
-					const branchStr = branch ? ` (${branch})` : "";
+					const branchStr = branch ? ` (${glyphs.branch}${branch})` : "";
 					const modelStr = ctx.model?.id || "default";
 					const thinkingStr = ctx.thinkingLevel && ctx.thinkingLevel !== "off" ? ` [thinking ${ctx.thinkingLevel}]` : "";
 					const updates = updatesAvailable ? theme.style(UPDATES_LABEL, { fg: "warning", bold: true }) + "  " : "";

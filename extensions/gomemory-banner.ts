@@ -3,6 +3,14 @@ import { join, relative, isAbsolute, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+type GlyphSet = { mode: "nerd" | "unicode"; branch: string; folder: string };
+let activeBannerGlyphs: GlyphSet | undefined;
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeBannerGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
+
 // One glyph per terminal column. Colors are stored left to right for visible glyphs.
 const artwork = [
   ["                                                        .--.", "2b4e80286ca2286ea42c548a"],
@@ -128,6 +136,7 @@ type HeaderDetails = {
   skills?: number;
   extensions?: number;
   mcp?: number;
+  glyphs?: GlyphSet;
 };
 type HeaderLayout = {
   visibleWidth(text: string): number;
@@ -162,7 +171,9 @@ export function renderHeaderDetails(width: number, noColor: boolean, details: He
     const aligned = column >= 22 ? padTo(key, 11) : key + " ";
     return aligned + ink(clean(value), TEXT, !color);
   };
-  const workspace = [field("Rama Git", details.branch), field("Ruta", details.path)];
+  const branchPrefix = details.glyphs?.mode === "nerd" ? details.glyphs.branch : "";
+  const folderPrefix = details.glyphs?.mode === "nerd" ? details.glyphs.folder : "";
+  const workspace = [field("Rama Git", branchPrefix + details.branch), field("Ruta", folderPrefix + details.path)];
   const metric = (name: string, value?: number) => `${muted(`${name}:`)} ${ink(String(value ?? "—"), `1;${TEXT}`, !color)}`;
   const metrics = [metric("Skills", details.skills), metric("Extensiones", details.extensions), metric("MCP", details.mcp)];
   const cell = Math.floor(column / metrics.length);
@@ -303,6 +314,7 @@ export default function (pi: ExtensionAPI) {
             ...renderBanner(width, noColor),
             ...renderHeaderDetails(width, noColor, {
               version, branch, path, skills, extensions: visibleExtensions, mcp,
+              glyphs: noColor ? undefined : activeBannerGlyphs,
             }, layout),
           ];
         },
