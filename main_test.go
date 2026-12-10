@@ -72,6 +72,39 @@ func TestHCD084Help(t *testing.T) {
 	}
 }
 
+// HCD-102: la ayuda y docs/usage.md describen plugin como retirada de
+// pi-cc-extensions (HCD-097) y listan los motores render-* (HCD-098).
+func TestHCD102Help(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdout
+	os.Stdout = w
+	printHelp()
+	os.Stdout = old
+	_ = w.Close()
+	data, _ := io.ReadAll(r)
+	help := string(data)
+	usage, err := os.ReadFile("docs/usage.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"la ayuda": help, "docs/usage.md": string(usage)} {
+		if strings.Contains(text, "Configura pi-cc-extensions") {
+			t.Errorf("%s aún dice que plugin configura pi-cc-extensions", name)
+		}
+		if !strings.Contains(text, "Retira pi-cc-extensions") {
+			t.Errorf("%s debe decir que plugin retira pi-cc-extensions", name)
+		}
+		for _, want := range []string{"render-context", "render-diff", "render-mermaid"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s no lista %s", name, want)
+			}
+		}
+	}
+}
+
 // HCD-085: el CLI ya no consulta la cuota de Antigravity ni configura
 // pi-antigravity; ni la ayuda ni el despacho lo mencionan.
 func TestHCD085UsageCommandRemoved(t *testing.T) {

@@ -33,8 +33,9 @@ Comandos:
   doctor        Verifica binarios, tema, MCP, plugins, launcher y otros agentes detectados
   mcp           Registra gomemory y codegraph en mcp.json
   codemode      Activa, desactiva o consulta el modo codemode híbrido (on | off | status)
-  theme         Instala la paleta gomemory en ~/.pi/agent/themes/
-  plugin        Configura pi-cc-extensions en settings.json
+  theme         Sin argumentos abre el selector en vivo de las 9 paletas; [nombre] la aplica y --list las lista
+  fonts         Instala las 4 Nerd Fonts embebidas ([install]) o muestra las detectadas (status)
+  plugin        Retira pi-cc-extensions si lo instaló pi-gomemory (Pi usa el pie y las extensiones propias)
   skills        Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills/
   skills-sync   Sincroniza el repositorio central de skills y purga copias legadas
                 --check: solo comprueba; sale con 10 si hay skills desfasadas o editadas que difieren de la fuente elegida
@@ -47,6 +48,10 @@ Comandos:
                 otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva
   profile       export: escribe en JSON theme, hideThinkingBlock y las skills enlazadas gestionadas
                 import: lee ese JSON de stdin; rechaza destinos fuera de HOME, enlaces y colisiones
+  render-context  Panel de /context a partir de JSON por stdin ([--width=N] [--no-color])
+  render-diff   Diff de edit/write a partir de JSON por stdin ([--mode=auto|split|unified] [--width=N] [--max-lines=N])
+  render-mermaid  Diagrama Mermaid en texto a partir de stdin ([--width=N] [--palette=JSON])
+                Motores de la TUI: los usan las extensiones y aceptan los colores del tema (palette)
   version       Muestra la versión instalada
   deps-status   Lista los componentes desactualizados frente a la versión instalada real (sale con 10)
   deps-update   Actualiza los componentes desactualizados (las herramientas, en un solo sync)
