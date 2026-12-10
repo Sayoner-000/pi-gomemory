@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.41.0](releases/v1.41.0.md)
+Caja de inferencia pulida en Pi: bloque de razonamiento en modo documento sin cursivas, rejilla vertical `│`/`╰` compartida en columna 1, duración viva y vista previa parcial en herramientas, y cobertura de glifos ampliada a `extensions/lib/*.ts` (HCD-104).
+
 [Notas de v1.40.0](releases/v1.40.0.md)
 Interfaz de terminal propia: pie de dos líneas, avances en vivo, diffs, `/context` y Mermaid con los colores del tema activo; contraste por paleta, glifos con cobertura en las Nerd Fonts y retirada de `pi-cc-extensions` (HCD-097 a HCD-103).
 

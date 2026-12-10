@@ -221,6 +221,12 @@ Lista pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y los paquetes fijados, con
 ### Ventana de contexto (`/context`)
 Muestra el desglose de espacio ocupado en la ventana de contexto del modelo para identificar qué archivos o mensajes consumen más memoria.
 
+### Caja de inferencia (razonamiento y herramientas)
+Desde v1.41.0 (HCD-104), el bloque de razonamiento y las tarjetas de herramientas comparten la misma rejilla en columna 1 con los colores del tema activo y sin cursivas forzadas:
+
+- **Razonamiento:** mientras el modelo piensa muestra duración viva, titular y las últimas líneas bajo ` │ `. Al terminar colapsa a una sola línea (`◆ Pensó durante Xs · <titular> · clic · Ctrl+T`). Un clic expande o colapsa cada bloque de forma independiente; `Ctrl+T` alterna todos de forma global y conserva cabecera, guía ` │ ` y secciones en negrita. `PI_GOMEMORY_THINKING_LINES` ajusta cuántas líneas se ven en vivo (3 por defecto, rango `0..20`).
+- **Herramientas:** mientras corren muestran duración viva y las últimas líneas de salida parcial (` │ ` en intermedias y ` ╰ ` en el cierre). Un clic o `Ctrl+O` expanden la salida completa. `PI_GOMEMORY_TOOL_PREVIEW_LINES` ajusta cuántas líneas parciales se muestran durante la ejecución (3 por defecto, rango `0..20`).
+
 ### Ventana interactiva de preguntas y revisión (`/socratica`, `/plan`, `hcd-clarify`)
 Desde v1.38.0, `gomemory-socratica.ts` abre un overlay centrado cuando hace falta recoger decisiones con opciones:
 
