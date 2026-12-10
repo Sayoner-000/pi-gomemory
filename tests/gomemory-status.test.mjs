@@ -402,3 +402,200 @@ test('HCD-099 thinking live: extrae titular, renderiza avances con glifos en viv
  inst.updateContent({ content: [{ type: 'thinking', thinking: 'otra cosa' }] }, false);
  assert.equal(inst.hiddenThinkingLabel, '(thinking...)');
 });
+
+test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1, ancho dinámico y modo documento', () => {
+ assert.equal(typeof statusMod.renderThinkingBlockLines, 'function', 'renderThinkingBlockLines debe exportarse');
+ assert.equal(typeof statusMod.thinkingRunFinished, 'function', 'thinkingRunFinished debe exportarse');
+
+ const fakeTheme = {
+  fg: (token, text) => `<${token}>${text}</${token}>`,
+  bold: (text) => `<b>${text}</b>`,
+ };
+
+ // 1. En vivo (streaming, colapsado): glifo col 1 en accent, Pensando en text, duración y titular en muted, guía │ en dim col 1, sin cursivas
+ const liveLines = statusMod.renderThinkingBlockLines({
+  thinking: '**Analizando la arquitectura**\nPaso 1: leer estado\nPaso 2: comparar diseño\nPaso 3: revisar pruebas\nPaso 4: texto muy largo que debe recortarse al ancho del terminal sin desbordar jamás',
+  isStreaming: true,
+  expanded: false,
+  width: 60,
+  durationMs: 1400,
+  maxLines: 3,
+  now: 0,
+  theme: fakeTheme,
+ });
+ assert.equal(liveLines.length, 4, 'cabecera + 3 líneas recientes');
+ assert.ok(!liveLines.some((l) => l.includes('\x1b[3m')), 'no debe emitir cursivas ANSI');
+ assert.match(liveLines[0], /^ <accent>⠋<\/accent> <b><text>Pensando<\/text><\/b>/);
+ assert.match(liveLines[0], /<dim> · <\/dim><muted>1\.4s<\/muted>/);
+ assert.match(liveLines[0], /<muted>Analizando la arquitectura<\/muted>/);
+ assert.match(liveLines[1], /^ <dim>│<\/dim> <muted>Paso 2: comparar diseño<\/muted>$/);
+ assert.match(liveLines[2], /^ <dim>│<\/dim> <muted>Paso 3: revisar pruebas<\/muted>$/);
+ assert.match(liveLines[3], /^ <dim>│<\/dim> <muted>Paso 4:/);
+ // Verificar que el texto visible no excede width=60
+ for (const line of liveLines) {
+  const plain = line.replace(/<\/?[a-z]+>/g, '');
+  assert.ok(plain.length <= 60, `línea excede ancho 60 (${plain.length}): ${plain}`);
+ }
+
+ // 2. Completado colapsado: exactamente 1 línea limpia con duración, titular y pista clic · Ctrl+T
+ const collapsed = statusMod.renderThinkingBlockLines({
+  thinking: '**Plan listo**\nDetalle interno',
+  isStreaming: false,
+  expanded: false,
+  width: 80,
+  durationMs: 2400,
+  theme: fakeTheme,
+ });
+ assert.equal(collapsed.length, 1);
+ assert.match(collapsed[0], /^ <accent>◆<\/accent> <b><text>Pensó durante 2\.4s<\/text><\/b>/);
+ assert.match(collapsed[0], /<muted>Plan listo<\/muted>/);
+ assert.match(collapsed[0], /<muted>clic · Ctrl\+T<\/muted>/);
+
+ // 3. Mensaje reanudado (sin durationMs): omite «durante ...»
+ const resumed = statusMod.renderThinkingBlockLines({
+  thinking: '**Reanudado**\nCuerpo',
+  isStreaming: false,
+  expanded: false,
+  width: 80,
+  theme: fakeTheme,
+ });
+ assert.equal(resumed.length, 1);
+ assert.ok(!resumed[0].includes('durante'), 'mensaje reanudado no debe mostrar duración');
+
+ // 4. Vista expandida: conserva cabecera, guía │ continua y secciones **...** / # ... en text negrita sin cursiva
+ const expanded = statusMod.renderThinkingBlockLines({
+  thinking: '**Sección uno**\nLinea A\n## Sección dos\nLinea B',
+  isStreaming: false,
+  expanded: true,
+  width: 80,
+  durationMs: 3100,
+  theme: fakeTheme,
+ });
+ assert.ok(expanded.length >= 5);
+ assert.match(expanded[0], /^ <accent>◆<\/accent> <b><text>Pensó durante 3\.1s<\/text><\/b>.*<muted>clic · Ctrl\+T<\/muted>/);
+ assert.match(expanded[1], /^ <dim>│<\/dim> <b><text>Sección uno<\/text><\/b>$/);
+ assert.match(expanded[2], /^ <dim>│<\/dim> <muted>Linea A<\/muted>$/);
+ assert.match(expanded[3], /^ <dim>│<\/dim> <b><text>Sección dos<\/text><\/b>$/);
+ assert.match(expanded[4], /^ <dim>│<\/dim> <muted>Linea B<\/muted>$/);
+
+ // 5. thinkingRunFinished por runEndIndex independiente
+ const content = [
+  { type: 'thinking', thinking: 'bloque 0' },
+  { type: 'toolCall', id: 'tc1', name: 'read' },
+  { type: 'thinking', thinking: 'bloque 1 activo' },
+ ];
+ assert.equal(statusMod.thinkingRunFinished(content, 0), true, 'bloque 0 terminó al aparecer toolCall');
+ assert.equal(statusMod.thinkingRunFinished(content, 2), false, 'bloque 1 sigue activo sin contenido posterior');
+});
+
+test('HCD-104 thinking patch: sustituye MouseRegion por runIndex, preserva clic/Ctrl+T, ticks sin /tokens y limpia en shutdown', async () => {
+ class FakeMouseRegion {
+  constructor(child, onMouse) {
+   this.child = child;
+   this.onMouse = onMouse;
+  }
+  render(width) {
+   return this.child.render(width);
+  }
+  handleMouse(event) {
+   return this.onMouse(event);
+  }
+ }
+
+ class FakeAssistant {
+  constructor() {
+   this.hideThinkingBlock = true;
+   this.hiddenThinkingLabel = '(thinking...)';
+   this.thinkingVisibilityOverrides = new Map();
+   this.contentContainer = { children: [], clear() { this.children = []; }, addChild(c) { this.children.push(c); } };
+  }
+  setHideThinkingBlock(hide) {
+   this.hideThinkingBlock = hide;
+   this.thinkingVisibilityOverrides.clear();
+   if (this.lastMessage) this.updateContent(this.lastMessage, this.isStreaming);
+  }
+  updateContent(message, isStreaming = this.isStreaming) {
+   this.lastMessage = message;
+   this.isStreaming = isStreaming;
+   this.contentContainer.clear();
+   let runIndex = 0;
+   for (let i = 0; i < message.content.length; i++) {
+    const c = message.content[i];
+    if (c.type !== 'thinking') continue;
+    const idx = runIndex++;
+    const hidden = this.thinkingVisibilityOverrides.get(idx) ?? this.hideThinkingBlock;
+    const rawChild = { render: () => [hidden ? `\x1b[3m${this.hiddenThinkingLabel}\x1b[23m` : `\x1b[3m${c.thinking}\x1b[23m`], invalidate() {} };
+    this.contentContainer.addChild(new FakeMouseRegion(rawChild, (ev) => {
+     if (ev?.type !== 'click') return undefined;
+     this.thinkingVisibilityOverrides.set(idx, !hidden);
+     this.updateContent(this.lastMessage, this.isStreaming);
+     return { handled: true };
+    }));
+   }
+  }
+ }
+
+ let renders = 0;
+ const fakeTheme = {
+  fg: (token, text) => `<${token}>${text}</${token}>`,
+  bold: (text) => `<b>${text}</b>`,
+ };
+ const patchHandle = statusMod.installThinkingProgressPatch(FakeAssistant, {
+  getTheme: () => fakeTheme,
+  requestRender: () => { renders++; },
+  tickIntervalMs: 20,
+ });
+ assert.equal(typeof patchHandle, 'function');
+
+ const inst = new FakeAssistant();
+ const msg = {
+  content: [
+   { type: 'thinking', thinking: '**Bloque uno**\nPaso A' },
+   { type: 'toolCall', id: 'tc1', name: 'read' },
+   { type: 'thinking', thinking: '**Bloque dos**\nPaso B1\nPaso B2' },
+  ],
+ };
+ inst.updateContent(msg, true);
+
+ // Dos MouseRegion independientes
+ assert.equal(inst.contentContainer.children.length, 2);
+ const run0Lines = inst.contentContainer.children[0].render(80);
+ const run1Lines = inst.contentContainer.children[1].render(80);
+
+ // Bloque 0 ya terminó (le sigue toolCall): colapsado en 1 línea sin cursiva
+ assert.equal(run0Lines.length, 1);
+ assert.match(run0Lines[0], /<accent>◆<\/accent>.*<muted>Bloque uno<\/muted>/);
+ assert.ok(!run0Lines[0].includes('\x1b[3m'), 'sin cursiva');
+
+ // Bloque 1 sigue en vivo (streaming): cabecera + cuerpo con guía │
+ assert.ok(run1Lines.length >= 2);
+ assert.match(run1Lines[0], /<accent>[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]<\/accent> <b><text>Pensando<\/text><\/b>.*<muted>Bloque dos<\/muted>/);
+ assert.match(run1Lines[1], /^ <dim>│<\/dim> <muted>Paso B1<\/muted>$/);
+
+ // Esperar al menos un tick de animación mientras bloque 1 está en vivo
+ await new Promise((r) => setTimeout(r, 55));
+ assert.ok(renders > 0, `esperaba ticks de requestRender en vivo, obtuvo ${renders}`);
+
+ // Clic solo en bloque 0 lo expande sin afectar bloque 1
+ inst.contentContainer.children[0].handleMouse({ type: 'click', button: 'left' });
+ const run0Expanded = inst.contentContainer.children[0].render(80);
+ assert.ok(run0Expanded.length >= 3, 'bloque 0 expandido muestra cabecera + sección + cuerpo');
+ assert.match(run0Expanded[1], /^ <dim>│<\/dim> <b><text>Bloque uno<\/text><\/b>$/);
+ assert.equal(inst.thinkingVisibilityOverrides.get(0), false);
+ assert.equal(inst.thinkingVisibilityOverrides.has(1), false);
+
+ // Ctrl+T global (setHideThinkingBlock) limpia overrides y aplica precedencia global
+ inst.setHideThinkingBlock(true);
+ assert.equal(inst.thinkingVisibilityOverrides.size, 0);
+ assert.equal(inst.contentContainer.children[0].render(80).length, 1);
+
+ // Al finalizar streaming, el timer se detiene y no suma más ticks
+ inst.updateContent(msg, false);
+ const rendersAfterDone = renders;
+ await new Promise((r) => setTimeout(r, 55));
+ assert.equal(renders, rendersAfterDone, 'no debe haber ticks tras finalizar streaming');
+
+ // Restaurar prototipo en shutdown
+ patchHandle();
+ assert.equal(FakeAssistant.prototype.updateContent.name, 'updateContent');
+});

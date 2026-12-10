@@ -104,3 +104,21 @@ test('HCD-101 thinking: el spinner se detiene cuando empieza la respuesta', () =
 		restore();
 	}
 });
+
+test('HCD-104 thinking documento: con tema usa solo tokens del tema, sin RGB fijos ni cursivas', () => {
+	const lines = status.renderThinkingBlockLines({
+		thinking: '**Revisando temas**\nLínea de prueba\n## Subsección\nOtra línea',
+		isStreaming: true,
+		expanded: true,
+		width: 80,
+		durationMs: 1200,
+		now: 0,
+		theme,
+	});
+	const all = lines.join('\n');
+	assert.ok(!/\x1b\[/.test(all), 'con tema no debe quedar ningún ANSI fijo ni cursiva');
+	assert.ok(all.includes('<accent>⠋</accent>'), 'spinner usa accent');
+	assert.ok(all.includes('<b><text>Pensando</text></b>'), 'estado usa text negrita');
+	assert.ok(all.includes('<dim>│</dim>'), 'guía vertical usa dim');
+	assert.ok(all.includes('<b><text>Subsección</text></b>'), 'sección expandida usa text negrita');
+});

@@ -514,66 +514,346 @@ export function renderThinkingProgressLines(input: ThinkingProgressInput): strin
 
 /** Columnas de cada línea del cuerpo del thinking, sin contar el sangrado de 4. */
 const THINKING_BODY_COLUMNS = 96;
+const THINKING_MAX_EXPANDED_LINES = 400;
+const THINKING_HINT_TEXT = "clic · Ctrl+T";
+
+export type ThinkingThemeLike = {
+	fg(role: string, text: string): string;
+	bold?(text: string): string;
+	style?(text: string, opts: { fg?: string; bold?: boolean }): string;
+};
+
+export interface ThinkingBlockInput {
+	thinking: string;
+	isStreaming: boolean;
+	expanded: boolean;
+	width: number;
+	durationMs?: number;
+	maxLines?: number;
+	now?: number;
+	theme?: ThinkingThemeLike;
+}
+
+function thinkingPainter(theme?: ThinkingThemeLike) {
+	const fg = (role: string, text: string) => (typeof theme?.fg === "function" ? theme.fg(role, text) : text);
+	const bold = (text: string) =>
+		typeof theme?.bold === "function"
+			? theme.bold(text)
+			: typeof theme?.style === "function"
+				? theme.style(text, { bold: true })
+				: `\x1b[1m${text}\x1b[22m`;
+	return { fg, bold };
+}
+
+function parseThinkingHeading(line: string): string | null {
+	const bold = /^\*\*([^*]{1,120})\*\*$/.exec(line);
+	if (bold) return bold[1].trim();
+	const heading = /^#{1,4}\s+(.{1,120})$/.exec(line);
+	if (heading) return heading[1].trim();
+	return null;
+}
+
+function wrapPlainLine(text: string, maxCols: number): string[] {
+	const safeCols = Math.max(8, maxCols);
+	if (visibleWidth(text) <= safeCols) return [text];
+	const words = text.split(/\s+/).filter(Boolean);
+	const out: string[] = [];
+	let current = "";
+	for (const word of words) {
+		const candidate = current ? `${current} ${word}` : word;
+		if (visibleWidth(candidate) <= safeCols) {
+			current = candidate;
+		} else {
+			if (current) out.push(current);
+			current = visibleWidth(word) <= safeCols ? word : truncateToWidth(word, safeCols, "…");
+		}
+	}
+	if (current) out.push(current);
+	return out.length > 0 ? out : [truncateToWidth(text, safeCols, "…")];
+}
+
+/**
+ * Renderiza un bloque de razonamiento en modo documento estilo pi-claude-code (HCD-104):
+ * sin cursivas, jerarquía por tokens del tema activo (`accent`/`text`/`muted`/`dim`),
+ * guía vertical ` │ ` en columna 1 y ancho adaptable a `width`.
+ */
+export function renderThinkingBlockLines(input: ThinkingBlockInput): string[] {
+	const width = Math.max(24, Math.floor(input.width || 80));
+	const p = thinkingPainter(input.theme);
+	const headline = extractThinkingHeadline(input.thinking) || (input.isStreaming ? "Razonando" : "");
+	const dur = typeof input.durationMs === "number" && input.durationMs > 0 ? formatThinkingDuration(input.durationMs) : "";
+	const frameIdx = Math.floor((input.now ?? Date.now()) / 90) % THINKING_SPINNER_FRAMES.length;
+
+	const glyphChar = input.isStreaming ? THINKING_SPINNER_FRAMES[frameIdx] : "◆";
+	const verbText = input.isStreaming ? "Pensando" : dur ? `Pensó durante ${dur}` : "Pensó";
+	const sep = p.fg("dim", " · ");
+	const showHint = !input.isStreaming || input.expanded;
+
+	// Presupuesto de columnas calculado sobre texto plano antes de pintar tokens
+	let used = 1 + visibleWidth(glyphChar) + 1 + visibleWidth(verbText);
+	const headerParts: string[] = [` ${p.fg("accent", glyphChar)} ${p.bold(p.fg("text", verbText))}`];
+
+	if (input.isStreaming && dur && used + 3 + visibleWidth(dur) <= width) {
+		headerParts.push(p.fg("muted", dur));
+		used += 3 + visibleWidth(dur);
+	}
+
+	const hintCost = showHint ? 3 + visibleWidth(THINKING_HINT_TEXT) : 0;
+	const includeHint = showHint && used + hintCost <= width;
+	const reservedForHint = includeHint ? hintCost : 0;
+
+	if (headline) {
+		const avail = width - used - reservedForHint - 3;
+		if (avail >= 6) {
+			const clipped = truncateToWidth(headline, avail, "…");
+			headerParts.push(p.fg("muted", clipped));
+			used += 3 + visibleWidth(clipped);
+		}
+	}
+
+	if (includeHint) {
+		headerParts.push(p.fg("muted", THINKING_HINT_TEXT));
+	}
+
+	const header = headerParts.join(sep);
+
+	// Completado y colapsado: exactamente 1 línea limpia
+	if (!input.isStreaming && !input.expanded) {
+		return [header];
+	}
+
+	const rail = ` ${p.fg("dim", "│")} `;
+	const bodyBudget = Math.max(8, width - 3);
+	const rawLines = String(input.thinking ?? "")
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((l) => l.trim())
+		.filter(Boolean);
+
+	if (!input.expanded) {
+		// Streaming colapsado: últimas N líneas de cuerpo bajo guía ` │ `
+		const maxLines = input.maxLines ?? resolveThinkingPreviewLines();
+		const bodyLines = rawLines.filter((l) => parseThinkingHeading(l) === null);
+		if (maxLines <= 0 || bodyLines.length === 0) return [header];
+		const tail = bodyLines.slice(-maxLines);
+		return [
+			header,
+			...tail.map((l) => `${rail}${p.fg("muted", truncateToWidth(l, bodyBudget, "…"))}`),
+		];
+	}
+
+	// Vista expandida: conserva cabecera, guía ` │ ` continua y destaca secciones `**...**` / `# ...`
+	const out: string[] = [header];
+	for (const line of rawLines) {
+		if (out.length - 1 >= THINKING_MAX_EXPANDED_LINES) {
+			out.push(`${rail}${p.fg("muted", "… (razonamiento truncado para proteger el terminal)")}`);
+			break;
+		}
+		const heading = parseThinkingHeading(line);
+		if (heading !== null) {
+			out.push(`${rail}${p.bold(p.fg("text", truncateToWidth(heading, bodyBudget, "…")))}`);
+			continue;
+		}
+		for (const chunk of wrapPlainLine(line, bodyBudget)) {
+			if (out.length - 1 >= THINKING_MAX_EXPANDED_LINES) break;
+			out.push(`${rail}${p.fg("muted", chunk)}`);
+		}
+	}
+	return out;
+}
+
+/**
+ * Un bloque de razonamiento (`runEndIndex`) terminó si hay cualquier elemento
+ * distinto de `thinking` después de ese índice en `content` (HCD-104, C-03/C-06).
+ */
+export function thinkingRunFinished(content: any[], runEndIndex?: number): boolean {
+	if (!Array.isArray(content) || content.length === 0) return false;
+	let endIdx = typeof runEndIndex === "number" ? runEndIndex : -1;
+	if (endIdx < 0) {
+		for (let i = 0; i < content.length; i++) if (content[i]?.type === "thinking") endIdx = i;
+	}
+	if (endIdx < 0) return false;
+	return content.slice(endIdx + 1).some((c: any) => c?.type && c.type !== "thinking");
+}
 
 /** El razonamiento terminó si tras el último bloque thinking ya hay respuesta o una llamada. */
 function thinkingFinished(content: any[]): boolean {
-	let lastThinking = -1;
-	for (let i = 0; i < content.length; i++) if (content[i]?.type === "thinking") lastThinking = i;
-	return content.slice(lastThinking + 1).some((c: any) => c?.type && c.type !== "thinking");
+	return thinkingRunFinished(content);
 }
 
-export function installThinkingProgressPatch(AssistantCompClass: any): () => void {
+export interface ThinkingPatchOptions {
+	getTheme?: () => ThinkingThemeLike | undefined;
+	requestRender?: () => void;
+	tickIntervalMs?: number;
+}
+
+export type ThinkingPatchRestore = (() => void) & {
+	stopAnimations?: () => void;
+};
+
+interface ThinkingRun {
+	runIndex: number;
+	text: string;
+	endIndex: number;
+}
+
+function extractThinkingRuns(content: any[]): ThinkingRun[] {
+	const runs: ThinkingRun[] = [];
+	let runIndex = 0;
+	for (let i = 0; i < content.length; i++) {
+		if (content[i]?.type !== "thinking") continue;
+		const parts: string[] = [];
+		let endIndex = i;
+		for (; i < content.length; i++) {
+			const item = content[i];
+			if (item?.type !== "thinking") break;
+			endIndex = i;
+			const trimmed = typeof item.thinking === "string" ? item.thinking.trim() : "";
+			if (trimmed) parts.push(trimmed);
+		}
+		i--;
+		if (parts.length > 0) {
+			runs.push({ runIndex: runIndex++, text: parts.join("\n\n"), endIndex });
+		}
+	}
+	return runs;
+}
+
+export function installThinkingProgressPatch(
+	AssistantCompClass: any,
+	options: ThinkingPatchOptions = {},
+): ThinkingPatchRestore {
 	const proto = AssistantCompClass?.prototype;
 	if (!proto || typeof proto.updateContent !== "function") return () => {};
 	if (proto[THINKING_PATCH_SYM]) return proto[THINKING_PATCH_SYM].restore;
 
 	const originalUpdate = proto.updateContent;
-	const startTimes = new WeakMap<object, number>();
-	const finalDurations = new WeakMap<object, number>();
+	const startTimes = new WeakMap<object, Map<number, number>>();
+	const finalDurations = new WeakMap<object, Map<number, number>>();
+	const liveComponents = new Set<object>();
+	const tickMs = Math.max(16, Number(options.tickIntervalMs) || 90);
+	let tickTimer: ReturnType<typeof setInterval> | null = null;
+
+	const stopAnimations = () => {
+		liveComponents.clear();
+		if (tickTimer !== null) {
+			clearInterval(tickTimer);
+			tickTimer = null;
+		}
+	};
+
+	const syncTickTimer = () => {
+		if (liveComponents.size > 0 && tickTimer === null) {
+			tickTimer = setInterval(() => {
+				if (liveComponents.size === 0) {
+					stopAnimations();
+					return;
+				}
+				options.requestRender?.();
+			}, tickMs);
+			(tickTimer as any)?.unref?.();
+		} else if (liveComponents.size === 0 && tickTimer !== null) {
+			clearInterval(tickTimer);
+			tickTimer = null;
+		}
+	};
 
 	proto.updateContent = function patchedUpdateContent(this: any, message: any, isStreaming?: boolean) {
 		const streaming = isStreaming ?? Boolean(this.isStreaming);
 		const content = Array.isArray(message?.content) ? message.content : [];
-		const thinkingParts = content
-			.filter((c: any) => c?.type === "thinking" && typeof c.thinking === "string" && c.thinking.trim())
-			.map((c: any) => c.thinking.trim());
+		const runs = extractThinkingRuns(content);
 
-		if (thinkingParts.length > 0 && this.hideThinkingBlock) {
-			const now = Date.now();
-			// En vivo solo mientras se emite el razonamiento: si ya empezó la respuesta,
-			// el spinner se detiene y la duración queda fija (HCD-101).
-			const live = streaming && !thinkingFinished(content);
-			let started = startTimes.get(this);
+		let starts = startTimes.get(this);
+		if (!starts) {
+			starts = new Map();
+			startTimes.set(this, starts);
+		}
+		let finals = finalDurations.get(this);
+		if (!finals) {
+			finals = new Map();
+			finalDurations.set(this, finals);
+		}
+
+		const now = Date.now();
+		let anyLive = false;
+		const runMeta = runs.map((run) => {
+			const live = streaming && !thinkingRunFinished(content, run.endIndex);
+			if (live) anyLive = true;
+			let started = starts!.get(run.runIndex);
 			if (started === undefined && live) {
 				started = now;
-				startTimes.set(this, started);
+				starts!.set(run.runIndex, started);
 			}
-			let dur = finalDurations.get(this);
+			let dur = finals!.get(run.runIndex);
 			if (live && started !== undefined) {
 				dur = Math.max(0, now - started);
 			} else if (dur === undefined && started !== undefined) {
 				dur = Math.max(1, now - started);
-				finalDurations.set(this, dur);
+				finals!.set(run.runIndex, dur);
 			}
-			// Un mensaje reanudado nunca se vio en vivo: no hay duración que mostrar.
-			const lines = renderThinkingProgressLines({
-				thinking: thinkingParts.join("\n\n"),
-				isStreaming: live,
-				durationMs: dur,
+			return { run, live, started, dur };
+		});
+
+		if (runs.length > 0 && this.hideThinkingBlock) {
+			// Compatibilidad con HCD-099 y garantía de etiqueta no vacía para que Pi cree el MouseRegion
+			const last = runMeta[runMeta.length - 1];
+			const legacyLines = renderThinkingProgressLines({
+				thinking: runs.map((r) => r.text).join("\n\n"),
+				isStreaming: last.live,
+				durationMs: last.dur,
 				maxLines: resolveThinkingPreviewLines(),
 				now,
 			});
-			this.hiddenThinkingLabel = lines.join("\n");
+			this.hiddenThinkingLabel = legacyLines.join("\n");
 		}
-		return originalUpdate.call(this, message, isStreaming);
+
+		const result = originalUpdate.call(this, message, isStreaming);
+
+		if (runs.length > 0 && Array.isArray(this.contentContainer?.children)) {
+			const regions = this.contentContainer.children.filter(
+				(c: any) => c && typeof c.onMouse === "function" && c.child && typeof c.child.render === "function",
+			);
+			for (let i = 0; i < runMeta.length && i < regions.length; i++) {
+				const { run, live, started, dur } = runMeta[i];
+				const hidden = this.thinkingVisibilityOverrides?.get?.(run.runIndex) ?? Boolean(this.hideThinkingBlock);
+				const region = regions[i];
+				region.child = {
+					invalidate() {},
+					render(width: number): string[] {
+						const liveDur = live && started !== undefined ? Math.max(0, Date.now() - started) : dur;
+						return renderThinkingBlockLines({
+							thinking: run.text,
+							isStreaming: live,
+							expanded: !hidden,
+							width,
+							durationMs: liveDur,
+							maxLines: resolveThinkingPreviewLines(),
+							now: Date.now(),
+							theme: options.getTheme?.(),
+						});
+					},
+				};
+			}
+		}
+
+		if (anyLive) {
+			liveComponents.add(this);
+		} else {
+			liveComponents.delete(this);
+		}
+		syncTickTimer();
+
+		return result;
 	};
 
-	const restore = () => {
+	const restore: ThinkingPatchRestore = () => {
+		stopAnimations();
 		if (proto.updateContent && proto[THINKING_PATCH_SYM]?.original === originalUpdate) {
 			proto.updateContent = originalUpdate;
 			delete proto[THINKING_PATCH_SYM];
 		}
 	};
+	restore.stopAnimations = stopAnimations;
 	proto[THINKING_PATCH_SYM] = { original: originalUpdate, restore };
 	return restore;
 }
@@ -600,14 +880,35 @@ export default function (pi: ExtensionAPI) {
 	let customFooterEnabled = true;
 	let updatesAvailable = false;
 	let requestRender: (() => void) | null = null;
+	let sessionTui: any = null;
 	let activeUi: any = null;
+	let activeTheme: ThinkingThemeLike | undefined;
 	let refreshGitStatsNow: (() => void) | null = null;
 	let turnStartedAt: number | null = null;
-	let restoreThinkingPatch: (() => void) | null = null;
+	let restoreThinkingPatch: ThinkingPatchRestore | null = null;
+	const THINKING_TICK_WIDGET_KEY = "gomemory-thinking-tick";
+
+	function ensureThinkingTickWidget(ctx: any) {
+		if (!ctx?.ui?.setWidget) return;
+		if (customFooterEnabled) {
+			ctx.ui.setWidget(THINKING_TICK_WIDGET_KEY, undefined);
+			return;
+		}
+		// Widget vacío de 0 líneas para capturar tui.requestRender() si /tokens desactiva el pie (HCD-104)
+		ctx.ui.setWidget(THINKING_TICK_WIDGET_KEY, (tui: any, theme: any) => {
+			sessionTui = tui;
+			if (theme) activeTheme = theme;
+			return {
+				invalidate() {},
+				render: () => [],
+			};
+		});
+	}
 
 	function setupThinkingIndicator(ctx: any) {
 		if (!ctx?.ui) return;
 		activeUi = ctx.ui;
+		if (ctx.ui.theme) activeTheme = ctx.ui.theme;
 		ctx.ui.setHiddenThinkingLabel?.(HIDDEN_THINKING_LABEL);
 		ctx.ui.setWorkingIndicator?.(buildThinkingIndicator(ctx.ui.theme));
 	}
@@ -703,6 +1004,8 @@ export default function (pi: ExtensionAPI) {
 
 		ctx.ui.setFooter((tui: any, theme: any, footerData: any) => {
 			let disposed = false;
+			sessionTui = tui;
+			if (theme) activeTheme = theme;
 			let gitStats: GitWorkingStats | undefined;
 			let gitAbort: AbortController | null = null;
 			const mcpCount = readConfiguredMcpCount();
@@ -881,21 +1184,32 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("turn_end", (_event: any, ctx: any) => {
 		const ui = ctx?.ui ?? activeUi;
+		restoreThinkingPatch?.stopAnimations?.();
 		if (turnStartedAt !== null) {
 			const elapsed = Math.max(1, Date.now() - turnStartedAt);
 			ui?.setHiddenThinkingLabel?.(`(thinking · ${formatThinkingDuration(elapsed)})`);
 			turnStartedAt = null;
 		}
 	});
+	pi.on("agent_end", () => {
+		restoreThinkingPatch?.stopAnimations?.();
+	});
 
 	// Activar footer e indicador de thinking en arranque de sesión
 	pi.on("session_start", async (_event, ctx) => {
 		setupFooter(ctx);
+		ensureThinkingTickWidget(ctx);
 		setupThinkingIndicator(ctx);
 		try {
 			const pkg: any = await import("@earendil-works/pi-coding-agent");
 			if (pkg?.AssistantMessageComponent) {
-				restoreThinkingPatch = installThinkingProgressPatch(pkg.AssistantMessageComponent);
+				restoreThinkingPatch = installThinkingProgressPatch(pkg.AssistantMessageComponent, {
+					getTheme: () => activeTheme ?? activeUi?.theme,
+					requestRender: () => {
+						if (requestRender) requestRender();
+						else sessionTui?.requestRender?.();
+					},
+				});
 			}
 		} catch {
 			// entorno de test sin pi-coding-agent
@@ -919,7 +1233,10 @@ export default function (pi: ExtensionAPI) {
 		const ui = ctx?.ui ?? activeUi;
 		ui?.setWorkingIndicator?.();
 		ui?.setHiddenThinkingLabel?.();
+		ui?.setWidget?.(THINKING_TICK_WIDGET_KEY, undefined);
 		activeUi = null;
+		activeTheme = undefined;
+		sessionTui = null;
 		requestRender = null;
 		refreshGitStatsNow = null;
 		turnStartedAt = null;
@@ -1002,11 +1319,13 @@ export default function (pi: ExtensionAPI) {
 		handler: async (_args, ctx) => {
 			customFooterEnabled = !customFooterEnabled;
 			if (customFooterEnabled) {
+				ensureThinkingTickWidget(ctx);
 				setupFooter(ctx);
 				ctx.ui.notify("Barra de estado y tokens gomemory activada", "info");
 			} else {
 				ctx.ui.setFooter(undefined);
 				requestRender = null;
+				ensureThinkingTickWidget(ctx);
 				ctx.ui.notify("Barra por defecto de Pi restaurada", "info");
 			}
 			showUpdates(ctx, updatesAvailable);

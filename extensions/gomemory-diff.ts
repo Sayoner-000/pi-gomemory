@@ -89,6 +89,10 @@ export interface ToolProgressInput {
 	args?: Record<string, any>;
 	isPartial: boolean;
 	expanded: boolean;
+	/** Tiempo transcurrido en vivo (ms) mientras `isPartial` es `true` (HCD-104). */
+	elapsedMs?: number;
+	/** Tope de líneas de vista previa en vivo mientras `isPartial` es `true` (HCD-104). */
+	livePreviewLines?: number;
 	result?: {
 		content?: Array<{ type?: string; text?: string }>;
 		isError?: boolean;
@@ -98,6 +102,13 @@ export interface ToolProgressInput {
 	now?: number;
 	/** Tema de Pi; si falta se usa el capturado de la sesión o la paleta gomemory. */
 	theme?: ThemeLike;
+}
+
+export function resolveToolPreviewLines(env: NodeJS.ProcessEnv = process.env): number {
+	const raw = String(env.PI_GOMEMORY_TOOL_PREVIEW_LINES ?? "").trim();
+	const n = Number(raw);
+	if (!raw || !Number.isFinite(n) || n < 0) return DEFAULT_PREVIEW_LINES;
+	return Math.min(20, Math.floor(n));
 }
 
 const diffCache = new Map<string, string>();
@@ -194,7 +205,8 @@ function extractResultText(result: ToolProgressInput["result"]): string {
 
 /**
  * Renderiza una llamada de herramienta en estilo compacto tipo Claude Code
- * (sin cajas de fondo), integrando el diff de Go para edit/write.
+ * (sin cajas de fondo), alineada en columna 1 (` <glifo> ` / ` │ ` / ` ╰ `, HCD-104),
+ * con duración viva y preview parcial en streaming e integrando diffs de Go.
  */
 export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	const width = Math.max(30, input.width || 80);
@@ -202,8 +214,9 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	const isRunning = input.isPartial || !input.result;
 	const frameIdx = Math.floor((input.now ?? Date.now()) / 90) % SPINNER_FRAMES.length;
 	const p = painter(input.theme ?? activeTheme);
-	// Conector y separadores son decorativos (dim); duración y pistas informan (muted).
-	const connector = `   ${p.fg("dim", "╰")} `;
+	// Rejilla compartida en columna 1 (HCD-104): │ en intermedias, ╰ en la última/única.
+	const midRail = ` ${p.fg("dim", "│")} `;
+	const endRail = ` ${p.fg("dim", "╰")} `;
 
 	const glyph = isRunning
 		? p.fg("accent", SPINNER_FRAMES[frameIdx])
@@ -213,14 +226,28 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 
 	const title = p.bold(p.fg("toolTitle", capitalizeToolName(input.toolName)));
 	const hint = toolTargetHint(input.toolName, input.args);
-	const dur = !isRunning ? formatDuration(input.result?.durationMs) : "";
+	const dur = isRunning
+		? formatDuration(input.elapsedMs)
+		: formatDuration(input.result?.durationMs);
 
 	let header = ` ${glyph} ${title}`;
 	if (hint) header += ` ${p.fg("muted", clipPlain(hint, Math.max(12, width - 24)))}`;
 	if (dur) header += ` ${p.fg("dim", "·")} ${p.fg("muted", dur)}`;
 
 	const out: string[] = [clipLine(header, width)];
-	if (isRunning) return out;
+	if (isRunning) {
+		const liveMax = input.livePreviewLines ?? resolveToolPreviewLines();
+		const partialText = extractResultText(input.result);
+		if (liveMax > 0 && partialText) {
+			const partialLines = partialText.split("\n");
+			const tail = partialLines.slice(-liveMax);
+			for (let i = 0; i < tail.length; i++) {
+				const prefix = i === tail.length - 1 ? endRail : midRail;
+				out.push(clipLine(`${prefix}${p.fg("toolOutput", tail[i])}`, width));
+			}
+		}
+		return out;
+	}
 
 	const lowName = String(input.toolName || "").toLowerCase();
 	const cachedDiff = input.toolCallId ? getCachedDiff(input.toolCallId) : undefined;
@@ -228,7 +255,7 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 		const diffLines = cachedDiff.split("\n");
 		const visible = input.expanded ? diffLines : diffLines.slice(0, DEFAULT_MAX_LINES + 2);
 		for (let i = 0; i < visible.length; i++) {
-			const prefix = i === 0 ? connector : "     ";
+			const prefix = i === visible.length - 1 ? endRail : midRail;
 			out.push(clipLine(prefix + visible[i], width));
 		}
 		return out;
@@ -239,19 +266,23 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	const lines = rawText.split("\n");
 
 	if (!isError && !input.expanded && lowName === "read") {
-		out.push(clipLine(`${connector}${p.fg("muted", `${lines.length} líneas`)}`, width));
+		out.push(clipLine(`${endRail}${p.fg("muted", `${lines.length} líneas`)}`, width));
 		return out;
 	}
 
 	const maxBody = input.expanded ? Math.min(lines.length, 200) : DEFAULT_PREVIEW_LINES;
 	const bodyTone = isError ? "error" : "toolOutput";
+	const bodyRows: string[] = [];
 	for (let i = 0; i < Math.min(lines.length, maxBody); i++) {
-		const prefix = i === 0 ? connector : "     ";
-		out.push(clipLine(`${prefix}${p.fg(bodyTone, lines[i])}`, width));
+		bodyRows.push(p.fg(bodyTone, lines[i]));
 	}
 	if (lines.length > maxBody) {
 		const more = lines.length - maxBody;
-		out.push(clipLine(`     ${p.fg("muted", `… +${more} líneas más (clic o Ctrl+O para expandir)`)}`, width));
+		bodyRows.push(p.fg("muted", `… +${more} líneas más (clic o Ctrl+O para expandir)`));
+	}
+	for (let i = 0; i < bodyRows.length; i++) {
+		const prefix = i === bodyRows.length - 1 ? endRail : midRail;
+		out.push(clipLine(`${prefix}${bodyRows[i]}`, width));
 	}
 	return out;
 }
@@ -266,49 +297,118 @@ function hasOwnRenderer(component: any): boolean {
 	return typeof def.renderCall === "function" || typeof def.renderResult === "function";
 }
 
+export interface ToolPatchOptions {
+	tickIntervalMs?: number;
+}
+
+export type ToolPatchRestore = (() => void) & {
+	stopAnimations?: () => void;
+};
+
 /**
  * Parchea de forma reversible `ToolExecutionComponent.prototype.render` para
- * eliminar las cajas con fondo y usar `formatToolProgressLines`.
+ * eliminar las cajas con fondo y usar `formatToolProgressLines`, con duración
+ * viva y refresco `this.ui.requestRender()` durante `isPartial` (HCD-104).
  */
-export function installToolProgressPatch(ToolCompClass: any): () => void {
+export function installToolProgressPatch(
+	ToolCompClass: any,
+	options: ToolPatchOptions = {},
+): ToolPatchRestore {
 	const proto = ToolCompClass?.prototype;
 	if (!proto || typeof proto.render !== "function") return () => {};
 	if (proto[PATCH_SYM]) return proto[PATCH_SYM].restore;
 
 	const originalRender = proto.render;
+	const startTimes = new WeakMap<object, number>();
+	const liveTimers = new Map<object, ReturnType<typeof setInterval>>();
+	const tickMs = Math.max(16, Number(options.tickIntervalMs) || 90);
+
+	const stopTimer = (comp: object) => {
+		const timer = liveTimers.get(comp);
+		if (timer !== undefined) {
+			clearInterval(timer);
+			liveTimers.delete(comp);
+		}
+	};
+
+	const stopAll = () => {
+		for (const timer of liveTimers.values()) clearInterval(timer);
+		liveTimers.clear();
+	};
+
 	proto.render = function patchedToolRender(this: any, width: number) {
-		if (this?.hideComponent) return [];
+		if (this?.hideComponent) {
+			stopTimer(this);
+			return [];
+		}
 		// socratica_questions, socratica_review y otras con renderCall/renderResult
 		// propios se ven como las diseñó su extensión (HCD-101).
-		if (hasOwnRenderer(this)) return originalRender.call(this, width);
+		if (hasOwnRenderer(this)) {
+			stopTimer(this);
+			return originalRender.call(this, width);
+		}
 		const content = this.result?.content;
 		if (Array.isArray(content) && content.some((item) => item?.type !== "text")) {
+			stopTimer(this);
 			return originalRender.call(this, width);
 		}
 		if (this.toolName === "edit" && !this.isPartial && this.result?.details?.diff && !getCachedDiff(this.toolCallId)) {
+			stopTimer(this);
 			return originalRender.call(this, width);
 		}
+
+		const isPartial = Boolean(this.isPartial);
+		const isRunning = isPartial || !this.result;
+		const now = Date.now();
+		let elapsedMs: number | undefined;
+		if (isRunning) {
+			let started = startTimes.get(this);
+			if (started === undefined) {
+				started = now;
+				startTimes.set(this, started);
+			}
+			elapsedMs = Math.max(0, now - started);
+			if (!liveTimers.has(this) && typeof this.ui?.requestRender === "function") {
+				const self = this;
+				const timer = setInterval(() => {
+					if (!self.isPartial && self.result) {
+						stopTimer(self);
+						return;
+					}
+					self.ui?.requestRender?.();
+				}, tickMs);
+				(timer as any)?.unref?.();
+				liveTimers.set(this, timer);
+			}
+		} else {
+			stopTimer(this);
+		}
+
 		try {
 			return formatToolProgressLines({
 				toolName: this.toolName,
 				toolCallId: this.toolCallId,
 				args: this.args,
-				isPartial: Boolean(this.isPartial),
+				isPartial,
 				expanded: Boolean(this.expanded),
+				elapsedMs,
 				result: this.result,
 				width,
+				now,
 			});
 		} catch {
 			return originalRender.call(this, width);
 		}
 	};
 
-	const restore = () => {
+	const restore: ToolPatchRestore = () => {
+		stopAll();
 		if (proto.render && proto[PATCH_SYM]?.original === originalRender) {
 			proto.render = originalRender;
 			delete proto[PATCH_SYM];
 		}
 	};
+	restore.stopAnimations = stopAll;
 	proto[PATCH_SYM] = { original: originalRender, restore };
 	return restore;
 }
