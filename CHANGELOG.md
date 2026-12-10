@@ -22,6 +22,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 - `/context` y las ventanas de Socrática pintan su fondo de borde a borde y no dejan recuadros negros sobre el chat al cambiar de paleta (HCD-106).
 - Los diffs en caché y el indicador de trabajo se actualizan al cambiar de tema sin reiniciar Pi (HCD-106).
+- `TestHCD057Glyphs` y `TestHCD057TaskWindow` esperan `muted` en la tarea pendiente y en los indicadores `↑`/`↓`, como decidió HCD-106, y `go test -race ./...` vuelve a pasar (HCD-108).
 
 ## [v1.41.1] - 2026-12-10
 
