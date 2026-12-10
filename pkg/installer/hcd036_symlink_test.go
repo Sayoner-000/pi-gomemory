@@ -135,7 +135,7 @@ func TestHCD036C02(t *testing.T) {
 	}
 	assertLink(t, path, target)
 	obj := jsonKeys(t, target)
-	for _, k := range []string{"propia", "theme", "packages", "skills"} {
+	for _, k := range []string{"propia", "theme", "skills"} {
 		if _, ok := obj[k]; !ok {
 			t.Fatalf("C-02: falta %s en el destino: %s", k, readFile(t, target))
 		}
@@ -330,6 +330,7 @@ func TestHCD036C10(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			opts := installSandbox(t)
 			path := filepath.Join(opts.PiAgentDir, "pi-cc-extensions.json")
+			writeFile(t, path, string(readAsset(t, "config/pi-cc-extensions.json")))
 			if custom {
 				editJSONFile(t, path, func(o map[string]any) { o["miClave"] = true })
 			}

@@ -79,6 +79,17 @@ function ghostLine(line: string, text: string, dim: (s: string) => string): stri
 	return `${line.slice(0, line.length - trailing)} ${dim(ghost)}${" ".repeat(Math.max(0, room - visibleWidth(ghost)))}`;
 }
 
+/**
+ * Estilo de la sugerencia fantasma (HCD-101): `muted` (≥4.5:1 en los 9 temas) en
+ * cursiva, para distinguirla del texto escrito sin caer en `dim`, que no llega
+ * a 3:1 sobre el fondo del input.
+ */
+export function ghostStyle(theme: any): (s: string) => string {
+	if (typeof theme?.fg !== "function") return (s: string) => `\x1b[3m${s}\x1b[23m`;
+	const italic = typeof theme.italic === "function" ? (s: string) => theme.italic(s) : (s: string) => s;
+	return (s: string) => italic(theme.fg("muted", s));
+}
+
 export default function (pi: ExtensionAPI) {
 	let suggestion = "";
 	let pending: AbortController | null = null;
@@ -152,7 +163,7 @@ export default function (pi: ExtensionAPI) {
 
 	function installEditor(ctx: any, current: any) {
 		const ui = ctx.ui;
-		if (typeof ui.theme?.fg === "function") dim = (s: string) => ui.theme.fg("dim", s);
+		if (typeof ui.theme?.fg === "function") dim = ghostStyle(ui.theme);
 		const previous = current;
 		const factory = (tui: any, theme: any, keybindings: any) => {
 			requestRender = () => tui?.requestRender?.();

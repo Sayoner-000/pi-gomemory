@@ -14,16 +14,11 @@ import (
 // dejó de distribuirse. Los casos que necesitaban un segundo paquete usan un
 // probe sintético con las mismas reglas (npmPackageVersion y npmPublished).
 
-// hcd039PinnedProbes devuelve solo los probes reales de los paquetes fijados:
-// los demás ejecutan comandos o consultan GitHub.
+// hcd039PinnedProbes devuelve un probe sintético de paquete fijado con las
+// reglas reales (npmPackageVersion y npmPublished). Desde HCD-097 pi-gomemory
+// no fija paquetes externos en producción, pero conserva la infraestructura.
 func hcd039PinnedProbes(piAgentDir string) []DepProbe {
-	var out []DepProbe
-	for _, p := range DefaultDepProbes("v1.0.0", piAgentDir) {
-		if p.Name == "pi-cc-extensions" {
-			out = append(out, p)
-		}
-	}
-	return out
+	return []DepProbe{hcd039SyntheticProbe(piAgentDir, "pi-cc-extensions", CCExtensionsVersion)}
 }
 
 // hcd039SyntheticProbe es un paquete fijado sintético, con las reglas reales.
@@ -56,6 +51,7 @@ func TestHCD039DepsUnchanged(t *testing.T) {
 	log := filepath.Join(bin, "pi.log")
 	writeExec(t, filepath.Join(bin, "pi"), `echo "$*" >> "`+log+`"`)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	withTestPinnedCC(t)
 
 	// Al día con el pin y npm por encima: no cuenta como actualización.
 	dir := t.TempDir()
@@ -91,6 +87,7 @@ func TestHCD039DepsUnchanged(t *testing.T) {
 // encima del pin, OK si está al día, INFO si lo de encima está rechazado o no
 // hay datos.
 func TestHCD039Doctor(t *testing.T) {
+	withTestPinnedCC(t)
 	t.Setenv("PI_GOMEMORY_NO_UPDATE_CHECK", "")
 	checked := time.Date(2026, 11, 17, 9, 30, 0, 0, time.Local)
 	write := func(t *testing.T, states ...DepState) string {

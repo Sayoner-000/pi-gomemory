@@ -120,17 +120,6 @@ func Catalog() []Component {
 				}
 			},
 		},
-		{
-			Name: "pi-cc-extensions", Kind: KindPackage,
-			probe: func(_ string, piAgentDir string) DepProbe {
-				return DepProbe{
-					Current:   npmPackageVersion(piAgentDir, "pi-cc-extensions"),
-					Latest:    fixedVersion(CCExtensionsVersion),
-					Update:    []string{"pi", "install", CCExtensionsSource},
-					Published: npmPublished("pi-cc-extensions", CCExtensionsVersion),
-				}
-			},
-		},
 	}
 }
 

@@ -24,14 +24,17 @@ func TestHCD011Options(t *testing.T) {
 	var out bytes.Buffer
 
 	opts := installSandbox(t)
+	settings := filepath.Join(opts.PiAgentDir, "settings.json")
 	cc := filepath.Join(opts.PiAgentDir, "pi-cc-extensions.json")
+	// Simula una instalación previa que aún conservaba el pin histórico de pi-cc-extensions.
+	editJSONFile(t, settings, func(o map[string]any) { o["packages"] = []string{CCExtensionsSource} })
+	writeFile(t, cc, string(readAsset(t, "config/pi-cc-extensions.json")))
 	self := filepath.Join(opts.LocalBinDir, "pi-gomemory-setup")
 	writeFile(t, self, "binario")
 	setExecutable(t, self)
 	if err := Uninstall(repoAssets(t), opts, UninstallFlags{Yes: true}, &out); err != nil {
 		t.Fatal(err)
 	}
-	// Desde HCD-085 install solo registra pi-cc-extensions.
 	if len(settingsPackages(t, opts)) != 1 {
 		t.Errorf("sin --packages se tocaron los paquetes: %v", settingsPackages(t, opts))
 	}
@@ -44,9 +47,9 @@ func TestHCD011Options(t *testing.T) {
 
 	opts = installSandbox(t)
 	cc = filepath.Join(opts.PiAgentDir, "pi-cc-extensions.json")
-	settings := filepath.Join(opts.PiAgentDir, "settings.json")
-	writeFile(t, settings, strings.Replace(readFile(t, settings), `"packages": [`, `"packages": [
-    "npm:otro-paquete@1.0.0",`, 1))
+	settings = filepath.Join(opts.PiAgentDir, "settings.json")
+	editJSONFile(t, settings, func(o map[string]any) { o["packages"] = []string{"npm:otro-paquete@1.0.0", CCExtensionsSource} })
+	writeFile(t, cc, string(readAsset(t, "config/pi-cc-extensions.json")))
 	self = filepath.Join(opts.LocalBinDir, "pi-gomemory-setup")
 	writeFile(t, self, "binario")
 	setExecutable(t, self)

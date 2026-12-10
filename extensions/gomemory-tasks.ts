@@ -33,6 +33,43 @@ interface Unit {
 	tasks: Task[];
 }
 
+export const HCD_STATE_KEY = Symbol.for("pi-gomemory.hcd");
+export interface SharedHcdUnit {
+	unitId: string;
+	stage: string;
+}
+export interface SharedHcdState {
+	unit: SharedHcdUnit | null;
+	subscribe(listener: () => void): () => void;
+	set(next: SharedHcdUnit | null): void;
+}
+function sharedHcdState(): SharedHcdState {
+	const g = globalThis as any;
+	if (!g[HCD_STATE_KEY]) {
+		const listeners = new Set<() => void>();
+		const state: SharedHcdState = {
+			unit: null,
+			subscribe(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			set(next) {
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage) return;
+				state.unit = next ? { unitId: next.unitId, stage: next.stage } : null;
+				for (const l of listeners) {
+					try {
+						l();
+					} catch {
+						// un suscriptor roto no impide actualizar la unidad HCD
+					}
+				}
+			},
+		};
+		g[HCD_STATE_KEY] = state;
+	}
+	return g[HCD_STATE_KEY];
+}
+
 const WIDGET = "gomemory-tasks";
 const MAX_TEXT = 90;
 const MAX_CALL_LABEL = 72;
@@ -93,18 +130,19 @@ const HEARTBEAT_MS = 10_000;
 
 /**
  * Círculo que se llena (HCD-057, Q5): ○ pendiente → parpadea ●/○ en curso (HCD-060) → ● verificada;
- * ↻ verificada pero caducada (hay que volver a verificar, HCD-068); ✗ fallida.
+ * ◇ verificada pero caducada (hay que volver a verificar, HCD-068); × fallida.
  * Con gomemory ≥ 2.59.0 (HCD-079, Regla A) una caducada cuenta como progreso mientras
- * el motor sigue en `implement`: ● atenuado, sin alerta; solo en verify/close es ↻ warning.
+ * el motor sigue en `implement`: ● atenuado, sin alerta; solo en verify/close es ◇ warning.
+ * HCD-101: ↻ y ✗ no existen en JetBrainsMono ni FiraCode Nerd Font; ◇ y × sí.
  */
 function taskVisual(status: string, active: boolean, now: number, stage = ""): { glyph: string; tone: LineTone } {
 	if (status === "verified") return { glyph: "●", tone: "success" };
 	if (active) return { glyph: TASK_FRAMES[Math.floor(now / TASK_FRAME_MS) % TASK_FRAMES.length], tone: "accent" };
-	if (status === "failed" || status === "red") return { glyph: "✗", tone: "error" };
+	if (status === "failed" || status === "red") return { glyph: "×", tone: "error" };
 	// Tenía evidencia y caducó. `stale` (gomemory ≥ 2.57) es progreso durante implement;
 	// `unverified` (motores anteriores, sin Regla A) sigue siendo alerta.
 	if (status === "stale" && stage === "implement") return { glyph: "●", tone: "dim" };
-	if (status === "stale" || status === "unverified") return { glyph: "↻", tone: "warning" };
+	if (status === "stale" || status === "unverified") return { glyph: "◇", tone: "warning" };
 	return { glyph: "○", tone: "dim" };
 }
 
@@ -138,7 +176,7 @@ function formatDurationMs(ms: number): string {
 
 function callVisual(status: TaskCallEntry["status"], now: number): { glyph: string; tone: LineTone } {
 	if (status === "running") return { glyph: spinner(now), tone: "accent" };
-	if (status === "error") return { glyph: "✗", tone: "error" };
+	if (status === "error") return { glyph: "×", tone: "error" };
 	return { glyph: "✓", tone: "success" };
 }
 
@@ -949,14 +987,18 @@ export default function (pi: ExtensionAPI) {
 		busy = true;
 		try {
 			let nextUnit: Unit | null = null;
+			let activeHcd: SharedHcdUnit | null = null;
 			if (visible && !disposed) {
 				try {
 					const r = await pi.exec("mem", ["hcd", "show", "--json"], { cwd: ctx.cwd, timeout: 5000 });
 					if (disposed || epoch !== sessionEpoch) return;
 					if (r.code === 0 && visible) {
 						const parsed = JSON.parse(r.stdout ?? "");
-						if (parsed?.ok && parsed.unit_id && parsed.state === "active" && Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
-							nextUnit = parsed;
+						if (parsed?.ok && parsed.unit_id && parsed.state === "active") {
+							activeHcd = { unitId: String(parsed.unit_id), stage: String(parsed.stage ?? "") };
+							if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
+								nextUnit = parsed;
+							}
 						}
 					}
 				} catch {
@@ -964,6 +1006,7 @@ export default function (pi: ExtensionAPI) {
 				}
 			}
 			if (disposed || epoch !== sessionEpoch) return;
+			if (visible) sharedHcdState().set(activeHcd);
 			currentUnit = visible ? nextUnit : null;
 			if (visible) tracker.syncUnit(currentUnit);
 			syncWidget(ctx);
@@ -1115,6 +1158,7 @@ export default function (pi: ExtensionAPI) {
 		sessionEpoch++;
 		pendingCtx = null;
 		currentUnit = null;
+		sharedHcdState().set(null);
 		stopPolling();
 		mounted = false;
 		requestWidgetRender = null;

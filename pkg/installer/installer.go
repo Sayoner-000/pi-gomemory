@@ -217,9 +217,12 @@ func InstallAllWithFlags(assets fs.FS, opts *Options, flags InstallFlags) error 
 		return fmt.Errorf("paso Retirar Antigravity: %w", err)
 	}
 
-	fmt.Printf("%s==> [5/9] Instalando paquete TUI Claude Code Style (pi-cc-extensions)...%s\n", ColorCyan, ColorReset)
-	if err := InstallCCExtensions(assets, opts.PiAgentDir); err != nil {
-		return fmt.Errorf("paso Plugin CC Extensions: %w", err)
+	// HCD-097 (Q3): pi-cc-extensions ya no se instala; se retira de forma
+	// transparente cualquier pin que dejaron versiones anteriores para que el
+	// pie propio de pi-gomemory opere sin paquetes externos.
+	fmt.Printf("%s==> [5/9] Retirando el paquete externo pi-cc-extensions...%s\n", ColorCyan, ColorReset)
+	if err := RetireCCExtensionsPackage(opts.PiAgentDir, os.Stdout); err != nil {
+		return fmt.Errorf("paso Retirar pi-cc-extensions: %w", err)
 	}
 
 	fmt.Printf("%s==> [6/9] Reuniendo skills de gomemory, de skills.sh (%s) y del anfitrión en %s...%s\n", ColorCyan, strings.Join(externalSkillNames(), ", "), SkillRepoSetting, ColorReset)

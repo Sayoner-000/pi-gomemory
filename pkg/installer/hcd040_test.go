@@ -12,7 +12,7 @@ import (
 // Reproductor de H-01 de la ACR/ADM 2026-11-17 (docs/audits/2026-11-17-acr-adm-repro_test.go.txt).
 // Desde HCD-085 el paquete fijado de la prueba es pi-cc-extensions.
 func TestACRADM01NewPinOverridesOldCache(t *testing.T) {
-	t.Parallel()
+	withTestPinnedCC(t)
 
 	p := filepath.Join(t.TempDir(), "cache.json")
 	b, _ := json.Marshal(depsCache{CheckedAt: time.Now(), Deps: []DepState{{Name: "pi-cc-extensions", Current: "1.0.16", Latest: "1.0.16"}}})
@@ -30,7 +30,7 @@ func TestACRADM01NewPinOverridesOldCache(t *testing.T) {
 // ofrece exactamente el pin compilado, no lo que diga la caché, y los demás
 // componentes siguen usando la latest guardada.
 func TestHCD040StaleCacheOffersNewPin(t *testing.T) {
-	t.Parallel()
+	withTestPinnedCC(t)
 
 	probe := func(name, current, source string) DepProbe {
 		return DepProbe{Name: name, Current: fixedVersion(current), Update: []string{"pi", "install", source}}
@@ -121,10 +121,9 @@ func TestHCD040HistoricPins(t *testing.T) {
 	if !strings.Contains(settings, "npm:pi-antigravity@0.13.0") || strings.Contains(calls, "remove") {
 		t.Errorf("una versión que pi-gomemory nunca fijó se conserva sin pi remove:\n%s\n%s", settings, calls)
 	}
-	for _, src := range historicPinnedSources() {
-		if src == CCExtensionsSource {
-			t.Errorf("el pin actual no es histórico: %s", src)
-		}
+	// Desde HCD-097 (Q3) también 1.0.26 es un pin histórico para retirarlo en install/uninstall.
+	if !isHistoricPin("pi-cc-extensions", CCExtensionsSource) {
+		t.Errorf("HCD-097: %s debe estar en historicPins para retirarlo automáticamente", CCExtensionsSource)
 	}
 }
 

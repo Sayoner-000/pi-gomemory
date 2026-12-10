@@ -31,7 +31,7 @@ export const GLYPHS_UNICODE: GlyphSet = {
 	mcpActive: "●",
 	mcpInactive: "○",
 	ok: "✓",
-	fail: "✗",
+	fail: "×",
 	warn: "⚠",
 	running: "●",
 	pending: "○",

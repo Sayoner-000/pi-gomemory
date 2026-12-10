@@ -18,6 +18,7 @@ import (
 	"golang.org/x/term"
 
 	"pi-gomemory/pkg/installer"
+	"pi-gomemory/pkg/tui"
 )
 
 // version se inyecta al compilar con -ldflags "-X main.version=vX.Y.Z".
@@ -139,11 +140,11 @@ func main() {
 			os.Exit(2)
 		}
 	case "plugin":
-		if err := installer.InstallCCExtensions(EmbeddedAssets, opts.PiAgentDir); err != nil {
-			fmt.Fprintf(os.Stderr, "Error configurando pi-cc-extensions: %v\n", err)
+		if err := installer.RetireCCExtensionsPackage(opts.PiAgentDir, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error retirando pi-cc-extensions: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("✓ Plugin pi-cc-extensions configurado en Pi.")
+		fmt.Println("✓ Paquete externo pi-cc-extensions retirado (pi-gomemory usa su pie propio).")
 	case "skills", "skills-sync":
 		if code := runSkillsSync(opts, cmd, os.Args[2:], os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
@@ -162,6 +163,18 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Println("✓ Launcher pi-gomemory instalado.")
+	case "render-context":
+		if code := tui.RunRenderContext(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
+	case "render-diff":
+		if code := tui.RunRenderDiff(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
+	case "render-mermaid":
+		if code := tui.RunRenderMermaid(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
 	case "version", "-v", "--version":
 		fmt.Println(version)
 	case "deps-refresh":
