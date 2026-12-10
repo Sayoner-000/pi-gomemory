@@ -396,9 +396,9 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 		const weekTot = sumBucket(cu.week);
 		const allTot = sumBucket(cu.total);
 
-		const rowToday = `  ${theme.fg("muted", "Hoy   ")} ${theme.fg("accent", formatCompactNumber(todayTot).padStart(6, " "))} ${theme.fg("muted", "tok")} ${theme.fg("dim", `(${cu.today.messages || 0}m)`)}`;
-		const rowWeek = `  ${theme.fg("muted", "Semana")} ${theme.fg("accent", formatCompactNumber(weekTot).padStart(6, " "))} ${theme.fg("muted", "tok")} ${theme.fg("dim", `(${cu.week.messages || 0}m)`)}`;
-		const rowTotal = `  ${theme.fg("muted", "Total ")} ${theme.fg("accent", formatCompactNumber(allTot).padStart(6, " "))} ${theme.fg("muted", "tok")}`;
+		const rowToday = `  ${theme.fg("muted", "Hoy:   ")} ${theme.fg("accent", formatCompactNumber(todayTot).padStart(6, " "))} ${theme.fg("muted", "tok")} ${theme.fg("dim", `(${cu.today.messages || 0}m)`)}`;
+		const rowWeek = `  ${theme.fg("muted", "Semana:")} ${theme.fg("accent", formatCompactNumber(weekTot).padStart(6, " "))} ${theme.fg("muted", "tok")} ${theme.fg("dim", `(${cu.week.messages || 0}m)`)}`;
+		const rowTotal = `  ${theme.fg("muted", "Total: ")} ${theme.fg("accent", formatCompactNumber(allTot).padStart(6, " "))} ${theme.fg("muted", "tok")}`;
 
 		lines.push(border("│") + padLine(rowToday) + border("│"));
 		lines.push(border("│") + padLine(rowWeek) + border("│"));

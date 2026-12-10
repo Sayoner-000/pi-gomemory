@@ -93,7 +93,7 @@ test('HCD-105 sidebar: fondo del tema de borde a borde, Claude Code Usage colore
 	// 3. Claude Code Usage: ninguna etiqueta queda sin envolver en token de tema
 	const weekRow = lines.find((l) => strip(l).includes('Semana') && strip(l).includes('121.1M'));
 	assert.ok(weekRow, 'debe existir la fila Semana de Claude Code Usage');
-	assert.ok(weekRow.includes(`${SGR.muted}Semana\x1b[39m`), 'etiqueta Semana debe usar token muted del tema');
+	assert.ok(weekRow.includes(`${SGR.muted}Semana:\x1b[39m`), 'etiqueta Semana: debe usar token muted del tema');
 	assert.ok(!strip(weekRow).includes('…'), `la fila Semana no debe truncarse en 36 cols: ${strip(weekRow)}`);
 
 	// 4. La línea de ayuda inferior no debe truncarse en 36 cols
