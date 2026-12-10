@@ -50,7 +50,8 @@ const ctx = {
 };
 registerSuggest(fakePi);
 const plain = (s) => s.replace(/<\/?[a-z]+>/g, "").replace(/\x1b\[[0-9;]*m/g, "");
-const ghostOf = (ed) => { const l = ed.render(60)[1] ?? ""; return l.match(/<dim>(.*?)<\/dim>/)?.[1] ?? ""; };
+// HCD-101: la sugerencia usa muted (≥4.5:1 en los 9 temas); dim no llega a 3:1 sobre el input.
+const ghostOf = (ed) => { const l = ed.render(60)[1] ?? ""; return l.match(/<muted>(.*?)<\/muted>/)?.[1] ?? ""; };
 `
 
 // HCD-057 tarea 9: gomemory-suggest.ts se instala con las demás extensiones y

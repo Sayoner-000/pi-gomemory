@@ -27,7 +27,7 @@ curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/instal
 Desde v1.26.0 el script no lleva una versión fija. Lee la etiqueta de la redirección de `https://github.com/Sayoner-000/pi-gomemory/releases/latest` y verifica el binario con `SHA256SUMS`, como antes. Para instalar una versión concreta:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | PI_GOMEMORY_VERSION=v1.39.1 bash
+curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | PI_GOMEMORY_VERSION=v1.40.0 bash
 ```
 
 Si la etiqueta no se puede resolver, el script se detiene y sugiere `PI_GOMEMORY_VERSION`. Al compilar desde el código fuente no consulta la red.
@@ -76,22 +76,22 @@ El comando compila `bin/pi-gomemory-setup` sin símbolos de depuración (`-ldfla
 Los binarios de cada versión se publican en [GitHub Releases](https://github.com/Sayoner-000/pi-gomemory/releases):
 
 1. Descarga el archivo `.tar.gz` para tu sistema y `SHA256SUMS`:
-   * `pi-gomemory-setup_v1.39.1_darwin_arm64.tar.gz` (Apple Silicon)
-   * `pi-gomemory-setup_v1.39.1_darwin_amd64.tar.gz` (Intel Mac)
-   * `pi-gomemory-setup_v1.39.1_linux_amd64.tar.gz` (Linux x86_64)
-   * `pi-gomemory-setup_v1.39.1_linux_arm64.tar.gz` (Linux ARM64)
+   * `pi-gomemory-setup_v1.40.0_darwin_arm64.tar.gz` (Apple Silicon)
+   * `pi-gomemory-setup_v1.40.0_darwin_amd64.tar.gz` (Intel Mac)
+   * `pi-gomemory-setup_v1.40.0_linux_amd64.tar.gz` (Linux x86_64)
+   * `pi-gomemory-setup_v1.40.0_linux_arm64.tar.gz` (Linux ARM64)
 
 2. Verifica la suma, extrae el binario y muévelo a tu carpeta de ejecutables:
 
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf pi-gomemory-setup_v1.39.1_darwin_arm64.tar.gz
+tar -xzf pi-gomemory-setup_v1.40.0_darwin_arm64.tar.gz
 mkdir -p ~/.local/bin
 mv pi-gomemory-setup ~/.local/bin/
 pi-gomemory-setup install
 ```
 
-Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.39.1` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
+Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.40.0` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
 
 Desde `v1.39.0`, `install` y `update` abren un asistente visual interactivo en terminal para elegir paleta de tema con vista previa en vivo, estilo de glifos (`auto`, `nerd`, `unicode`), Nerd Fonts embebidas, herramientas y servidores MCP. En ejecuciones desatendidas puedes pasar `--yes` o `--no-wizard`, junto con `--theme=<paleta>`, `--glyphs=<auto|nerd|unicode>`, `--fonts` o `--no-fonts`.
 
@@ -137,7 +137,7 @@ Desde v1.35.0 una instalación de `mem` sin marcas de procedencia no tiene prior
 
 ## Actualización
 
-En cada arranque, el launcher `pi-gomemory` comprueba pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y `pi-cc-extensions`. La consulta corre en segundo plano, vuelve a la red como mucho una vez por hora, y el aviso usa la última versión publicada según la consulta anterior, comparada con la que tienes instalada en ese momento. Una release nueva se anuncia, como mucho, una hora después de publicarse. En una terminal interactiva pregunta si quieres actualizar (10 s; sin respuesta, no actualiza).
+En cada arranque, el launcher `pi-gomemory` comprueba pi-gomemory, `pi`, `mem`, `codegraph` y `herdr` (`pi-cc-extensions` salió del catálogo en HCD-097). La consulta corre en segundo plano, vuelve a la red como mucho una vez por hora, y el aviso usa la última versión publicada según la consulta anterior, comparada con la que tienes instalada en ese momento. Una release nueva se anuncia, como mucho, una hora después de publicarse. En una terminal interactiva pregunta si quieres actualizar (10 s; sin respuesta, no actualiza).
 
 Dentro de Pi, el pie muestra `↑ actualizaciones disponibles` abajo a la derecha mientras haya algo desactualizado; con `/tokens` apagado, el aviso pasa al pie por defecto de Pi. Solo informa: para instalar, responde a la pregunta del launcher, ejecuta `deps-update` o usa `/componentes`. Este comando muestra cada componente con su versión instalada y la publicada, deja marcar o desmarcar las herramientas opcionales y ejecuta `sync` con lo marcado (plazo de 60 minutos). Si se actualizó `pi`, te pide reiniciar Pi.
 
@@ -187,7 +187,7 @@ Nunca toca la memoria de gomemory (`mem`, su base de datos, `.gomemory/` ni `hcd
 | `--dry-run` | Lista el plan sin escribir nada. |
 | `--yes` | Omite la confirmación. Sin terminal interactiva es obligatoria. |
 | `--verbose` | Imprime cada acción y la guarda en `~/.pi-gomemory/uninstall.log`. |
-| `--packages` | Quita también `pi-cc-extensions` en su versión fijada, las entradas de `pi-antigravity` que escribieron versiones anteriores y `pi-cc-extensions.json` si no lo personalizaste. |
+| `--packages` | Quita también las entradas de `pi-cc-extensions` y `pi-antigravity` que fijaron versiones anteriores y `pi-cc-extensions.json` si no lo personalizaste. Desde HCD-097, `install` y `update` ya retiran `pi-cc-extensions` por su cuenta. |
 | `--self` | Borra también el binario `pi-gomemory-setup` si está en la carpeta de instalación. |
 
 Tras desinstalar queda la marca `~/.pi-gomemory/uninstalled`: un launcher que siga instalado ya no reinstala skills al arrancar, y `pi-gomemory-setup doctor` muestra «pi-gomemory no instalado». `install` retira la marca.
@@ -213,7 +213,7 @@ Deberías ver una salida como esta:
   ✓ Tema gomemory en Pi              /Users/usuario/.pi/agent/themes/gomemory.json
   ✓ MCP gomemory                     conectado
   ✓ MCP codegraph                    conectado
-  ✓ Claude Code TUI (pi-cc-extensions) activo (diffs, summaries, /context)
+  ✓ Banner gomemory                 cabecera gomemory activa
   ✓ Skills gomemory en Pi            22 skills cargadas
   ✓ TUI Status Bar & Tokens          extensión gomemory-status activa
   ✓ Launcher Herdr (pi-gomemory)     /Users/usuario/.local/bin/pi-gomemory

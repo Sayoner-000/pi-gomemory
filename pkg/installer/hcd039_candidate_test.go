@@ -74,6 +74,7 @@ func hcd039TarballServer(t *testing.T, data []byte) string {
 // Tarea 8 (C-12, C-14): validateCandidate toma dist.tarball y dist.integrity
 // del registro, valida el formato de PINS_CANDIDATE y aplica los contratos.
 func TestHCD039ValidateCandidate(t *testing.T) {
+	withTestPinnedCC(t)
 	root := t.TempDir()
 	oldRoot := candidateTempRoot
 	candidateTempRoot = root

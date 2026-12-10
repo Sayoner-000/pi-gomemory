@@ -115,10 +115,18 @@ exit 0`)
 	}
 }
 
+func withTestPinnedCC(t *testing.T) {
+	t.Helper()
+	prev := pinnedPackagesList
+	pinnedPackagesList = []PinnedPackage{{"pi-cc-extensions", CCExtensionsVersion}}
+	t.Cleanup(func() { pinnedPackagesList = prev })
+}
+
 // Tarea 4 (C-01, C-02, C-03, C-11): el informe de pins-check falla ante un pin
 // atrasado o un error de npm, salvo que se acepte con allowStale, y en ese caso
 // deja en la salida lo que se aceptó.
 func TestHCD039PinsCheckReport(t *testing.T) {
+	withTestPinnedCC(t)
 	join := func(lines []string) string { return strings.Join(lines, "\n") }
 	// Desde HCD-085 pi-cc-extensions es el único paquete fijado.
 	hcd039Registry(t, map[string]string{"pi-cc-extensions": hcd039Doc(CCExtensionsVersion, "99.0.0")})
@@ -206,8 +214,8 @@ func TestHCD039Rejected(t *testing.T) {
 	for _, p := range PinnedPackages() {
 		pinned[p.Name] = true
 	}
-	// HCD-085: pi-antigravity ya no se fija.
-	if pinned["pi-antigravity"] || !pinned["pi-cc-extensions"] || len(pinned) != 1 {
+	// HCD-085 y HCD-097: ni pi-antigravity ni pi-cc-extensions se fijan ya.
+	if pinned["pi-antigravity"] || pinned["pi-cc-extensions"] || len(pinned) != 0 {
 		t.Fatalf("PinnedPackages = %+v", PinnedPackages())
 	}
 	for _, r := range RejectedVersions {

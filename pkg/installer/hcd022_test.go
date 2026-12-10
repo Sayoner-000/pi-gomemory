@@ -69,7 +69,7 @@ const line = comp.render(200).join("");
 const fails = [];
 const emoji = line.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{231A}-\u{23FF}\u{2B00}-\u{2BFF}]/gu) || [];
 if (emoji.length) fails.push("la barra inferior usa emoji: " + [...new Set(emoji)].join(" "));
-if (!/5\.0k/.test(line)) fails.push("debe seguir mostrando las lecturas de caché");
+if (!/caché 81%/.test(line)) fails.push("debe seguir mostrando el acierto de caché");
 if (!/high/.test(line)) fails.push("debe seguir mostrando el nivel de thinking");
 console.log(fails.length ? "FAIL " + fails.join(" | ") + " :: " + line : "PASS");
 `)

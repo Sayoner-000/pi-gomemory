@@ -200,29 +200,31 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 		}
 	}
 
-	// 5. Plugin pi-cc-extensions
-	cfgCC := filepath.Join(piAgentDir, "pi-cc-extensions.json")
-	if _, err := os.Stat(cfgCC); err == nil {
-		items = append(items, CheckItem{
-			Name:    "Claude Code TUI (pi-cc-extensions)",
-			Status:  "OK",
-			Details: "activo (diffs, summaries, /context)",
-		})
-	} else {
-		items = append(items, CheckItem{
-			Name:    "Claude Code TUI (pi-cc-extensions)",
-			Status:  "WARN",
-			Details: "no configurado",
-		})
+	// 5. Plugin pi-cc-extensions (retirado en HCD-097 Q3)
+	if data, err := os.ReadFile(settingsPath); err == nil {
+		var s map[string]any
+		_ = json.Unmarshal(data, &s)
+		pkgs, _ := s["packages"].([]any)
+		for _, p := range pkgs {
+			if str, ok := p.(string); ok && npmPackageName(mustJSON(str)) == "pi-cc-extensions" {
+				items = append(items, CheckItem{
+					Name:    "Plugin pi-cc-extensions",
+					Status:  "WARN",
+					Details: str + " sigue en settings.json; pi-gomemory ya usa su pie propio: pi remove " + str,
+				})
+				break
+			}
+		}
 	}
 
-	// 5b. Banner gomemory: pi-cc-extensions lo sustituye si su cabecera está activa.
+	// 5b. Banner gomemory: avisa si un pi-cc-extensions.json manual dejó showStartupHeader=true.
 	banner := CheckItem{Name: "Banner gomemory", Status: "OK", Details: "cabecera gomemory activa"}
-	if cc, err := readJSONObject(cfgCC); err == nil {
+	if cc, err := readJSONObject(filepath.Join(piAgentDir, "pi-cc-extensions.json")); err == nil {
 		var show bool
 		if raw, ok := cc["showStartupHeader"]; ok && json.Unmarshal(raw, &show) == nil && show {
 			banner.Status = "WARN"
-			banner.Details = "showStartupHeader=true en pi-cc-extensions.json tapa el banner; ejecuta pi-gomemory-setup install"
+			// HCD-103: desde HCD-097 install no toca este archivo si el paquete lo instaló la persona.
+			banner.Details = "showStartupHeader=true en pi-cc-extensions.json tapa el banner; ponlo en false o retira el paquete con pi remove"
 		}
 	}
 	items = append(items, banner)

@@ -5,17 +5,367 @@
  * (estilo claude-token-usage de Sayoner-000) adaptada al ecosistema de Pi.
  */
 
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { promisify } from "node:util";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 
-type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string };
-let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "" };
+const execFileAsync = promisify(execFile);
+
+export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string };
+let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "", folder: "", hcd: "◆" };
 void import("./gomemory-glyphs.ts")
 	.then((m) => {
 		if (typeof m?.resolveGlyphs === "function") activeGlyphs = m.resolveGlyphs();
 	})
 	.catch(() => {});
+
+export interface FooterTheme {
+	fg(role: string, text: string): string;
+	style?(text: string, opts: { fg?: string; bold?: boolean }): string;
+}
+
+export interface FooterHcdInfo {
+	unitId: string;
+	stage: string;
+}
+
+export const HCD_STATE_KEY = Symbol.for("pi-gomemory.hcd");
+const PLAN_STATE_KEY = Symbol.for("pi-gomemory.plan");
+
+export interface SharedHcdState {
+	unit: FooterHcdInfo | null;
+	subscribe(listener: () => void): () => void;
+	set(next: FooterHcdInfo | null): void;
+}
+
+export function hcdState(): SharedHcdState {
+	const g = globalThis as any;
+	if (!g[HCD_STATE_KEY]) {
+		const listeners = new Set<() => void>();
+		const state: SharedHcdState = {
+			unit: null,
+			subscribe(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			set(next) {
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage) return;
+				state.unit = next ? { unitId: next.unitId, stage: next.stage } : null;
+				for (const l of listeners) {
+					try {
+						l();
+					} catch {
+						// un suscriptor roto no impide actualizar el pie
+					}
+				}
+			},
+		};
+		g[HCD_STATE_KEY] = state;
+	}
+	return g[HCD_STATE_KEY];
+}
+
+function readConfiguredMcpCount(agentDir?: string): number {
+	const dir = agentDir || process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
+	try {
+		const data = JSON.parse(readFileSync(join(dir, "mcp.json"), "utf8"));
+		const servers = data?.mcpServers;
+		if (!servers || typeof servers !== "object") return 0;
+		let count = 0;
+		for (const cfg of Object.values(servers)) {
+			if (cfg && typeof cfg === "object" && (cfg as any).enabled === false) continue;
+			count++;
+		}
+		return count;
+	} catch {
+		return 0;
+	}
+}
+
+export interface FooterLine1Data {
+	currentContextTokens: number;
+	contextLimit: number;
+	input: number;
+	output: number;
+	cacheRead: number;
+	cost: number;
+	usingSubscription?: boolean;
+	modelLabel: string;
+	thinkingLevel?: string;
+	hcd?: FooterHcdInfo | null;
+}
+
+const EFFORT_SYMBOL: Record<string, string> = {
+	minimal: "○",
+	low: "◎",
+	medium: "◶",
+	high: "◕",
+	xhigh: "◉",
+	max: "●",
+};
+
+export function formatCompactTokens(n: number): string {
+	if (!Number.isFinite(n) || n <= 0) return "0";
+	if (n < 1000) return `${Math.round(n)}`;
+	if (n < 1_000_000) return `${(n / 1000).toFixed(1)}k`;
+	return `${(n / 1_000_000).toFixed(2)}M`;
+}
+
+function styled(theme: FooterTheme, text: string, fg: string, bold = false): string {
+	if (typeof theme.style === "function") return theme.style(text, { fg, bold });
+	return theme.fg(fg, text);
+}
+
+function joinFooterSides(left: string, right: string, width: number): string {
+	const safeW = Math.max(1, width);
+	if (!right) return truncateToWidth(left, safeW, "…");
+	if (!left) return truncateToWidth(right, safeW, "…");
+	const leftLen = visibleWidth(left);
+	const rightLen = visibleWidth(right);
+	if (leftLen + 2 + rightLen <= safeW) {
+		return left + " ".repeat(safeW - leftLen - rightLen) + right;
+	}
+	return truncateToWidth(`${left}  ${right}`, safeW, "…");
+}
+
+/**
+ * Línea 1 del pie propio de pi-gomemory (HCD-097), alineada con agy-gomemory/DESIGN.md:
+ * izquierda: `<glifo> mem  ━─── % (usado/límite) │ ↑in ↓out [· caché XX%] [│ $coste [sub]]`
+ * derecha:   `[◆ HCD-NNN stage · ]modelo [◔ thinking]`
+ */
+export function renderFooterLine1(
+	data: FooterLine1Data,
+	width: number,
+	theme: FooterTheme,
+	glyphs: StatusGlyphs = activeGlyphs,
+): string {
+	const limit = data.contextLimit > 0 ? data.contextLimit : 200_000;
+	const current = Math.max(0, data.currentContextTokens || 0);
+	const ratio = Math.min(1, Math.max(0, current / limit));
+	const pct = Math.round(ratio * 100);
+
+	const barLen = width >= 100 ? 12 : width >= 80 ? 10 : 8;
+	const filled = Math.min(barLen, Math.max(current > 0 ? 1 : 0, Math.round(ratio * barLen)));
+	const barRole: "accent" | "warning" | "error" = ratio >= 0.8 ? "error" : ratio >= 0.5 ? "warning" : "accent";
+	const bar =
+		(filled > 0 ? theme.fg(barRole, "━".repeat(filled)) : "") +
+		(barLen - filled > 0 ? theme.fg("dim", "─".repeat(barLen - filled)) : "");
+
+	const brandGlyph = glyphs.brand || "◆";
+	const brand = styled(theme, `${brandGlyph} mem`, "accent", true);
+	const pctStyled = styled(theme, `${pct}%`, barRole, true);
+	const windowText = theme.fg("muted", `(${formatCompactTokens(current)}/${formatCompactTokens(limit)})`);
+	const sep = theme.fg("dim", " │ ");
+	const dot = theme.fg("dim", " · ");
+
+	const tokParts: string[] = [
+		theme.fg("muted", `↑${formatCompactTokens(data.input)} ↓${formatCompactTokens(data.output)}`),
+	];
+	if (data.cacheRead > 0) {
+		const denom = Math.max(0, data.input) + data.cacheRead;
+		const cachePct = denom > 0 ? Math.min(100, Math.round((data.cacheRead / denom) * 100)) : 0;
+		tokParts.push(theme.fg("muted", `caché ${cachePct}%`));
+	}
+
+	let left = `${brand}  ${bar} ${pctStyled} ${windowText}${sep}${tokParts.join(dot)}`;
+	if (data.cost > 0 || data.usingSubscription) {
+		const costStr = styled(theme, `$${data.cost.toFixed(2)}`, data.cost > 0 ? "warning" : "muted");
+		const subStr = data.usingSubscription ? theme.fg("warning", " sub") : "";
+		left += `${sep}${costStr}${subStr}`;
+	}
+
+	const rightParts: string[] = [];
+	if (data.hcd?.unitId) {
+		const hcdGlyph = glyphs.hcd || "◆";
+		const stage = data.hcd.stage ? ` ${theme.fg("muted", data.hcd.stage)}` : "";
+		rightParts.push(`${styled(theme, `${hcdGlyph} ${data.hcd.unitId}`, "accent", true)}${stage}`);
+	}
+	const modelText = theme.fg("muted", data.modelLabel || "default");
+	const level = data.thinkingLevel && data.thinkingLevel !== "off" ? data.thinkingLevel : "";
+	const effort = level ? ` ${theme.fg("accent", `${EFFORT_SYMBOL[level] ?? "◶"} ${level}`)}` : "";
+	rightParts.push(`${modelText}${effort}`);
+
+	return joinFooterSides(left, rightParts.join(dot), width);
+}
+
+export interface GitWorkingStats {
+	add: number;
+	del: number;
+	status?: string;
+}
+
+const GIT_CONFLICT_CODES = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+
+export function parseGitNumstat(stdout: string): { add: number; del: number } {
+	let add = 0;
+	let del = 0;
+	for (const line of String(stdout ?? "").split("\n")) {
+		const m = /^(\d+)\s+(\d+)/.exec(line);
+		if (m) {
+			add += Number(m[1]);
+			del += Number(m[2]);
+		}
+	}
+	return { add, del };
+}
+
+export function parseGitPorcelainStatus(stdout: string): string | undefined {
+	let conflicted = false;
+	let modified = false;
+	let untracked = false;
+	let ahead: number | undefined;
+	let behind: number | undefined;
+	for (const line of String(stdout ?? "").split("\n")) {
+		if (line.startsWith("## ")) {
+			ahead = Number(/ahead (\d+)/.exec(line)?.[1]) || undefined;
+			behind = Number(/behind (\d+)/.exec(line)?.[1]) || undefined;
+			continue;
+		}
+		const code = line.slice(0, 2);
+		if (code === "??") untracked = true;
+		else if (GIT_CONFLICT_CODES.has(code)) {
+			conflicted = true;
+			modified = true;
+		} else if (line.trim()) {
+			modified = true;
+		}
+	}
+	let status = "";
+	if (conflicted) status += "=";
+	if (modified) status += "!";
+	if (untracked) status += "?";
+	if (ahead) status += `↑${ahead}`;
+	if (behind) status += `↓${behind}`;
+	return status || undefined;
+}
+
+export type GitRunner = (args: string[], signal?: AbortSignal) => Promise<string>;
+
+export async function readGitWorkingStats(
+	cwd: string,
+	runner?: GitRunner,
+	signal?: AbortSignal,
+): Promise<GitWorkingStats | undefined> {
+	const run: GitRunner =
+		runner ??
+		(async (args, sig) => {
+			const { stdout } = await execFileAsync("git", args, {
+				cwd,
+				timeout: 2000,
+				maxBuffer: 8 * 1024 * 1024,
+				signal: sig,
+			});
+			return stdout;
+		});
+	try {
+		const [numstat, statusOut] = await Promise.all([
+			run(["--no-optional-locks", "diff-index", "-M", "--numstat", "HEAD", "--"], signal),
+			run(["--no-optional-locks", "status", "--porcelain", "--branch"], signal).catch(() => ""),
+		]);
+		if (signal?.aborted) return undefined;
+		const { add, del } = parseGitNumstat(numstat);
+		const status = parseGitPorcelainStatus(statusOut);
+		return status ? { add, del, status } : { add, del };
+	} catch {
+		return undefined;
+	}
+}
+
+export interface FooterLine2Data {
+	cwdLabel: string;
+	gitBranch?: string;
+	gitStats?: GitWorkingStats | null;
+	mcpCount?: number;
+	version?: string;
+	planStatus?: string;
+	updatesAvailable?: boolean;
+	extraStatuses?: string[];
+}
+
+const HAS_ANSI_RE = /\x1b\[[0-9;]*m/;
+
+function colorGitStatus(theme: FooterTheme, status: string): string {
+	let out = "";
+	let role = "dim";
+	for (const ch of status) {
+		if (ch === "=" || ch === "↓") role = "error";
+		else if (ch === "!") role = "warning";
+		else if (ch === "?") role = "muted";
+		else if (ch === "↑") role = "success";
+		else if (!/[0-9]/.test(ch)) role = "dim";
+		out += theme.fg(role, ch);
+	}
+	return out;
+}
+
+/**
+ * Línea 2 del pie propio de pi-gomemory (HCD-097):
+ * izquierda: `dir [· rama [=!?⇡⇣](+N −M)] [│ MCP N]`
+ * derecha:   `[vX.Y.Z] · [PLAN ON/OFF con ANSI real] · [↑ actualizaciones] · [otros chips]`
+ */
+export function renderFooterLine2(
+	data: FooterLine2Data,
+	width: number,
+	theme: FooterTheme,
+	glyphs: StatusGlyphs = activeGlyphs,
+): string {
+	const sep = theme.fg("dim", " │ ");
+	const dot = theme.fg("dim", " · ");
+	const folderPrefix = glyphs.mode === "nerd" && glyphs.folder ? glyphs.folder : "";
+	const branchPrefix = glyphs.mode === "nerd" && glyphs.branch ? glyphs.branch : "";
+
+	const leftGroup: string[] = [];
+	if (data.cwdLabel) {
+		leftGroup.push(theme.fg("accent", `${folderPrefix}${data.cwdLabel}`));
+	}
+	if (data.gitBranch) {
+		let gitPart = theme.fg("muted", `${branchPrefix}${data.gitBranch}`);
+		const s = data.gitStats;
+		if (s?.status) {
+			gitPart += theme.fg("dim", " [") + colorGitStatus(theme, s.status) + theme.fg("dim", "]");
+		}
+		if (s && (s.add > 0 || s.del > 0)) {
+			const gap = s.status ? "" : " ";
+			gitPart +=
+				gap +
+				theme.fg("dim", "(") +
+				theme.fg("success", `+${s.add}`) +
+				" " +
+				theme.fg("error", `−${s.del}`) +
+				theme.fg("dim", ")");
+		}
+		leftGroup.push(gitPart);
+	}
+
+	let left = leftGroup.join(dot);
+	if (typeof data.mcpCount === "number" && data.mcpCount > 0) {
+		const mcpText = theme.fg("muted", `MCP ${data.mcpCount}`);
+		left = left ? `${left}${sep}${mcpText}` : mcpText;
+	}
+
+	const rightParts: string[] = [];
+	if (data.version) {
+		rightParts.push(HAS_ANSI_RE.test(data.version) ? data.version : theme.fg("muted", data.version));
+	}
+	if (data.planStatus) {
+		rightParts.push(HAS_ANSI_RE.test(data.planStatus) ? data.planStatus : theme.fg("muted", data.planStatus));
+	}
+	if (data.updatesAvailable) {
+		rightParts.push(styled(theme, UPDATES_LABEL, "warning", true));
+	}
+	for (const extra of data.extraStatuses ?? []) {
+		const clean = String(extra ?? "").trim();
+		if (!clean) continue;
+		rightParts.push(HAS_ANSI_RE.test(clean) ? clean : theme.fg("muted", clean));
+	}
+
+	return joinFooterSides(left, rightParts.join(dot), width);
+}
 
 /** Aviso de actualizaciones del meta-harness (HCD-029); la instalación sigue en el launcher. */
 export const UPDATES_LABEL = "↑ actualizaciones disponibles";
@@ -72,11 +422,161 @@ const SYNC_ACTIONS: Record<string, string> = {
 	skipped: "omitido",
 };
 
-/** Etiqueta para bloques de razonamiento colapsados (HCD-066, 2A). */
+/** Etiqueta para bloques de razonamiento colapsados (HCD-066, 2A; ampliada en HCD-098). */
 export const HIDDEN_THINKING_LABEL = "(thinking...)";
+export const DEFAULT_THINKING_PREVIEW_LINES = 3;
+
+export function formatThinkingDuration(ms: number): string {
+	const safe = Number.isFinite(ms) && ms > 0 ? ms : 0;
+	if (safe < 1000) return `${Math.round(safe)}ms`;
+	return `${(safe / 1000).toFixed(1)}s`;
+}
+
+export function resolveThinkingPreviewLines(env: NodeJS.ProcessEnv = process.env): number {
+	const raw = String(env.PI_GOMEMORY_THINKING_LINES ?? "").trim();
+	const n = Number(raw);
+	if (!raw || !Number.isFinite(n) || n < 0) return DEFAULT_THINKING_PREVIEW_LINES;
+	return Math.min(20, Math.floor(n));
+}
+
+export function formatCompactThinkingPreview(
+	text: string,
+	maxLines = resolveThinkingPreviewLines(),
+): { lines: string[]; omitted: number } {
+	const all = String(text ?? "")
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((l) => l.trimEnd())
+		.filter((l) => l.trim() !== "");
+	if (maxLines <= 0) return { lines: [], omitted: all.length };
+	if (all.length <= maxLines) return { lines: all, omitted: 0 };
+	return { lines: all.slice(0, maxLines), omitted: all.length - maxLines };
+}
 /** Ola de gotitas en glifos de texto puro (sin emojis, HCD-020 Q3 / HCD-066 2A). */
 export const THINKING_DROPLET_FRAMES = ["·   ", "•·  ", "●•· ", " •●•", "  ·●", "   ·"] as const;
 export const THINKING_INDICATOR_INTERVAL_MS = 110;
+
+const THINKING_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+const THINKING_PATCH_SYM = Symbol.for("pi-gomemory.thinking-progress.patch");
+
+export function extractThinkingHeadline(thinking: string): string {
+	const lines = String(thinking ?? "")
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((l) => l.trim())
+		.filter(Boolean);
+	// Buscar el último titular **...** o # ... emitido por el razonamiento
+	for (let i = lines.length - 1; i >= 0; i--) {
+		const bold = /^\*\*([^*]{2,90})\*\*$/.exec(lines[i]);
+		if (bold) return bold[1].trim();
+		const heading = /^#{1,4}\s+(.{2,90})$/.exec(lines[i]);
+		if (heading) return heading[1].trim();
+	}
+	const first = lines[0] ?? "";
+	return first.length > 72 ? first.slice(0, 71) + "…" : first;
+}
+
+export interface ThinkingProgressInput {
+	thinking: string;
+	isStreaming: boolean;
+	durationMs?: number;
+	maxLines?: number;
+	now?: number;
+}
+
+export function renderThinkingProgressLines(input: ThinkingProgressInput): string[] {
+	const headline = extractThinkingHeadline(input.thinking) || "Razonando";
+	const dur = typeof input.durationMs === "number" && input.durationMs > 0 ? formatThinkingDuration(input.durationMs) : "";
+	const frameIdx = Math.floor((input.now ?? Date.now()) / 90) % THINKING_SPINNER_FRAMES.length;
+
+	if (!input.isStreaming) {
+		const label = dur ? `◆ Pensó durante ${dur} · ${headline}` : `◆ ${headline}`;
+		return [label];
+	}
+
+	const header = `${THINKING_SPINNER_FRAMES[frameIdx]} ${headline}${dur ? ` · ${dur}` : ""}`;
+	const maxLines = input.maxLines ?? resolveThinkingPreviewLines();
+	const bodyLines = String(input.thinking ?? "")
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map((l) => l.trim())
+		.filter((l) => l && !/^\*\*[^*]+\*\*$/.test(l) && !/^#{1,4}\s+/.test(l));
+
+	if (maxLines <= 0 || bodyLines.length === 0) return [header];
+	const tail = bodyLines.slice(-maxLines);
+	// Conector ╰ (HCD-101) igual que la salida de herramientas; el recorte es por
+	// columnas, no por caracteres, para que CJK y emoji no desborden la línea.
+	return [
+		header,
+		...tail.map((l, i) => `${i === 0 ? "  ╰ " : "    "}${truncateToWidth(l, THINKING_BODY_COLUMNS, "…")}`),
+	];
+}
+
+/** Columnas de cada línea del cuerpo del thinking, sin contar el sangrado de 4. */
+const THINKING_BODY_COLUMNS = 96;
+
+/** El razonamiento terminó si tras el último bloque thinking ya hay respuesta o una llamada. */
+function thinkingFinished(content: any[]): boolean {
+	let lastThinking = -1;
+	for (let i = 0; i < content.length; i++) if (content[i]?.type === "thinking") lastThinking = i;
+	return content.slice(lastThinking + 1).some((c: any) => c?.type && c.type !== "thinking");
+}
+
+export function installThinkingProgressPatch(AssistantCompClass: any): () => void {
+	const proto = AssistantCompClass?.prototype;
+	if (!proto || typeof proto.updateContent !== "function") return () => {};
+	if (proto[THINKING_PATCH_SYM]) return proto[THINKING_PATCH_SYM].restore;
+
+	const originalUpdate = proto.updateContent;
+	const startTimes = new WeakMap<object, number>();
+	const finalDurations = new WeakMap<object, number>();
+
+	proto.updateContent = function patchedUpdateContent(this: any, message: any, isStreaming?: boolean) {
+		const streaming = isStreaming ?? Boolean(this.isStreaming);
+		const content = Array.isArray(message?.content) ? message.content : [];
+		const thinkingParts = content
+			.filter((c: any) => c?.type === "thinking" && typeof c.thinking === "string" && c.thinking.trim())
+			.map((c: any) => c.thinking.trim());
+
+		if (thinkingParts.length > 0 && this.hideThinkingBlock) {
+			const now = Date.now();
+			// En vivo solo mientras se emite el razonamiento: si ya empezó la respuesta,
+			// el spinner se detiene y la duración queda fija (HCD-101).
+			const live = streaming && !thinkingFinished(content);
+			let started = startTimes.get(this);
+			if (started === undefined && live) {
+				started = now;
+				startTimes.set(this, started);
+			}
+			let dur = finalDurations.get(this);
+			if (live && started !== undefined) {
+				dur = Math.max(0, now - started);
+			} else if (dur === undefined && started !== undefined) {
+				dur = Math.max(1, now - started);
+				finalDurations.set(this, dur);
+			}
+			// Un mensaje reanudado nunca se vio en vivo: no hay duración que mostrar.
+			const lines = renderThinkingProgressLines({
+				thinking: thinkingParts.join("\n\n"),
+				isStreaming: live,
+				durationMs: dur,
+				maxLines: resolveThinkingPreviewLines(),
+				now,
+			});
+			this.hiddenThinkingLabel = lines.join("\n");
+		}
+		return originalUpdate.call(this, message, isStreaming);
+	};
+
+	const restore = () => {
+		if (proto.updateContent && proto[THINKING_PATCH_SYM]?.original === originalUpdate) {
+			proto.updateContent = originalUpdate;
+			delete proto[THINKING_PATCH_SYM];
+		}
+	};
+	proto[THINKING_PATCH_SYM] = { original: originalUpdate, restore };
+	return restore;
+}
 
 export function buildThinkingIndicator(theme?: { fg?: (role: string, text: string) => string }) {
 	const color = (text: string) => (theme?.fg ? theme.fg("accent", text) : text);
@@ -101,6 +601,9 @@ export default function (pi: ExtensionAPI) {
 	let updatesAvailable = false;
 	let requestRender: (() => void) | null = null;
 	let activeUi: any = null;
+	let refreshGitStatsNow: (() => void) | null = null;
+	let turnStartedAt: number | null = null;
+	let restoreThinkingPatch: (() => void) | null = null;
 
 	function setupThinkingIndicator(ctx: any) {
 		if (!ctx?.ui) return;
@@ -199,12 +702,66 @@ export default function (pi: ExtensionAPI) {
 		if (!ctx.ui || !customFooterEnabled) return;
 
 		ctx.ui.setFooter((tui: any, theme: any, footerData: any) => {
-			requestRender = () => tui.requestRender();
-			const unsubBranch = footerData.onBranchChange ? footerData.onBranchChange(() => tui.requestRender()) : () => {};
+			let disposed = false;
+			let gitStats: GitWorkingStats | undefined;
+			let gitAbort: AbortController | null = null;
+			const mcpCount = readConfiguredMcpCount();
+			const cwdLabel = ctx.cwd ? basename(String(ctx.cwd)) || String(ctx.cwd) : "";
+
+			const triggerRender = () => {
+				if (!disposed) tui.requestRender?.();
+			};
+			requestRender = triggerRender;
+
+			const refreshGitStats = () => {
+				if (disposed || !ctx.cwd) return;
+				gitAbort?.abort();
+				const ctrl = new AbortController();
+				gitAbort = ctrl;
+				void readGitWorkingStats(String(ctx.cwd), undefined, ctrl.signal).then((next) => {
+					if (disposed || ctrl.signal.aborted) return;
+					if (
+						gitStats?.add === next?.add &&
+						gitStats?.del === next?.del &&
+						gitStats?.status === next?.status
+					) {
+						return;
+					}
+					gitStats = next;
+					triggerRender();
+				});
+			};
+			refreshGitStatsNow = refreshGitStats;
+			refreshGitStats();
+
+			const gitTimer = setInterval(refreshGitStats, 10_000);
+			(gitTimer as any)?.unref?.();
+
+			const unsubBranch = footerData?.onBranchChange
+				? footerData.onBranchChange(() => {
+						refreshGitStats();
+						triggerRender();
+					})
+				: () => {};
+			const unsubHcd = hcdState().subscribe(triggerRender);
+			const sharedPlan = (globalThis as any)[PLAN_STATE_KEY];
+			const unsubPlan = typeof sharedPlan?.subscribe === "function" ? sharedPlan.subscribe(triggerRender) : () => {};
 
 			return {
-				dispose: unsubBranch,
-				invalidate() {},
+				dispose() {
+					disposed = true;
+					clearInterval(gitTimer);
+					gitAbort?.abort();
+					gitAbort = null;
+					unsubBranch();
+					unsubHcd();
+					unsubPlan();
+					if (requestRender === triggerRender) requestRender = null;
+					if (refreshGitStatsNow === refreshGitStats) refreshGitStatsNow = null;
+				},
+				invalidate() {
+					triggerRender();
+				},
 				render(width: number): string[] {
 					// 1. Recopilar métricas de tokens y coste del árbol de sesión actual
 					let input = 0;
@@ -235,77 +792,114 @@ export default function (pi: ExtensionAPI) {
 						// Fallback silencioso ante sesion en transición
 					}
 
-					// 2. Cálculo de ventana de contexto
-					const contextLimit = ctx.model?.contextWindow || 200000;
-					// El context usage aproximado activo corresponde al último input total + output
-					const currentContextTokens = lastTurnTokens > 0 ? lastTurnTokens : input;
-					const usageRatio = Math.min(1.0, Math.max(0.0, currentContextTokens / contextLimit));
-					const pct = Math.round(usageRatio * 100);
+					// 2. Ventana de contexto y modelo
+					const contextUsage = typeof ctx.getContextUsage === "function" ? ctx.getContextUsage() : undefined;
+					const contextLimit = contextUsage?.contextWindow || ctx.model?.contextWindow || 200_000;
+					const currentContextTokens =
+						typeof contextUsage?.tokens === "number" && Number.isFinite(contextUsage.tokens) && contextUsage.tokens >= 0
+							? contextUsage.tokens
+							: lastTurnTokens > 0
+								? lastTurnTokens
+								: input;
 
-					// Formateo de números compactos
-					const fmt = (n: number) => {
-						if (n < 1000) return `${n}`;
-						if (n < 1000000) return `${(n / 1000).toFixed(1)}k`;
-						return `${(n / 1000000).toFixed(2)}M`;
-					};
-
-					// 3. Barra visual gráfica tipo claude-token-usage
-					const barLength = width > 100 ? 12 : 8;
-					const filled = Math.min(barLength, Math.max(0, Math.round(usageRatio * barLength)));
-					const empty = barLength - filled;
-					const barVisual = "█".repeat(filled) + "░".repeat(empty);
-
-					// Colores temáticos gomemory
-					let barColorRole: "success" | "warning" | "error" = "success";
-					if (usageRatio >= 0.8) {
-						barColorRole = "error";
-					} else if (usageRatio >= 0.5) {
-						barColorRole = "warning";
+					let usingSubscription = false;
+					try {
+						if (ctx.model && ctx.modelRegistry) {
+							const usingOAuth = Boolean(ctx.modelRegistry.isUsingOAuth?.(ctx.model));
+							const oauthSub = Boolean(ctx.modelRegistry.getProvider?.(ctx.model.provider)?.auth?.oauth?.isSubscription);
+							usingSubscription = ctx.model.provider === "kimi-coding" || (usingOAuth && oauthSub);
+						}
+					} catch {
+						// sin registry: no se infiere suscripción
 					}
 
-					// 4. Componentes de la barra de estado
-					const glyphs = activeGlyphs;
-					// Logo / Badge gomemory en Brillo/Cian
-					const logoText = glyphs.mode === "nerd" ? `${glyphs.brand} mem` : "⟦mem⟧";
-					const logo = theme.style(logoText, { fg: "accent", bold: true });
+					const modelLabel = ctx.model?.id || "default";
+					const line1 = renderFooterLine1(
+						{
+							currentContextTokens,
+							contextLimit,
+							input,
+							output,
+							cacheRead,
+							cost,
+							usingSubscription,
+							modelLabel,
+							thinkingLevel: ctx.thinkingLevel || "off",
+							hcd: hcdState().unit,
+						},
+						width,
+						theme,
+						activeGlyphs,
+					);
 
-					// Barra coloreada con porcentaje
-					const barStyled = theme.style(`[${barVisual}] ${pct}%`, { fg: barColorRole, bold: true });
-					const ctxText = theme.fg("dim", `(${fmt(currentContextTokens)}/${fmt(contextLimit)})`);
+					// 3. Chips publicados por extensiones (gomemory-version, gomemory-plan y terceros)
+					let version = "";
+					let planStatus = "";
+					const extraStatuses: string[] = [];
+					try {
+						const entries: Iterable<[string, string]> = footerData?.getExtensionStatuses?.()?.entries?.() ?? [];
+						for (const [key, value] of entries) {
+							if (!value) continue;
+							if (key === "gomemory-version") version = value;
+							else if (key === "gomemory-plan") planStatus = value;
+							else if (key === UPDATES_STATUS_KEY || key === "model" || key === "tokens") continue;
+							else extraStatuses.push(value);
+						}
+					} catch {
+						// sin statuses disponibles
+					}
 
-					// Desglose de tokens
-					const inText = theme.fg("muted", `↑${fmt(input)}`);
-					const outText = theme.fg("muted", `↓${fmt(output)}`);
-					// Glifos de texto, sin emoji (criterio de HCD-020 Q3): ↺ = lecturas de caché.
-					const cacheText = cacheRead > 0 ? theme.fg("dim", `↺${fmt(cacheRead)} `) : "";
-					const costText = cost > 0 ? theme.style(`$${cost.toFixed(3)}`, { fg: "warning" }) : theme.fg("dim", "$0.000");
+					const gitBranch = footerData?.getGitBranch ? footerData.getGitBranch() : "";
+					const line2 = renderFooterLine2(
+						{
+							cwdLabel,
+							gitBranch,
+							gitStats,
+							mcpCount,
+							version,
+							planStatus,
+							updatesAvailable,
+							extraStatuses,
+						},
+						width,
+						theme,
+						activeGlyphs,
+					);
 
-					const left = `${logo} ${barStyled} ${ctxText} │ ${inText} ${outText} ${cacheText}│ ${costText}`;
-
-					// Lado derecho: modelo, rama git y thinking
-					const branch = footerData.getGitBranch ? footerData.getGitBranch() : "";
-					const branchStr = branch ? ` (${glyphs.branch}${branch})` : "";
-					const modelStr = ctx.model?.id || "default";
-					const thinkingStr = ctx.thinkingLevel && ctx.thinkingLevel !== "off" ? ` [thinking ${ctx.thinkingLevel}]` : "";
-					const updates = updatesAvailable ? theme.style(UPDATES_LABEL, { fg: "warning", bold: true }) + "  " : "";
-					const right = updates + theme.fg("dim", `${modelStr}${thinkingStr}${branchStr}`);
-
-					// Padding y truncado seguro
-					const leftLen = visibleWidth(left);
-					const rightLen = visibleWidth(right);
-					const gap = Math.max(1, width - leftLen - rightLen);
-					const pad = " ".repeat(gap);
-
-					return [truncateToWidth(left + pad + right, width)];
+					return [line1, line2];
 				},
 			};
 		});
 	}
 
+	pi.on("model_select", () => requestRender?.());
+	pi.on("thinking_level_select", () => requestRender?.());
+	pi.on("tool_execution_end", () => refreshGitStatsNow?.());
+	pi.on("turn_start", () => {
+		turnStartedAt = Date.now();
+		activeUi?.setHiddenThinkingLabel?.(HIDDEN_THINKING_LABEL);
+	});
+	pi.on("turn_end", (_event: any, ctx: any) => {
+		const ui = ctx?.ui ?? activeUi;
+		if (turnStartedAt !== null) {
+			const elapsed = Math.max(1, Date.now() - turnStartedAt);
+			ui?.setHiddenThinkingLabel?.(`(thinking · ${formatThinkingDuration(elapsed)})`);
+			turnStartedAt = null;
+		}
+	});
+
 	// Activar footer e indicador de thinking en arranque de sesión
 	pi.on("session_start", async (_event, ctx) => {
 		setupFooter(ctx);
 		setupThinkingIndicator(ctx);
+		try {
+			const pkg: any = await import("@earendil-works/pi-coding-agent");
+			if (pkg?.AssistantMessageComponent) {
+				restoreThinkingPatch = installThinkingProgressPatch(pkg.AssistantMessageComponent);
+			}
+		} catch {
+			// entorno de test sin pi-coding-agent
+		}
 		// Sin esperar: la consulta en red nunca retrasa el arranque de la sesión.
 		if (ctx.ui) void checkUpdates(ctx);
 		// Local y rápido, pero tampoco retrasa el arranque (HCD-080). Con
@@ -327,6 +921,10 @@ export default function (pi: ExtensionAPI) {
 		ui?.setHiddenThinkingLabel?.();
 		activeUi = null;
 		requestRender = null;
+		refreshGitStatsNow = null;
+		turnStartedAt = null;
+		restoreThinkingPatch?.();
+		restoreThinkingPatch = null;
 	});
 
 	// HCD-076: ver y reconciliar los componentes del meta-harness desde Pi.
@@ -346,7 +944,7 @@ export default function (pi: ExtensionAPI) {
 			const others = rows.filter((c) => c.kind !== "tool");
 			const selected = new Map(tools.map((c) => [c.name, true]));
 			const APPLY = "✓ Aplicar (instala lo que falta y actualiza lo marcado)";
-			const CANCEL = "✗ Cancelar";
+			const CANCEL = "× Cancelar";
 			const toolLabel = (c: ComponentRow) =>
 				`${selected.get(c.name) ? "[x]" : "[ ]"} ${c.name} ${componentVersion(c)} · ${c.required ? "obligatorio" : "opcional"}`;
 			const otherLabel = (c: ComponentRow) =>

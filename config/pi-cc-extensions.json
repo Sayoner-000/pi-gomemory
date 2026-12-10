@@ -25,7 +25,7 @@
   "previewLines": 3,
   "completedPreviewLines": null,
   "animationIntervalMs": 90,
-  "enableCustomFooter": true,
+  "enableCustomFooter": false,
   "footerTokenRate": true,
   "footerTokenRateMode": "average",
   "footerTokenRateTtft": true,

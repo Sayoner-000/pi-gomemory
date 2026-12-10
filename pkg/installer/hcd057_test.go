@@ -67,7 +67,7 @@ if (t0.some((l) => /^\s+[├└] /.test(l.text))) fails.push("no deben quedar co
 const tone = (id) => row(t0, id)?.tone;
 const want = { "1": "success", "2": "accent", "3": "warning", "4": "error", "5": "dim" };
 for (const [id, tn] of Object.entries(want)) if (tone(id) !== tn) fails.push("tarea " + id + " tono " + tone(id) + ", se esperaba " + tn);
-const glyphs = { "1": "●", "3": "↻", "4": "✗", "5": "○" }; // HCD-068: caducada ↻
+const glyphs = { "1": "●", "3": "◇", "4": "×", "5": "○" }; // HCD-068: caducada; HCD-101: ◇ y × con cobertura de fuente
 for (const [id, g] of Object.entries(glyphs)) if (!row(t0, id)?.text.includes(g + " " + id + ".")) fails.push("tarea " + id + " sin glifo " + g);
 
 // El widget colorea con el tema y anima el spinner mientras hay algo en curso.

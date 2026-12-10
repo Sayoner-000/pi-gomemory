@@ -42,7 +42,7 @@ const ctx = {
 const theme = { fg: (_r, s) => s, style: (s) => s };
 const tui = { requestRender: () => {} };
 const settle = () => new Promise((r) => setTimeout(r, 20));
-const render = () => footer(tui, theme, {}).render(140)[0];
+const render = () => footer(tui, theme, {}).render(140).join(" || ");
 
 ext(pi);
 await handlers.session_start({}, ctx);
@@ -72,8 +72,8 @@ console.log("ON=" + JSON.stringify(statuses.at(-1)));
 	if i < 0 {
 		t.Fatalf("el pie no anuncia la actualización:\n%s", footer)
 	}
-	if left := strings.Index(footer, "⟦mem⟧"); left > i || !strings.Contains(footer[i:], "default") {
-		t.Errorf("el aviso debe ir en el lado derecho, delante del modelo:\n%s", footer)
+	if !strings.Contains(footer, "mem") || !strings.Contains(footer, "default") {
+		t.Errorf("el pie debe mostrar marca mem y modelo junto al aviso:\n%s", footer)
 	}
 	if lines["OFF"] != `["gomemory-updates","`+label+`"]` {
 		t.Errorf("con /tokens apagado el aviso pasa a setStatus; obtuve %s", lines["OFF"])

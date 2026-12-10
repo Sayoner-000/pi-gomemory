@@ -1,0 +1,411 @@
+/**
+ * gomemory-diff.ts — Avances compactos estilo Claude Code para herramientas
+ * (sin cajas con fondo) + diffs de Go (`pi-gomemory-setup render-diff`) para
+ * edit/write (HCD-098 VS-02, HCD-099).
+ */
+
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { renderWithSetup, themePalette } from "./lib/gomemory-render.ts";
+
+export { themePalette };
+
+const DIFF_TIMEOUT_MS = 2_000;
+const MAX_PAYLOAD_BYTES = 512 * 1024;
+const MAX_CACHE_ENTRIES = 64;
+const DEFAULT_MAX_LINES = 24;
+const DEFAULT_PREVIEW_LINES = 3;
+
+const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+/**
+ * Colores por token del tema (HCD-101). Sin tema activo se usa la paleta
+ * gomemory, con `dim` ajustado a ≥3:1 en todos los fondos.
+ */
+const FALLBACK_SGR: Record<string, string> = {
+	accent: "\x1b[38;2;34;227;247m",
+	text: "\x1b[38;2;229;244;255m",
+	toolTitle: "\x1b[38;2;229;244;255m",
+	muted: "\x1b[38;2;145;169;197m",
+	toolOutput: "\x1b[38;2;145;169;197m",
+	dim: "\x1b[38;2;99;120;151m",
+	success: "\x1b[38;2;106;224;156m",
+	error: "\x1b[38;2;255;119;127m",
+	toolDiffAdded: "\x1b[38;2;106;224;156m",
+	toolDiffRemoved: "\x1b[38;2;255;119;127m",
+	toolDiffContext: "\x1b[38;2;145;169;197m",
+};
+
+type ThemeLike = { fg(token: string, text: string): string; bold?(text: string): string };
+type Painter = { fg(token: string, text: string): string; bold(text: string): string };
+
+function painter(theme?: ThemeLike): Painter {
+	if (typeof theme?.fg === "function") {
+		return {
+			fg: (token, text) => theme.fg(token, text),
+			bold: (text) => (typeof theme.bold === "function" ? theme.bold(text) : `\x1b[1m${text}\x1b[22m`),
+		};
+	}
+	return {
+		fg: (token, text) => `${FALLBACK_SGR[token] ?? FALLBACK_SGR.text}${text}\x1b[39m`,
+		bold: (text) => `\x1b[1m${text}\x1b[22m`,
+	};
+}
+
+/** Tema activo capturado del contexto de Pi (session_start / tool_result). */
+let activeTheme: ThemeLike | undefined;
+
+const SGR_AT_RE = /^\x1b\[[0-9;:]*m/;
+const ANSI_RE = /\x1b\[[0-9;:]*m/g;
+
+/** Columnas de terminal de un carácter: 0 combinantes, 2 anchura de Asia oriental. */
+function charWidth(ch: string): number {
+	const c = ch.codePointAt(0) ?? 0;
+	if (c === 0x200d || (c >= 0xfe00 && c <= 0xfe0f) || (c >= 0x0300 && c <= 0x036f)) return 0;
+	if (
+		(c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0x303e) || (c >= 0x3041 && c <= 0x33ff) ||
+		(c >= 0x3400 && c <= 0x4dbf) || (c >= 0x4e00 && c <= 0x9fff) || (c >= 0xa000 && c <= 0xa4cf) ||
+		(c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe6f) ||
+		(c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1f64f) ||
+		(c >= 0x1f900 && c <= 0x1f9ff) || (c >= 0x20000 && c <= 0x3fffd)
+	)
+		return 2;
+	return 1;
+}
+
+function textWidth(text: string): number {
+	let w = 0;
+	for (const ch of text.replace(ANSI_RE, "")) w += charWidth(ch);
+	return w;
+}
+
+export interface DiffPayload {
+	path: string;
+	before: string;
+	after: string;
+}
+
+export interface ToolProgressInput {
+	toolName: string;
+	toolCallId?: string;
+	args?: Record<string, any>;
+	isPartial: boolean;
+	expanded: boolean;
+	result?: {
+		content?: Array<{ type?: string; text?: string }>;
+		isError?: boolean;
+		durationMs?: number;
+	};
+	width: number;
+	now?: number;
+	/** Tema de Pi; si falta se usa el capturado de la sesión o la paleta gomemory. */
+	theme?: ThemeLike;
+}
+
+const diffCache = new Map<string, string>();
+const PATCH_SYM = Symbol.for("pi-gomemory.tool-progress.patch");
+
+export function getCachedDiff(toolCallId: string): string | undefined {
+	return diffCache.get(toolCallId);
+}
+
+function putCachedDiff(toolCallId: string, rendered: string): void {
+	if (diffCache.size >= MAX_CACHE_ENTRIES) {
+		const oldest = diffCache.keys().next().value;
+		if (oldest !== undefined) diffCache.delete(oldest);
+	}
+	diffCache.set(toolCallId, rendered);
+}
+
+function isBinaryOrTooLarge(text: string): boolean {
+	return text.length > MAX_PAYLOAD_BYTES || text.includes("\u0000");
+}
+
+function clipPlain(text: string, maxW: number): string {
+	return clipLine(text, maxW);
+}
+
+/**
+ * Recorta a maxW columnas conservando los colores ya aplicados (HCD-101): antes
+ * se borraban todos al recortar. Cierra con «…» y un reset.
+ */
+function clipLine(line: string, maxW: number): string {
+	if (maxW <= 0) return "";
+	if (textWidth(line) <= maxW) return line;
+	let out = "";
+	let w = 0;
+	let i = 0;
+	while (i < line.length) {
+		const sgr = SGR_AT_RE.exec(line.slice(i));
+		if (sgr) {
+			out += sgr[0];
+			i += sgr[0].length;
+			continue;
+		}
+		const ch = String.fromCodePoint(line.codePointAt(i) ?? 32);
+		const cw = charWidth(ch);
+		if (w + cw > maxW - 1) break;
+		out += ch;
+		w += cw;
+		i += ch.length;
+	}
+	return `${out}…\x1b[0m`;
+}
+
+function formatDuration(ms: number | undefined): string {
+	if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) return "";
+	return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
+}
+
+function capitalizeToolName(name: string): string {
+	const raw = String(name || "Tool").trim();
+	if (raw.startsWith("mcp__")) {
+		const parts = raw.split("__").filter(Boolean);
+		if (parts.length >= 3) return `${parts[1]}.${parts.slice(2).join("_")}`;
+	}
+	return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "Tool";
+}
+
+function toolTargetHint(toolName: string, args: Record<string, any> | undefined): string {
+	const a = args && typeof args === "object" ? args : {};
+	const low = String(toolName || "").toLowerCase();
+	if (low === "bash") {
+		return String(a.command ?? "").split(/\r?\n/)[0]?.trim() ?? "";
+	}
+	const candidate =
+		(typeof a.path === "string" && a.path) ||
+		(typeof a.file_path === "string" && a.file_path) ||
+		(typeof a.pattern === "string" && a.pattern) ||
+		(typeof a.query === "string" && a.query) ||
+		(typeof a.url === "string" && a.url) ||
+		(typeof a.command === "string" && a.command.split(/\r?\n/)[0]) ||
+		"";
+	return candidate.replace(/\s+/g, " ").trim();
+}
+
+function extractResultText(result: ToolProgressInput["result"]): string {
+	if (!result || !Array.isArray(result.content)) return "";
+	const parts: string[] = [];
+	for (const item of result.content) {
+		if (item && typeof item.text === "string" && item.text.length > 0) {
+			parts.push(item.text);
+		}
+	}
+	return parts.join("\n").replace(/\r\n/g, "\n").trimEnd();
+}
+
+/**
+ * Renderiza una llamada de herramienta en estilo compacto tipo Claude Code
+ * (sin cajas de fondo), integrando el diff de Go para edit/write.
+ */
+export function formatToolProgressLines(input: ToolProgressInput): string[] {
+	const width = Math.max(30, input.width || 80);
+	const isError = Boolean(input.result?.isError);
+	const isRunning = input.isPartial || !input.result;
+	const frameIdx = Math.floor((input.now ?? Date.now()) / 90) % SPINNER_FRAMES.length;
+	const p = painter(input.theme ?? activeTheme);
+	// Conector y separadores son decorativos (dim); duración y pistas informan (muted).
+	const connector = `   ${p.fg("dim", "╰")} `;
+
+	const glyph = isRunning
+		? p.fg("accent", SPINNER_FRAMES[frameIdx])
+		: isError
+			? p.fg("error", "×")
+			: p.fg("success", "●");
+
+	const title = p.bold(p.fg("toolTitle", capitalizeToolName(input.toolName)));
+	const hint = toolTargetHint(input.toolName, input.args);
+	const dur = !isRunning ? formatDuration(input.result?.durationMs) : "";
+
+	let header = ` ${glyph} ${title}`;
+	if (hint) header += ` ${p.fg("muted", clipPlain(hint, Math.max(12, width - 24)))}`;
+	if (dur) header += ` ${p.fg("dim", "·")} ${p.fg("muted", dur)}`;
+
+	const out: string[] = [clipLine(header, width)];
+	if (isRunning) return out;
+
+	const lowName = String(input.toolName || "").toLowerCase();
+	const cachedDiff = input.toolCallId ? getCachedDiff(input.toolCallId) : undefined;
+	if (!isError && cachedDiff && (lowName === "edit" || lowName === "write")) {
+		const diffLines = cachedDiff.split("\n");
+		const visible = input.expanded ? diffLines : diffLines.slice(0, DEFAULT_MAX_LINES + 2);
+		for (let i = 0; i < visible.length; i++) {
+			const prefix = i === 0 ? connector : "     ";
+			out.push(clipLine(prefix + visible[i], width));
+		}
+		return out;
+	}
+
+	const rawText = extractResultText(input.result);
+	if (!rawText) return out;
+	const lines = rawText.split("\n");
+
+	if (!isError && !input.expanded && lowName === "read") {
+		out.push(clipLine(`${connector}${p.fg("muted", `${lines.length} líneas`)}`, width));
+		return out;
+	}
+
+	const maxBody = input.expanded ? Math.min(lines.length, 200) : DEFAULT_PREVIEW_LINES;
+	const bodyTone = isError ? "error" : "toolOutput";
+	for (let i = 0; i < Math.min(lines.length, maxBody); i++) {
+		const prefix = i === 0 ? connector : "     ";
+		out.push(clipLine(`${prefix}${p.fg(bodyTone, lines[i])}`, width));
+	}
+	if (lines.length > maxBody) {
+		const more = lines.length - maxBody;
+		out.push(clipLine(`     ${p.fg("muted", `… +${more} líneas más (clic o Ctrl+O para expandir)`)}`, width));
+	}
+	return out;
+}
+
+/** Herramientas que este avance compacto sabe pintar; las demás conservan su renderizador propio. */
+const COMPACT_TOOLS = new Set(["bash", "read", "edit", "write", "grep", "find", "ls"]);
+
+function hasOwnRenderer(component: any): boolean {
+	const def = component?.toolDefinition;
+	if (!def) return false;
+	if (COMPACT_TOOLS.has(String(component.toolName ?? "").toLowerCase())) return false;
+	return typeof def.renderCall === "function" || typeof def.renderResult === "function";
+}
+
+/**
+ * Parchea de forma reversible `ToolExecutionComponent.prototype.render` para
+ * eliminar las cajas con fondo y usar `formatToolProgressLines`.
+ */
+export function installToolProgressPatch(ToolCompClass: any): () => void {
+	const proto = ToolCompClass?.prototype;
+	if (!proto || typeof proto.render !== "function") return () => {};
+	if (proto[PATCH_SYM]) return proto[PATCH_SYM].restore;
+
+	const originalRender = proto.render;
+	proto.render = function patchedToolRender(this: any, width: number) {
+		if (this?.hideComponent) return [];
+		// socratica_questions, socratica_review y otras con renderCall/renderResult
+		// propios se ven como las diseñó su extensión (HCD-101).
+		if (hasOwnRenderer(this)) return originalRender.call(this, width);
+		const content = this.result?.content;
+		if (Array.isArray(content) && content.some((item) => item?.type !== "text")) {
+			return originalRender.call(this, width);
+		}
+		if (this.toolName === "edit" && !this.isPartial && this.result?.details?.diff && !getCachedDiff(this.toolCallId)) {
+			return originalRender.call(this, width);
+		}
+		try {
+			return formatToolProgressLines({
+				toolName: this.toolName,
+				toolCallId: this.toolCallId,
+				args: this.args,
+				isPartial: Boolean(this.isPartial),
+				expanded: Boolean(this.expanded),
+				result: this.result,
+				width,
+			});
+		} catch {
+			return originalRender.call(this, width);
+		}
+	};
+
+	const restore = () => {
+		if (proto.render && proto[PATCH_SYM]?.original === originalRender) {
+			proto.render = originalRender;
+			delete proto[PATCH_SYM];
+		}
+	};
+	proto[PATCH_SYM] = { original: originalRender, restore };
+	return restore;
+}
+
+export function extractDiffPayload(toolName: string, input: Record<string, any> | undefined): DiffPayload | null {
+	const name = String(toolName ?? "").toLowerCase();
+	const args = input && typeof input === "object" ? input : {};
+	const path = typeof args.path === "string" ? args.path : typeof args.file_path === "string" ? args.file_path : "";
+
+	if (name === "edit") {
+		const before = typeof args.oldText === "string" ? args.oldText : typeof args.old_string === "string" ? args.old_string : "";
+		const after = typeof args.newText === "string" ? args.newText : typeof args.new_string === "string" ? args.new_string : "";
+		if (!before && !after) return null;
+		if (isBinaryOrTooLarge(before) || isBinaryOrTooLarge(after)) return null;
+		return { path, before, after };
+	}
+
+	if (name === "write") {
+		const after = typeof args.content === "string" ? args.content : "";
+		if (!after || isBinaryOrTooLarge(after)) return null;
+		return { path, before: "", after };
+	}
+
+	return null;
+}
+
+// Pi already computed the real line numbers and disjoint hunks. Joining the
+// snippets in edits[] would invent context and could pair unrelated changes.
+function formatAppliedEditDiff(diff: string, path: string, theme?: ThemeLike): string {
+	const clean = (value: string) => value.replace(/\t/g, "  ").replace(/[\x00-\x1f\x7f-\x9f]/g, "");
+	const p = painter(theme);
+	const lines = diff.split("\n");
+	let added = 0;
+	let removed = 0;
+	for (const line of lines) {
+		if (line.startsWith("+")) added++;
+		else if (line.startsWith("-")) removed++;
+	}
+	const header = `${p.fg("accent", "◆")} ${p.bold(p.fg("text", clean(path)))} ${p.fg("toolDiffAdded", `+${added}`)} ${p.fg("toolDiffRemoved", `−${removed}`)}`;
+	const body = lines.slice(0, 200).map((line) => {
+		const token = line.startsWith("+") ? "toolDiffAdded" : line.startsWith("-") ? "toolDiffRemoved" : "toolDiffContext";
+		return p.fg(token, `┃ ${clean(line)}`);
+	});
+	if (lines.length > body.length) body.push(p.fg("muted", `  … +${lines.length - body.length} líneas más`));
+	return [header, ...body].join("\n");
+}
+
+export default function (pi: ExtensionAPI) {
+	let restoreToolPatch: (() => void) | null = null;
+
+	pi.on("session_start", async (_event: any, ctx: any) => {
+		if (ctx?.ui?.theme) activeTheme = ctx.ui.theme;
+		try {
+			const pkg: any = await import("@earendil-works/pi-coding-agent");
+			if (pkg?.ToolExecutionComponent) {
+				restoreToolPatch = installToolProgressPatch(pkg.ToolExecutionComponent);
+			}
+		} catch {
+			// entorno de test sin pi-coding-agent
+		}
+	});
+
+	pi.on("tool_result", async (event: any, ctx: any) => {
+		if (event?.isError) return;
+		const callId = String(event?.toolCallId ?? event?.id ?? "");
+		if (!callId || diffCache.has(callId)) return;
+		if (ctx?.ui?.theme) activeTheme = ctx.ui.theme;
+
+		const toolName = String(event?.toolName ?? "").toLowerCase();
+		const input = event?.input ?? event?.args;
+		const appliedDiff = event?.details?.diff;
+		if (toolName === "edit" && typeof appliedDiff === "string" && appliedDiff.trim() && !isBinaryOrTooLarge(appliedDiff)) {
+			putCachedDiff(callId, formatAppliedEditDiff(appliedDiff, toolTargetHint(toolName, input) || "(sin ruta)", activeTheme));
+			return;
+		}
+
+		const payload = extractDiffPayload(toolName, input);
+		if (!payload) return;
+
+		const width = Math.max(60, Math.min(180, Number(ctx?.ui?.terminal?.columns ?? 100) - 8));
+		try {
+			const palette = themePalette(activeTheme);
+			const out = await renderWithSetup(
+				"render-diff",
+				["--mode=auto", `--width=${width}`, `--max-lines=${DEFAULT_MAX_LINES}`],
+				palette ? { ...payload, palette } : payload,
+				DIFF_TIMEOUT_MS,
+			);
+			if (out) putCachedDiff(callId, out);
+		} catch {
+			// degradación silenciosa si el binario no responde o excede timeout
+		}
+	});
+
+	pi.on("session_shutdown", async () => {
+		restoreToolPatch?.();
+		restoreToolPatch = null;
+		diffCache.clear();
+	});
+}
