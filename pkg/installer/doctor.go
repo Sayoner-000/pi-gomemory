@@ -223,7 +223,8 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 		var show bool
 		if raw, ok := cc["showStartupHeader"]; ok && json.Unmarshal(raw, &show) == nil && show {
 			banner.Status = "WARN"
-			banner.Details = "showStartupHeader=true en pi-cc-extensions.json tapa el banner; ejecuta pi-gomemory-setup install"
+			// HCD-103: desde HCD-097 install no toca este archivo si el paquete lo instaló la persona.
+			banner.Details = "showStartupHeader=true en pi-cc-extensions.json tapa el banner; ponlo en false o retira el paquete con pi remove"
 		}
 	}
 	items = append(items, banner)

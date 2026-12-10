@@ -122,10 +122,12 @@ La versión de gomemory y el estado del modo plan aparecen en el pie. El lanzado
 
 Antes de abrir Pi, el launcher también revisa la compresión de contexto de gomemory. Si el proyecto tiene `.memory/` en su raíz git y en `.memory/settings.json` no aparece `context_compression_level`, ejecuta `mem settings --compression-level=max` sin mostrar nada. Un nivel que ya hayas elegido se respeta, y en carpetas sin `.memory/` no se crea nada. `PI_GOMEMORY_COMPRESSION_DEFAULT=1` desactiva este paso; vacía, `0` o `false` lo dejan activo (desde v1.33.0, HCD-091).
 
-Pi solo admite una cabecera. Si pi-cc-extensions tiene `showStartupHeader: true`, su cabecera sustituye al banner; por eso `pi-gomemory-setup install` (y `update`) fija esa clave en `false` en cada instalación, y `pi-gomemory-setup doctor` avisa en «Banner gomemory» si vuelve a activarse (por ejemplo desde `/ccstyle`).
+Pi solo admite una cabecera. Desde HCD-097, pi-gomemory ya no instala `pi-cc-extensions`: `install` y `update` retiran las versiones que fijó y borran su `pi-cc-extensions.json`. Si instalaste el paquete por tu cuenta, se conserva con un aviso, y con `showStartupHeader: true` su cabecera sustituye al banner. En ese caso `doctor` avisa en «Banner gomemory»; ponlo en `false` o retira el paquete con `pi remove`.
 
 ### Thinking colapsado e indicador animado
-Desde `v1.22.0`, la instalación activa `hideThinkingBlock: true` en `~/.pi/agent/settings.json` si el usuario no había fijado otro valor, de modo que Pi inicia con los bloques de razonamiento colapsados (`Ctrl+T` los expande o colapsa en cualquier momento). `gomemory-status.ts` muestra la etiqueta `(thinking...)` y una secuencia animada de puntos (`· • ●`) en el indicador de carga, sin interferir con el texto de `pi-cc-extensions`.
+Desde `v1.22.0`, la instalación activa `hideThinkingBlock: true` en `~/.pi/agent/settings.json` si el usuario no había fijado otro valor, de modo que Pi inicia con los bloques de razonamiento colapsados (`Ctrl+T` los expande o colapsa en cualquier momento).
+
+Mientras el modelo razona, `gomemory-status.ts` muestra un indicador animado con el titular del razonamiento y su duración, seguido de las últimas líneas sangradas con `╰` (`PI_GOMEMORY_THINKING_LINES`, 3 por defecto). Cuando empieza la respuesta, el indicador se detiene y queda `◆ Pensó durante 1.4s · <titular>`. Los mensajes de una sesión reanudada solo muestran el titular, porque su duración no se midió en vivo (HCD-099, HCD-101).
 
 ### Modo plan (`/plan`)
 Mientras el modo plan está activo, Pi bloquea las modificaciones comunes del agente (`edit`, `write`, `powershell`, comandos destructivos en `bash`, en cualquier línea del comando o entre comillas invertidas), las mutaciones de estado HCD (`mem hcd start`, `clarify`, `approve`, `verify`, `close`, `cancel`, `promote`, `rename`, y toda tool MCP `hcd_*` o `mcp__gomemory__hcd_*` salvo `hcd_history`, también desde codemode), `codegraph index` y las tools de gomemory que borran datos o equivalen a una modificación: `forget_memory`, `index_project`, `review_fix_record` y `judge_memories`. Siguen permitidas `save_memory`, el resto de `review_*` y `pack_*`, que registran en gomemory sin tocar el repositorio ni las unidades HCD. Las consultas de solo lectura de `codegraph` y de gomemory siguen permitidas. Antes de proponer tareas o abrir un HCD, el protocolo exige entregar un Mapa de impacto con símbolos, llamadores, archivos afectados y cobertura.
@@ -167,7 +169,7 @@ Con el input vacío, Pi muestra en gris lo que probablemente quieras escribir a 
 - Con una unidad HCD activa, la sugerencia es el siguiente paso que indica el motor (por ejemplo, `/hcd-implement`). Sale de `mem hcd show` y no consume tokens.
 - Sin unidad activa, al terminar cada turno se pide al modelo de la sesión una propuesta de una línea. La petición lleva el último mensaje tuyo y la última respuesta del agente, usa el razonamiento mínimo y un tope de 300 tokens; con Claude Opus cuesta unos 0,002-0,003 USD. Si empiezas a escribir o lanzas otro turno, se cancela.
 
-La extensión `gomemory-suggest.ts` envuelve el editor que haya instalado otra extensión (por ejemplo, el `❯` de pi-cc-extensions) en lugar de sustituirlo.
+La extensión `gomemory-suggest.ts` envuelve el editor que haya instalado otra extensión en lugar de sustituirlo. La sugerencia se pinta en cursiva con el color `muted` del tema, que llega a 4.5:1 en las 9 paletas (HCD-101).
 
 ### Panel lateral estilo OpenCode (`/sidebar`)
 Alterna la visibilidad de la barra lateral en la esquina superior derecha (`anchor: "top-right"`). Muestra la sesión/HCD activo, el consumo de ventana de contexto en tiempo real (tokens, porcentaje y coste), límites de Anthropic u OpenAI Codex y telemetría de Claude Code, y los servidores MCP declarados en `mcp.json` con el estado `Configured` (no se comprueba la conexión en vivo; sin `mcp.json` válido la lista queda vacía). El panel flota sin capturar el teclado, así que puedes seguir escribiendo; el título incluye la versión instalada. Se oculta con `/sidebar` o automáticamente si el terminal mide menos de 100 columnas.
@@ -284,5 +286,5 @@ El instalador `pi-gomemory-setup` previene y elimina en origen las advertencias 
    - La función `SanitizeFrontmatter` del instalador detecta descripciones con `:` no entrecomilladas y las asegura automáticamente con comillas dobles.
 
 3. **Superposición de cabecera visual:**
-   - Para impedir que `pi-cc-extensions` tape el banner de gomemory con su propia cabecera de inicio, `pi-gomemory-setup` impone `showStartupHeader: false` en `~/.pi/agent/pi-cc-extensions.json`.
+   - Desde HCD-097, pi-gomemory retira `pi-cc-extensions` y no escribe `pi-cc-extensions.json`. Si lo instalaste por tu cuenta y su cabecera tapa el banner de gomemory, `doctor` lo avisa: pon `showStartupHeader` en `false` o retira el paquete con `pi remove`.
 

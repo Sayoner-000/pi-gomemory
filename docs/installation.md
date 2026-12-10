@@ -137,7 +137,7 @@ Desde v1.35.0 una instalación de `mem` sin marcas de procedencia no tiene prior
 
 ## Actualización
 
-En cada arranque, el launcher `pi-gomemory` comprueba pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y `pi-cc-extensions`. La consulta corre en segundo plano, vuelve a la red como mucho una vez por hora, y el aviso usa la última versión publicada según la consulta anterior, comparada con la que tienes instalada en ese momento. Una release nueva se anuncia, como mucho, una hora después de publicarse. En una terminal interactiva pregunta si quieres actualizar (10 s; sin respuesta, no actualiza).
+En cada arranque, el launcher `pi-gomemory` comprueba pi-gomemory, `pi`, `mem`, `codegraph` y `herdr` (`pi-cc-extensions` salió del catálogo en HCD-097). La consulta corre en segundo plano, vuelve a la red como mucho una vez por hora, y el aviso usa la última versión publicada según la consulta anterior, comparada con la que tienes instalada en ese momento. Una release nueva se anuncia, como mucho, una hora después de publicarse. En una terminal interactiva pregunta si quieres actualizar (10 s; sin respuesta, no actualiza).
 
 Dentro de Pi, el pie muestra `↑ actualizaciones disponibles` abajo a la derecha mientras haya algo desactualizado; con `/tokens` apagado, el aviso pasa al pie por defecto de Pi. Solo informa: para instalar, responde a la pregunta del launcher, ejecuta `deps-update` o usa `/componentes`. Este comando muestra cada componente con su versión instalada y la publicada, deja marcar o desmarcar las herramientas opcionales y ejecuta `sync` con lo marcado (plazo de 60 minutos). Si se actualizó `pi`, te pide reiniciar Pi.
 
@@ -187,7 +187,7 @@ Nunca toca la memoria de gomemory (`mem`, su base de datos, `.gomemory/` ni `hcd
 | `--dry-run` | Lista el plan sin escribir nada. |
 | `--yes` | Omite la confirmación. Sin terminal interactiva es obligatoria. |
 | `--verbose` | Imprime cada acción y la guarda en `~/.pi-gomemory/uninstall.log`. |
-| `--packages` | Quita también `pi-cc-extensions` en su versión fijada, las entradas de `pi-antigravity` que escribieron versiones anteriores y `pi-cc-extensions.json` si no lo personalizaste. |
+| `--packages` | Quita también las entradas de `pi-cc-extensions` y `pi-antigravity` que fijaron versiones anteriores y `pi-cc-extensions.json` si no lo personalizaste. Desde HCD-097, `install` y `update` ya retiran `pi-cc-extensions` por su cuenta. |
 | `--self` | Borra también el binario `pi-gomemory-setup` si está en la carpeta de instalación. |
 
 Tras desinstalar queda la marca `~/.pi-gomemory/uninstalled`: un launcher que siga instalado ya no reinstala skills al arrancar, y `pi-gomemory-setup doctor` muestra «pi-gomemory no instalado». `install` retira la marca.
@@ -213,7 +213,7 @@ Deberías ver una salida como esta:
   ✓ Tema gomemory en Pi              /Users/usuario/.pi/agent/themes/gomemory.json
   ✓ MCP gomemory                     conectado
   ✓ MCP codegraph                    conectado
-  ✓ Claude Code TUI (pi-cc-extensions) activo (diffs, summaries, /context)
+  ✓ Banner gomemory                 cabecera gomemory activa
   ✓ Skills gomemory en Pi            22 skills cargadas
   ✓ TUI Status Bar & Tokens          extensión gomemory-status activa
   ✓ Launcher Herdr (pi-gomemory)     /Users/usuario/.local/bin/pi-gomemory
