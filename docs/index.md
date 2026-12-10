@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.41.1](releases/v1.41.1.md)
+Corrige el fondo de superficie del tema (`toolPendingBg`) en `/sidebar` para evitar recuadros negros al cambiar de paleta, colorea `Claude Code Usage` con tokens del tema y evita truncados en 36 columnas (HCD-105).
+
 [Notas de v1.41.0](releases/v1.41.0.md)
 Caja de inferencia pulida en Pi: bloque de razonamiento en modo documento sin cursivas, rejilla vertical `│`/`╰` compartida en columna 1, duración viva y vista previa parcial en herramientas, y cobertura de glifos ampliada a `extensions/lib/*.ts` (HCD-104).
 

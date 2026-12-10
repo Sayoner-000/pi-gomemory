@@ -6,6 +6,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.41.1] - 2026-12-10
+
+### Fixed
+- `/sidebar` (completo y minimizado) pinta el fondo de superficie del tema activo (`toolPendingBg`) de borde a borde y lo reaplica tras resets ANSI internos (`\x1b[0m` / `\x1b[49m`), evitando recuadros negros sobre el chat al cambiar de paleta (HCD-105).
+- Las etiquetas de `Claude Code Usage` en `/sidebar` usan tokens del tema (`muted`, `accent`, `dim`) en lugar de heredar el color por defecto del terminal, y tanto las filas de uso como el pie `/sidebar min: compactar` caben sin truncarse en 36 columnas (HCD-105).
+
 ## [v1.41.0] - 2026-12-10
 
 ### Added

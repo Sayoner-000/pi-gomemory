@@ -435,6 +435,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.41.1](docs/releases/v1.41.1.md): corrige el fondo del tema en `/sidebar` (sin recuadros negros al cambiar de paleta), colorea `Claude Code Usage` y evita truncados en 36 columnas (HCD-105)
 - [v1.41.0](docs/releases/v1.41.0.md): caja de inferencia pulida en Pi con razonamiento en modo documento sin cursivas, rejilla `│`/`╰` en columna 1 y progreso en vivo de herramientas (HCD-104)
 - [v1.40.0](docs/releases/v1.40.0.md): pie propio, avances en vivo, diffs, `/context` y Mermaid con los colores del tema; contraste por paleta, glifos con cobertura y retirada de `pi-cc-extensions` (HCD-097 a HCD-103)
 - [v1.39.1](docs/releases/v1.39.1.md): teclas de flecha en el selector y el asistente TUI en macOS y Linux
