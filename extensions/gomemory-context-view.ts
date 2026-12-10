@@ -4,7 +4,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
-import { type RenderPalette, renderWithSetup, themePalette } from "./lib/gomemory-render.ts";
+import { paintSurface, type RenderPalette, renderWithSetup, themePalette } from "./lib/gomemory-render.ts";
 
 const DEFAULT_COMPACTION_RESERVE = 16_384;
 const RENDER_TIMEOUT_MS = 3_000;
@@ -110,6 +110,10 @@ function fallbackSummary(p: ContextPayload): string {
 	return `Contexto (${p.model}): ${pct}% (${p.used}/${p.window}) · ${cats}`;
 }
 
+export function paintContextLines(lines: string[], theme: any): string[] {
+	return lines.map((line) => paintSurface(line, theme));
+}
+
 export default function (pi: ExtensionAPI) {
 	pi.registerCommand("context", {
 		description: "Desglose visual de uso de contexto (motor Go pi-gomemory)",
@@ -135,9 +139,9 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			await ctx.ui.custom(
-				(_tui: any, _theme: any, _kb: any, done: () => void) => ({
+				(_tui: any, theme: any, _kb: any, done: () => void) => ({
 					render() {
-						return lines;
+						return paintContextLines(lines, theme);
 					},
 					handleInput(data: string) {
 						if (matchesKey(data, "escape") || data === "q" || data === "Q" || matchesKey(data, "enter") || data === "\x03") {

@@ -5,7 +5,7 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { renderWithSetup, themePalette } from "./lib/gomemory-render.ts";
+import { renderWithSetup, themeFingerprint, themePalette } from "./lib/gomemory-render.ts";
 
 export { themePalette };
 
@@ -52,6 +52,16 @@ function painter(theme?: ThemeLike): Painter {
 
 /** Tema activo capturado del contexto de Pi (session_start / tool_result). */
 let activeTheme: ThemeLike | undefined;
+let activeThemeFp = "";
+
+function syncActiveTheme(theme?: ThemeLike): void {
+	if (theme) activeTheme = theme;
+	const fp = themeFingerprint(activeTheme);
+	if (fp && activeThemeFp && fp !== activeThemeFp) {
+		diffCache.clear();
+	}
+	if (fp) activeThemeFp = fp;
+}
 
 const SGR_AT_RE = /^\x1b\[[0-9;:]*m/;
 const ANSI_RE = /\x1b\[[0-9;:]*m/g;
@@ -115,6 +125,7 @@ const diffCache = new Map<string, string>();
 const PATCH_SYM = Symbol.for("pi-gomemory.tool-progress.patch");
 
 export function getCachedDiff(toolCallId: string): string | undefined {
+	syncActiveTheme();
 	return diffCache.get(toolCallId);
 }
 
@@ -460,7 +471,7 @@ export default function (pi: ExtensionAPI) {
 	let restoreToolPatch: (() => void) | null = null;
 
 	pi.on("session_start", async (_event: any, ctx: any) => {
-		if (ctx?.ui?.theme) activeTheme = ctx.ui.theme;
+		syncActiveTheme(ctx?.ui?.theme);
 		try {
 			const pkg: any = await import("@earendil-works/pi-coding-agent");
 			if (pkg?.ToolExecutionComponent) {
@@ -473,9 +484,9 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_result", async (event: any, ctx: any) => {
 		if (event?.isError) return;
+		syncActiveTheme(ctx?.ui?.theme);
 		const callId = String(event?.toolCallId ?? event?.id ?? "");
 		if (!callId || diffCache.has(callId)) return;
-		if (ctx?.ui?.theme) activeTheme = ctx.ui.theme;
 
 		const toolName = String(event?.toolName ?? "").toLowerCase();
 		const input = event?.input ?? event?.args;
@@ -507,5 +518,6 @@ export default function (pi: ExtensionAPI) {
 		restoreToolPatch?.();
 		restoreToolPatch = null;
 		diffCache.clear();
+		activeThemeFp = "";
 	});
 }

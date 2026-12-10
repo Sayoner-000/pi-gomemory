@@ -9,6 +9,7 @@
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { paintSurface, sidebarSurface } from "./lib/gomemory-render.ts";
 
 type TaskGlyphs = { mode: "nerd" | "unicode"; hcd: string };
 let activeTaskGlyphs: TaskGlyphs = { mode: "unicode", hcd: "◆" };
@@ -120,7 +121,7 @@ function spinner(now: number): string {
 }
 
 /** Color del tema de cada línea; el glifo se conserva para no depender solo del color. */
-export type LineTone = "accent" | "success" | "error" | "warning" | "dim";
+export type LineTone = "accent" | "success" | "error" | "warning" | "muted" | "dim";
 
 /** La tarea en curso parpadea ●/○ (HCD-060); más lento que el spinner de llamadas. */
 export const TASK_FRAMES = ["●", "○"];
@@ -143,7 +144,7 @@ function taskVisual(status: string, active: boolean, now: number, stage = ""): {
 	// `unverified` (motores anteriores, sin Regla A) sigue siendo alerta.
 	if (status === "stale" && stage === "implement") return { glyph: "●", tone: "dim" };
 	if (status === "stale" || status === "unverified") return { glyph: "◇", tone: "warning" };
-	return { glyph: "○", tone: "dim" };
+	return { glyph: "○", tone: "muted" };
 }
 
 function short(text: string): string {
@@ -215,7 +216,7 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 	const start = windowStart(u.tasks.length, activeIdx, tracker?.getScrollStart() ?? null);
 	const shown = u.tasks.slice(start, start + TASK_WINDOW);
 	const hiddenBelow = u.tasks.length - start - shown.length;
-	if (start > 0) out.push({ text: `  ↑ ${start} más · Alt+Shift+↑ o rueda`, tone: "dim", action: { kind: "scroll", delta: -1 } });
+	if (start > 0) out.push({ text: `  ↑ ${start} más · Alt+Shift+↑ o rueda`, tone: "muted", action: { kind: "scroll", delta: -1 } });
 
 	for (const t of shown) {
 		const activity = tracker?.getTaskActivity(t.id);
@@ -261,15 +262,15 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 		const summary = `   └─ ${activity.totalCalls} ${callsWord(activity.totalCalls)} · ${activity.totalOutputLines} lines output`;
 		const hasHidden = activity.totalCalls > visibleCalls.length;
 		if (!showAll && hasHidden) {
-			out.push({ text: `${summary} · click to show more`, tone: "dim", action: { kind: "toggle-more", taskId: t.id } });
+			out.push({ text: `${summary} · click to show more`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
 		} else if (showAll && activity.calls.length > DEFAULT_VISIBLE_CALLS) {
-			out.push({ text: `${summary} · click to show less`, tone: "dim", action: { kind: "toggle-more", taskId: t.id } });
+			out.push({ text: `${summary} · click to show less`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
 		} else {
-			out.push({ text: `${summary} · click to collapse`, tone: "dim", action: { kind: "toggle-task", taskId: t.id } });
+			out.push({ text: `${summary} · click to collapse`, tone: "muted", action: { kind: "toggle-task", taskId: t.id } });
 		}
 	}
 
-	if (hiddenBelow > 0) out.push({ text: `  ↓ ${hiddenBelow} más · Alt+Shift+↓ o rueda`, tone: "dim", action: { kind: "scroll", delta: 1 } });
+	if (hiddenBelow > 0) out.push({ text: `  ↓ ${hiddenBelow} más · Alt+Shift+↓ o rueda`, tone: "muted", action: { kind: "scroll", delta: 1 } });
 	return out;
 }
 
@@ -826,6 +827,24 @@ function styleTaskLine(line: RenderedTaskLine, theme: any): string {
 	return theme.fg(line.tone, line.text);
 }
 
+/** Relleno lateral del panel de tareas, igual que el sidebar (HCD-106). */
+const TASKS_PAD = 2;
+
+/**
+ * Filas del panel de tareas (HCD-106) de borde a borde del ancho del widget, con
+ * relleno lateral. Su fondo (`taskBg`) es un escalón más oscuro que el del input
+ * para distinguir lo que se ejecuta de lo que escribe la persona.
+ */
+export function paintTaskRows(rows: Pick<RenderedTaskLine, "text" | "tone">[], width: number, theme: any): string[] {
+	const w = Math.max(10, width || 100);
+	const pad = " ".repeat(TASKS_PAD);
+	const bg = sidebarSurface(theme)?.taskBg;
+	return rows.map((line) => {
+		const body = truncateToWidth(styleTaskLine(line as RenderedTaskLine, theme), Math.max(1, w - TASKS_PAD * 2), "…", true);
+		return paintSurface(`${pad}${body}${pad}`, theme, "toolPendingBg", bg);
+	});
+}
+
 /** Hay alguna llamada en curso en la unidad: el spinner necesita repintado periódico. */
 function hasRunningCall(unit: Unit | null, tracker: TaskActivityTracker): boolean {
 	return Boolean(unit?.tasks.some((t) => tracker.getTaskActivity(t.id).calls.some((c) => c.status === "running")));
@@ -935,8 +954,7 @@ export default function (pi: ExtensionAPI) {
 						return [];
 					}
 					lastRendered = renderTasksTree(currentUnit, tracker, Date.now(), agentBusy) ?? [];
-					const maxW = Math.max(10, width || 100);
-					return lastRendered.map((line) => truncateToWidth(styleTaskLine(line, theme), maxW, "…", false));
+					return paintTaskRows(lastRendered, width, theme);
 				},
 				handleMouse(event: any) {
 					// Rueda sobre el panel: recorre la ventana de tareas (HCD-057, Q3).

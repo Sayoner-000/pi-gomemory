@@ -13,6 +13,7 @@ import { promisify } from "node:util";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { themeFingerprint } from "./lib/gomemory-render.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -883,6 +884,7 @@ export default function (pi: ExtensionAPI) {
 	let sessionTui: any = null;
 	let activeUi: any = null;
 	let activeTheme: ThinkingThemeLike | undefined;
+	let indicatorThemeFp = "";
 	let refreshGitStatsNow: (() => void) | null = null;
 	let turnStartedAt: number | null = null;
 	let restoreThinkingPatch: ThinkingPatchRestore | null = null;
@@ -905,12 +907,21 @@ export default function (pi: ExtensionAPI) {
 		});
 	}
 
+	function syncWorkingIndicator(ui: any, force = false) {
+		const theme = ui?.theme ?? activeTheme;
+		if (theme) activeTheme = theme;
+		const fp = themeFingerprint(theme);
+		if (!force && indicatorThemeFp && (!fp || fp === indicatorThemeFp)) return;
+		ui?.setWorkingIndicator?.(buildThinkingIndicator(theme));
+		indicatorThemeFp = fp || "default";
+	}
+
 	function setupThinkingIndicator(ctx: any) {
 		if (!ctx?.ui) return;
 		activeUi = ctx.ui;
 		if (ctx.ui.theme) activeTheme = ctx.ui.theme;
 		ctx.ui.setHiddenThinkingLabel?.(HIDDEN_THINKING_LABEL);
-		ctx.ui.setWorkingIndicator?.(buildThinkingIndicator(ctx.ui.theme));
+		syncWorkingIndicator(ctx.ui, true);
 	}
 
 	/** Publica el aviso: en el pie propio si está activo; si no, en el pie por defecto con setStatus. */
@@ -1178,9 +1189,11 @@ export default function (pi: ExtensionAPI) {
 	pi.on("model_select", () => requestRender?.());
 	pi.on("thinking_level_select", () => requestRender?.());
 	pi.on("tool_execution_end", () => refreshGitStatsNow?.());
-	pi.on("turn_start", () => {
+	pi.on("turn_start", (_event: any, ctx: any) => {
 		turnStartedAt = Date.now();
-		activeUi?.setHiddenThinkingLabel?.(HIDDEN_THINKING_LABEL);
+		const ui = ctx?.ui ?? activeUi;
+		ui?.setHiddenThinkingLabel?.(HIDDEN_THINKING_LABEL);
+		syncWorkingIndicator(ui, false);
 	});
 	pi.on("turn_end", (_event: any, ctx: any) => {
 		const ui = ctx?.ui ?? activeUi;
@@ -1236,6 +1249,7 @@ export default function (pi: ExtensionAPI) {
 		ui?.setWidget?.(THINKING_TICK_WIDGET_KEY, undefined);
 		activeUi = null;
 		activeTheme = undefined;
+		indicatorThemeFp = "";
 		sessionTui = null;
 		requestRender = null;
 		refreshGitStatsNow = null;

@@ -205,3 +205,20 @@ test("HCD-079 mem real: stale sin alerta en implement y verify --stale sin coman
 		rmSync(home, { recursive: true, force: true });
 	}
 });
+
+test("HCD-106 tasks contraste: tareas pendientes y pistas de scroll/resumen usan muted (>=4.5:1)", () => {
+	const u = makeUnit(
+		Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), text: `Tarea ${i + 1}`, status: "pending" })),
+	);
+	const tracker = createTaskActivityTracker();
+	tracker.syncUnit(u);
+	tracker.recordStart("c1", "read", { path: "a.ts" }, u, 1000);
+	tracker.recordFinish("c1", false, "ok\n", 1020);
+	const lines = renderTasksTree(u, tracker, 1050, false);
+	const pending2 = lines.find((l) => l.text.includes("2. Tarea 2"));
+	const summary = lines.find((l) => l.text.includes("click to collapse"));
+	const scrollDown = lines.find((l) => l.text.includes("↓ 2 más"));
+	assert.equal(pending2?.tone, "muted", "tarea pendiente inactiva debe usar muted");
+	assert.equal(summary?.tone, "muted", "resumen de llamadas debe usar muted");
+	assert.equal(scrollDown?.tone, "muted", "pista de scroll debe usar muted");
+});
