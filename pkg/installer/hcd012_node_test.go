@@ -72,6 +72,7 @@ func runNodeExt(t *testing.T, files []string, script string) string {
 		writeFile(t, filepath.Join(dir, filepath.Base(f)), readAsset(t, f))
 	}
 	writeFile(t, filepath.Join(dir, "gomemory-splash-prompt.md"), readAsset(t, "config/splash.md"))
+	writeFile(t, filepath.Join(dir, "lib", "gomemory-render.ts"), readAsset(t, "extensions/lib/gomemory-render.ts"))
 	writeFile(t, filepath.Join(dir, "test.mjs"), script)
 	cmd := exec.Command(node, "test.mjs")
 	cmd.Dir = dir

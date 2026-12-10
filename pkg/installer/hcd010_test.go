@@ -13,12 +13,17 @@ func TestSidebarExtension(t *testing.T) {
 	s := readAsset(t, "extensions/gomemory-sidebar.ts")
 	for _, want := range []string{
 		"gomemory-sidebar", `registerCommand("sidebar"`,
-		"Context", "tokens", "% used", "$", "spent",
 		"MCP", "Configured",
 		"top-right", "visible: (w)",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("gomemory-sidebar.ts no contiene %q", want)
+		}
+	}
+	// La sección Context se retiró: repetía tokens, % y gasto del pie de Pi.
+	for _, gone := range []string{`row(theme.style("Context"`, "% used", "spent"} {
+		if strings.Contains(s, gone) {
+			t.Errorf("gomemory-sidebar.ts no debe contener %q", gone)
 		}
 	}
 }

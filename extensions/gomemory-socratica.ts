@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
+import { paintSurface } from "./lib/gomemory-render.ts";
 import {
 	Editor,
 	type EditorTheme,
@@ -537,9 +538,9 @@ export function renderQuestionsWindow(
 			: total > 1
 				? "Tab/←→ preguntas · ↑↓ elegir · 1-6 rápido · Enter confirmar · Esc cancelar"
 				: "↑↓ elegir · 1-6 rápido · Enter confirmar · Esc cancelar";
-	lines.push(frameRow(t.fg("dim", help), innerW, t));
+	lines.push(frameRow(t.fg("muted", help), innerW, t));
 	lines.push(frameBottom(innerW, t));
-	return lines;
+	return lines.map((line) => paintSurface(line, theme));
 }
 
 // ---------------------------------------------------------------------------
@@ -735,9 +736,9 @@ export function renderReviewWindow(
 	const help = state.editMode
 		? "Enter enviar ajuste · Esc volver a revisión"
 		: "Tab vista · ↑↓ scroll · ←→ acción · 1-4 rápido · Enter ok · Esc salir";
-	lines.push(frameRow(t.fg("dim", help), innerW, t));
+	lines.push(frameRow(t.fg("muted", help), innerW, t));
 	lines.push(frameBottom(innerW, t));
-	return lines;
+	return lines.map((line) => paintSurface(line, theme));
 }
 
 // ---------------------------------------------------------------------------

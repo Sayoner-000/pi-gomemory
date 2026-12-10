@@ -48,6 +48,212 @@ export function themePalette(theme: any): RenderPalette | undefined {
 	return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/**
+ * Huella ligera del tema activo de Pi para invalidar cachés ANSI o refrescar
+ * indicadores cuando la persona cambia de paleta en caliente (HCD-106).
+ */
+export function themeFingerprint(theme: any): string {
+	if (!theme) return "";
+	const safe = (fn: string, token: string): string => {
+		try {
+			return typeof theme?.[fn] === "function" ? String(theme[fn](token) || "") : "";
+		} catch {
+			return "";
+		}
+	};
+	const accent = safe("getFgAnsi", "accent");
+	const border = safe("getFgAnsi", "border");
+	const bg = safe("getBgAnsi", "toolPendingBg");
+	return `${accent}|${border}|${bg}`;
+}
+
+type Rgb = { r: number; g: number; b: number };
+
+/** Contraste WCAG de la superficie del panel frente al fondo de la terminal (OpenCode: 1.12:1). */
+export const SURFACE_CONTRAST = 1.12;
+/** Contraste WCAG de pistas y bordes frente al fondo de la terminal (OpenCode: 1.40:1). */
+export const TRACK_CONTRAST = 1.4;
+/**
+ * Superficie del panel de tareas: un escalón más oscura que el input (1.12:1) para
+ * separar lo que se ejecuta de lo que escribe la persona. En tema oscuro queda más
+ * cerca del negro (1.05:1); en tema claro, más lejos del blanco (1.20:1).
+ */
+export const TASKS_CONTRAST_DARK = 1.05;
+export const TASKS_CONTRAST_LIGHT = 1.2;
+
+function relLuminance({ r, g, b }: Rgb): number {
+	const lin = (c: number) => {
+		const s = c / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrast(a: Rgb, b: Rgb): number {
+	const x = relLuminance(a);
+	const y = relLuminance(b);
+	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+function mix(a: Rgb, b: Rgb, t: number): Rgb {
+	return { r: Math.round(a.r + (b.r - a.r) * t), g: Math.round(a.g + (b.g - a.g) * t), b: Math.round(a.b + (b.b - a.b) * t) };
+}
+
+/** Paso desde `base` hacia `toward` hasta alcanzar el contraste `target` (bisección). */
+function stepToContrast(base: Rgb, toward: Rgb, target: number): Rgb {
+	let lo = 0;
+	let hi = 1;
+	for (let i = 0; i < 20; i++) {
+		const mid = (lo + hi) / 2;
+		if (contrast(mix(base, toward, mid), base) < target) lo = mid;
+		else hi = mid;
+	}
+	return mix(base, toward, hi);
+}
+
+function asRgb(color: any): Rgb | undefined {
+	if (color && color.kind === "rgb" && [color.r, color.g, color.b].every((v: unknown) => Number.isFinite(v))) {
+		return { r: color.r, g: color.g, b: color.b };
+	}
+	return undefined;
+}
+
+export interface SidebarSurface {
+	/** Fondo SGR de la superficie del panel. */
+	bg: string;
+	/** Primer plano SGR para pistas de medidores y divisores. */
+	track: string;
+	/** Fondo SGR del panel de tareas, más oscuro que `bg` (el del input). */
+	taskBg: string;
+}
+
+/**
+ * Caché por firma de color (modo, apariencia y `muted`), no por objeto: el `theme`
+ * que Pi entrega a widgets es un Proxy de identidad fija; cachear por objeto
+ * congelaba el primer resultado (null antes de cargar el tema) y no seguía los
+ * cambios de tema en caliente.
+ */
+const surfaceCache = new Map<string, SidebarSurface | null>();
+
+/**
+ * Superficie del panel lateral al estilo OpenCode (HCD-106): un paso casi
+ * imperceptible desde el fondo de la terminal (negro en tema oscuro, blanco en
+ * claro) hacia el `muted` del tema, hasta 1.12:1, y una pista a 1.40:1. Evita
+ * el bloque saturado de `toolPendingBg` sobre una terminal negra. Devuelve null
+ * en 256 colores o sin `theme.colors` concretos: el llamador usa `toolPendingBg`.
+ */
+export function sidebarSurface(theme: any): SidebarSurface | null {
+	if (!theme || typeof theme !== "object") return null;
+	let mode: unknown;
+	let tint: Rgb | undefined;
+	let light = false;
+	try {
+		mode = typeof theme.getColorMode === "function" ? theme.getColorMode() : undefined;
+		tint = asRgb(theme.colors?.muted);
+		light = theme.appearance === "light";
+	} catch {
+		return null; // tema aún no inicializado: no se cachea, se reintenta en el siguiente frame
+	}
+	if (mode !== "truecolor" || !tint) return null;
+	const key = `${light ? "l" : "d"}|${tint.r},${tint.g},${tint.b}`;
+	const cached = surfaceCache.get(key);
+	if (cached !== undefined) return cached;
+	const base: Rgb = light ? { r: 255, g: 255, b: 255 } : { r: 0, g: 0, b: 0 };
+	const bg = stepToContrast(base, tint, SURFACE_CONTRAST);
+	const track = stepToContrast(base, tint, TRACK_CONTRAST);
+	const task = stepToContrast(base, tint, light ? TASKS_CONTRAST_LIGHT : TASKS_CONTRAST_DARK);
+	const result = {
+		bg: `\x1b[48;2;${bg.r};${bg.g};${bg.b}m`,
+		track: `\x1b[38;2;${track.r};${track.g};${track.b}m`,
+		taskBg: `\x1b[48;2;${task.r};${task.g};${task.b}m`,
+	};
+	if (surfaceCache.size > 32) surfaceCache.clear();
+	surfaceCache.set(key, result);
+	return result;
+}
+
+/**
+ * Pinta una línea de overlay con el fondo de superficie del tema (`toolPendingBg`
+ * por defecto, o `bgOverride` si se da) de borde a borde y lo reaplica tras
+ * cualquier reset ANSI interno (`\x1b[0m` / `\x1b[49m`) para no recortar
+ * recuadros negros sobre el chat (HCD-106).
+ */
+export function paintSurface(line: string, theme: any, token = "toolPendingBg", bgOverride?: string): string {
+	if (!theme) return line;
+	if (bgOverride || typeof theme.getBgAnsi === "function") {
+		try {
+			const bgAnsi = bgOverride || String(theme.getBgAnsi(token) || "");
+			if (bgAnsi) {
+				const safe = line.replace(/\x1b\[(?:0|49)m/g, (m) => `${m}${bgAnsi}`);
+				return `${bgAnsi}${safe}\x1b[49m`;
+			}
+		} catch {
+			// degradar a theme.bg
+		}
+	}
+	if (typeof theme.bg === "function") {
+		try {
+			return theme.bg(token, line);
+		} catch {
+			return line;
+		}
+	}
+	return line;
+}
+
+export interface InputBoxOptions {
+	theme: any;
+	/** Ancho de la fila del editor. */
+	width: number;
+	/** Filas de texto visibles del editor (sin bordes ni autocompletado). */
+	visibleRows: number;
+	/** Color de la barra: el `borderColor` del editor (nivel de razonamiento o modo bash de Pi). */
+	bar: (s: string) => string;
+}
+
+const INPUT_BAR = "┃";
+
+/**
+ * Caja de entrada al estilo OpenCode (HCD-106): sustituye los bordes `─` del
+ * editor de Pi por filas de aire, pone una barra `┃` a la izquierda y pinta la
+ * superficie del sidebar (1.12:1) con el texto en `text` del tema. Conserva el
+ * número de filas y las columnas del texto, así que los clics y el cursor del
+ * editor siguen cuadrando. Requiere `paddingX >= 1`; si la fila de texto no
+ * empieza en espacio (editor ajeno), devuelve las filas sin tocar.
+ */
+export function paintInputBox(lines: string[], opts: InputBoxOptions): string[] {
+	const { theme, visibleRows, bar } = opts;
+	const width = Math.max(1, opts.width);
+	const bottom = visibleRows + 1;
+	if (lines.length < bottom + 1 || visibleRows < 1) return lines;
+	for (let i = 1; i <= visibleRows; i++) if (!lines[i].startsWith(" ")) return lines;
+	const surface = sidebarSurface(theme)?.bg;
+	const paint = (s: string) => paintSurface(s, theme, "toolPendingBg", surface);
+	const fg = (token: string, s: string) => (typeof theme?.fg === "function" ? theme.fg(token, s) : s);
+	let textFg = "";
+	try {
+		textFg = typeof theme?.getFgAnsi === "function" ? String(theme.getFgAnsi("text") || "") : "";
+	} catch {
+		textFg = "";
+	}
+	const edge = (line: string) => {
+		// Conserva el indicador de desplazamiento del editor ("↑ 3 more") en muted.
+		const hint = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/─/g, " ").trim();
+		const used = 2 + (hint ? Array.from(hint).length + 1 : 0);
+		const rest = " ".repeat(Math.max(0, width - used));
+		return paint(`${bar(INPUT_BAR)} ${hint ? `${fg("muted", hint)} ` : ""}${rest}`);
+	};
+	return lines.map((line, i) => {
+		if (i === 0 || i === bottom) return edge(line);
+		if (i < bottom) {
+			const body = line.slice(1);
+			const colored = textFg ? `${textFg}${body.replace(/\x1b\[(?:0|39)m/g, (m) => `${m}${textFg}`)}\x1b[39m` : body;
+			return paint(`${bar(INPUT_BAR)}${colored}`);
+		}
+		return paint(line);
+	});
+}
+
 // Pi's exec API ignores stdin. Keep the payload off the command line and bound
 // the lifetime and output of the local renderer.
 export function renderWithSetup(

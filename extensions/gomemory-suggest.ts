@@ -12,6 +12,7 @@
 
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { paintInputBox } from "./lib/gomemory-render.ts";
 
 /**
  * Tope de tokens de la sugerencia del modelo. En los modelos con razonamiento el
@@ -23,6 +24,8 @@ const MAX_CONTEXT_CHARS = 1500;
 const MAX_SUGGESTION_CHARS = 120;
 const HINT = " · Tab";
 const OWN_FACTORY = Symbol.for("gomemory-suggest.factory");
+/** Relleno lateral mínimo del editor para la barra ┃ (HCD-106). */
+const INPUT_PAD = 2;
 
 const SYSTEM_PROMPT = `Eres un asistente que anticipa el siguiente mensaje de la persona a un agente de programación.
 Con el último intercambio, propone el siguiente mensaje breve que la persona probablemente enviará.
@@ -118,16 +121,34 @@ export default function (pi: ExtensionAPI) {
 		requestRender();
 	}
 
-	/** Decora la instancia del editor: sugerencia en render y Tab en handleInput. */
-	function decorate(editor: any) {
+	/**
+	 * Decora la instancia del editor: sugerencia en render, Tab en handleInput y
+	 * caja de entrada al estilo OpenCode con la superficie del tema (HCD-106).
+	 */
+	function decorate(editor: any, getTheme: () => any = () => undefined) {
 		const render = editor.render.bind(editor);
 		const handleInput = editor.handleInput.bind(editor);
 		editor.render = (width: number) => {
+			// La barra ┃ ocupa la primera columna: el texto necesita relleno lateral.
+			if (typeof editor.getPaddingX === "function" && typeof editor.setPaddingX === "function" && editor.getPaddingX() < INPUT_PAD) {
+				editor.setPaddingX(INPUT_PAD);
+			}
 			const lines: string[] = render(width);
-			if (!suggestion || editor.getText() !== "" || lines.length < 2) return lines;
-			const out = [...lines];
-			out[1] = ghostLine(out[1], suggestion, dim);
-			return out;
+			let out = lines;
+			if (suggestion && editor.getText() === "" && lines.length >= 2) {
+				out = [...lines];
+				out[1] = ghostLine(out[1], suggestion, dim);
+			}
+			const rows = Number(editor.renderedVisibleLineCount);
+			let theme: any;
+			try {
+				theme = getTheme();
+			} catch {
+				theme = undefined; // ctx obsoleto tras /reload o tema sin inicializar
+			}
+			if (typeof theme?.fg !== "function" || !Number.isFinite(rows) || rows < 1) return out;
+			const bar = typeof editor.borderColor === "function" ? (s: string) => editor.borderColor(s) : (s: string) => theme.fg?.("accent", s) ?? s;
+			return paintInputBox(out, { theme, width, visibleRows: rows, bar });
 		};
 		editor.handleInput = (data: string) => {
 			if (suggestion && editor.getText() === "" && matchesKey(data, "tab")) {
@@ -168,7 +189,9 @@ export default function (pi: ExtensionAPI) {
 		const factory = (tui: any, theme: any, keybindings: any) => {
 			requestRender = () => tui?.requestRender?.();
 			const editor = previous ? previous(tui, theme, keybindings) : new CustomEditor(tui, theme, keybindings);
-			return decorate(editor);
+			// La fábrica recibe un EditorTheme (borderColor, selectList), no el Theme: los
+			// colores y la superficie salen del Theme vivo de la UI.
+			return decorate(editor, () => ui.theme);
 		};
 		(factory as any)[OWN_FACTORY] = previous ?? null;
 		ui.setEditorComponent(factory);
