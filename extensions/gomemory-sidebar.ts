@@ -275,6 +275,26 @@ export function collectContextMetrics(ctx: any): { tokens: number; contextLimit:
 }
 
 /**
+ * Pinta el fondo de superficie del tema (`toolPendingBg` / `panelBg`) de borde a
+ * borde en cada línea del sidebar y lo reaplica tras cualquier reset ANSI interno
+ * (`\x1b[0m` / `\x1b[49m`) para no recortar recuadros negros sobre el chat (HCD-105).
+ */
+function paintSidebarSurface(line: string, theme: Theme): string {
+	const t = theme as any;
+	if (typeof t?.getBgAnsi === "function") {
+		const bgAnsi = String(t.getBgAnsi("toolPendingBg") || "");
+		if (bgAnsi) {
+			const safe = line.replace(/\x1b\[(?:0|49)m/g, (m) => `${m}${bgAnsi}`);
+			return `${bgAnsi}${safe}\x1b[49m`;
+		}
+	}
+	if (typeof t?.bg === "function") {
+		return t.bg("toolPendingBg", line);
+	}
+	return line;
+}
+
+/**
  * Modo minimizado: una sola fila con el uso de contexto y el indicador [+] para restaurar.
  */
 export function renderSidebarMinimized(state: SidebarState, width: number, theme: Theme): string[] {
@@ -288,7 +308,7 @@ export function renderSidebarMinimized(state: SidebarState, width: number, theme
 	const space = Math.max(1, innerW - leftLen - rightLen - 2);
 	const content = theme.fg("accent", left) + " ".repeat(space) + theme.fg("dim", right);
 	const row = border("[") + content + border("]");
-	return [truncateToWidth(row, innerW, "…", true)];
+	return [paintSidebarSurface(truncateToWidth(row, innerW, "…", true), theme)];
 }
 
 /**
@@ -376,9 +396,9 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 		const weekTot = sumBucket(cu.week);
 		const allTot = sumBucket(cu.total);
 
-		const rowToday = `  Hoy:      ${theme.fg("accent", formatCompactNumber(todayTot).padStart(6, " "))} tokens (${cu.today.messages || 0} msgs)`;
-		const rowWeek = `  Semana:   ${theme.fg("accent", formatCompactNumber(weekTot).padStart(6, " "))} tokens (${cu.week.messages || 0} msgs)`;
-		const rowTotal = `  Total:    ${theme.fg("accent", formatCompactNumber(allTot).padStart(6, " "))} tokens`;
+		const rowToday = `  ${theme.fg("muted", "Hoy   ")} ${theme.fg("accent", formatCompactNumber(todayTot).padStart(6, " "))} ${theme.fg("muted", "tok")} ${theme.fg("dim", `(${cu.today.messages || 0}m)`)}`;
+		const rowWeek = `  ${theme.fg("muted", "Semana")} ${theme.fg("accent", formatCompactNumber(weekTot).padStart(6, " "))} ${theme.fg("muted", "tok")} ${theme.fg("dim", `(${cu.week.messages || 0}m)`)}`;
+		const rowTotal = `  ${theme.fg("muted", "Total ")} ${theme.fg("accent", formatCompactNumber(allTot).padStart(6, " "))} ${theme.fg("muted", "tok")}`;
 
 		lines.push(border("│") + padLine(rowToday) + border("│"));
 		lines.push(border("│") + padLine(rowWeek) + border("│"));
@@ -386,7 +406,7 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 
 		if (cu.total.cache_read > 0) {
 			const cacheRatio = Math.round((cu.total.cache_read / Math.max(1, allTot)) * 100);
-			const cacheLine = theme.fg("dim", `  Ahorro caché: ${cacheRatio}% lectura`);
+			const cacheLine = theme.fg("muted", `  Ahorro caché: ${cacheRatio}% lectura`);
 			lines.push(border("│") + padLine(cacheLine) + border("│"));
 		}
 	}
@@ -455,9 +475,9 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 	}
 
 	lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-	lines.push(border("│") + padLine(theme.fg("dim", " /sidebar min: compactar / restaurar")) + border("│"));
+	lines.push(border("│") + padLine(theme.fg("muted", " /sidebar min: compactar")) + border("│"));
 	lines.push(border(`╰${"─".repeat(innerW)}╯`));
-	return lines;
+	return lines.map((line) => paintSidebarSurface(line, theme));
 }
 
 export function shouldRefreshQuota(
