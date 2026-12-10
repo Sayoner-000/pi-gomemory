@@ -260,7 +260,7 @@ Dentro de Pi, el pie muestra **`↑ actualizaciones disponibles`** en su extremo
 
 `pi-gomemory-setup sync` es la forma directa de dejar las herramientas al día. `update` lo ejecuta al terminar, y `deps-update` le pasa las herramientas desactualizadas en una sola llamada, así que ninguna se actualiza dos veces.
 
-`pi-cc-extensions` se instala fijado a una versión exacta (`npm:pi-cc-extensions@1.0.25`); cambia solo con una release nueva de pi-gomemory, que antes valida cada versión candidata contra lo que pi-gomemory necesita de ella. Si npm publica una versión más nueva que todavía no se ha validado, `pi-gomemory-setup doctor` lo avisa con `⚠`, pero `deps-update` sigue instalando solo la versión fijada.
+`pi-cc-extensions` se instala fijado a una versión exacta (`npm:pi-cc-extensions@1.0.26`); cambia solo con una release nueva de pi-gomemory, que antes valida cada versión candidata contra lo que pi-gomemory necesita de ella. Si npm publica una versión más nueva que todavía no se ha validado, `pi-gomemory-setup doctor` lo avisa con `⚠`, pero `deps-update` sigue instalando solo la versión fijada.
 
 ### Cuota de OpenAI Codex
 
