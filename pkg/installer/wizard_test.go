@@ -143,3 +143,41 @@ func TestWizardThemePicker(t *testing.T) {
 		t.Fatalf("esperaba ErrWizardCancelled, obtuve %v", err)
 	}
 }
+
+type mockPendingReader struct {
+	*bytes.Reader
+	pending bool
+}
+
+func (m *mockPendingReader) HasPending(int) bool {
+	return m.pending && m.Reader.Len() > 0
+}
+
+func TestTUIArrowKeysCSIAndSS3AndStandaloneEsc(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	opts := []WizardOption{
+		{Value: "gomemory", Label: "gomemory"},
+		{Value: "claude", Label: "claude"},
+		{Value: "tokyo", Label: "tokyo"},
+	}
+
+	// Flecha abajo CSI (\x1b[B), flecha abajo SS3 (\x1bOB), secuencia desconocida (\x1b[I), Enter -> tokyo.
+	var out bytes.Buffer
+	r := &mockPendingReader{Reader: bytes.NewReader([]byte("\x1b[B\x1bOB\x1b[I\r")), pending: true}
+	ui := newTTYUI(r, &out, "gomemory")
+	got, err := ui.Select("Tema", opts, 0, nil)
+	if err != nil {
+		t.Fatalf("Select con flechas CSI/SS3: %v", err)
+	}
+	if got != "tokyo" {
+		t.Fatalf("Select = %q, esperaba tokyo", got)
+	}
+
+	// Esc solitario (HasPending=false) sí debe cancelar.
+	out.Reset()
+	rEsc := &mockPendingReader{Reader: bytes.NewReader([]byte{27}), pending: false}
+	uiEsc := newTTYUI(rEsc, &out, "gomemory")
+	if _, err := uiEsc.Select("Tema", opts, 0, nil); !errors.Is(err, ErrWizardCancelled) {
+		t.Fatalf("esperaba ErrWizardCancelled para Esc solitario, obtuve %v", err)
+	}
+}

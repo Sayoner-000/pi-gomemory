@@ -94,11 +94,12 @@ func padRightVisible(s string, width int) string {
 }
 
 type ttyUI struct {
-	in    io.Reader
-	out   io.Writer
-	width int
-	pal   Palette
-	color bool
+	in      io.Reader
+	out     io.Writer
+	width   int
+	pal     Palette
+	color   bool
+	pending []byte
 }
 
 func newTTYUI(in io.Reader, out io.Writer, initialTheme string) *ttyUI {
@@ -126,8 +127,37 @@ func (u *ttyUI) p() ttyPainter {
 	return ttyPainter{pal: u.pal, color: u.color}
 }
 
+func (u *ttyUI) readByte(isTTY bool) (byte, error) {
+	if len(u.pending) > 0 {
+		b := u.pending[0]
+		u.pending = u.pending[1:]
+		return b, nil
+	}
+	if isTTY {
+		var buf [16]byte
+		n, err := u.in.Read(buf[:])
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			return 0, io.EOF
+		}
+		if n > 1 {
+			u.pending = append(u.pending, buf[1:n]...)
+		}
+		return buf[0], nil
+	}
+	var b [1]byte
+	if _, err := u.in.Read(b[:]); err != nil {
+		return 0, err
+	}
+	return b[0], nil
+}
+
 func (u *ttyUI) readKey() (string, error) {
+	isTTY := false
 	if inFile, ok := u.in.(*os.File); ok && term.IsTerminal(int(inFile.Fd())) {
+		isTTY = true
 		oldState, err := term.MakeRaw(int(inFile.Fd()))
 		if err != nil {
 			return "", err
@@ -135,14 +165,14 @@ func (u *ttyUI) readKey() (string, error) {
 		defer func() { _ = term.Restore(int(inFile.Fd()), oldState) }()
 	}
 
-	var b [1]byte
-	if _, err := u.in.Read(b[:]); err != nil {
+	b0, err := u.readByte(isTTY)
+	if err != nil {
 		if errors.Is(err, io.EOF) {
 			return "", ErrWizardCancelled
 		}
 		return "", err
 	}
-	switch b[0] {
+	switch b0 {
 	case 3:
 		return "ctrl+c", nil
 	case 13, 10:
@@ -152,27 +182,35 @@ func (u *ttyUI) readKey() (string, error) {
 	case 9:
 		return "tab", nil
 	case 27:
-		if !hasPendingByte(u.in, 30) {
+		if len(u.pending) == 0 && !hasPendingByte(u.in, 50) {
 			return "esc", nil
 		}
-		var seq [2]byte
-		n, _ := u.in.Read(seq[:1])
-		if n > 0 && seq[0] == '[' {
-			n2, _ := u.in.Read(seq[1:2])
-			if n2 == 1 {
-				switch seq[1] {
-				case 'A':
-					return "up", nil
-				case 'B':
-					return "down", nil
-				case 'C':
-					return "right", nil
-				case 'D':
-					return "left", nil
-				}
+		b1, err := u.readByte(isTTY)
+		if err != nil {
+			return "esc", nil
+		}
+		if b1 == '[' || b1 == 'O' {
+			b2, err := u.readByte(isTTY)
+			if err != nil {
+				return "", nil
+			}
+			switch b2 {
+			case 'A':
+				return "up", nil
+			case 'B':
+				return "down", nil
+			case 'C':
+				return "right", nil
+			case 'D':
+				return "left", nil
+			default:
+				// Descarta el resto de secuencias CSI desconocidas (p. ej. foco, rueda o modificadores)
+				// para no interpretarlas como cancelación.
+				u.pending = u.pending[:0]
+				return "", nil
 			}
 		}
-		return "esc", nil
+		return "", nil
 	case 'k', 'K':
 		return "up", nil
 	case 'j', 'J':
@@ -184,7 +222,7 @@ func (u *ttyUI) readKey() (string, error) {
 	case 'q', 'Q':
 		return "esc", nil
 	}
-	return string(b[0]), nil
+	return string(b0), nil
 }
 
 func (u *ttyUI) clearLines(n int) {
