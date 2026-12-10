@@ -17,6 +17,7 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 - `install` y `update` admiten las banderas `--yes`, `--no-wizard`, `--theme=<paleta>`, `--glyphs=<auto|nerd|unicode>`, `--fonts` y `--no-fonts`.
+- `pi-cc-extensions` se fija en `1.0.26`.
 
 ## [v1.38.1] - 2026-12-08
 
