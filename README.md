@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.38.1"><img src="https://img.shields.io/badge/version-1.38.1-blue" alt="Version 1.38.1"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.39.0"><img src="https://img.shields.io/badge/version-1.39.0-blue" alt="Version 1.39.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -17,6 +17,7 @@
 
 <p align="center">
   <a href="#inicio-rápido">Inicio rápido</a> ·
+  <a href="#temas-nerd-fonts-y-asistente-visual">Temas</a> ·
   <a href="#qué-obtienes">Qué obtienes</a> ·
   <a href="#cómo-funciona">Cómo funciona</a> ·
   <a href="#otros-agentes">Otros agentes</a> ·
@@ -37,7 +38,9 @@ En macOS o Linux:
 curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
 ```
 
-El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.38.1`.
+El script resuelve la última release, descarga el binario de tu plataforma, verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para instalar una versión concreta, exporta antes `PI_GOMEMORY_VERSION=v1.39.0`.
+
+Si ejecutas `install` o `update` en una terminal interactiva, se abre un asistente visual guiado para elegir tema con vista previa en vivo, estilo de glifos, Nerd Fonts embebidas, herramientas y servidores MCP. Para omitirlo en scripts o entornos desatendidos usa `--yes` o `--no-wizard`.
 
 El primer paso deja cada herramienta del meta-harness instalada y en su última versión. Si falta, la trae de su canal oficial; si está vieja, la actualiza con su propio comando, sin preguntar una por una:
 
@@ -74,6 +77,36 @@ make install
 ```
 
 </details>
+
+## Temas, Nerd Fonts y asistente visual
+
+<p align="center">
+  <img src="assets/theme-selector-preview.jpg" alt="Selector interactivo de paletas y temas de pi-gomemory con vista previa en vivo" width="760">
+</p>
+
+`pi-gomemory-setup` incluye 9 paletas Truecolor con contraste WCAG ≥ 4.5:1 para Pi: `gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`.
+
+Para elegir un tema viendo la vista previa en vivo en la terminal, ejecuta el comando sin argumentos:
+
+```bash
+pi-gomemory-setup theme
+```
+
+Muévete con `↑`/`↓` para ver cómo cambian la barra de estado, los chips y los colores, pulsa `Enter` para aplicarlo o `Esc` para salir sin cambios. También puedes listar las paletas o aplicar una directamente por nombre:
+
+```bash
+pi-gomemory-setup theme --list
+pi-gomemory-setup theme tokyo
+```
+
+El binario embebe cuatro Nerd Fonts (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`) para instalarlas sin conexión y retirarlas de forma limpia con `uninstall`:
+
+```bash
+pi-gomemory-setup fonts          # instala las 4 Nerd Fonts embebidas
+pi-gomemory-setup fonts status   # comprueba las fuentes detectadas en el sistema
+```
+
+La elección de tema, glifos (`auto`, `nerd` o `unicode`) y fuentes se guarda en `~/.pi-gomemory/ui.json`. Las extensiones de barra, panel lateral, tareas y portada usan glifos Nerd Font cuando están disponibles y cambian a Unicode automáticamente si faltan. Puedes forzar el modo en cualquier sesión con `PI_GOMEMORY_GLYPHS=nerd` o `PI_GOMEMORY_GLYPHS=unicode`.
 
 ## Qué obtienes
 
@@ -138,11 +171,13 @@ mem setup-mcp --scope global --agents claude,codex,agy,opencode
 ## Comandos
 
 ```text
-pi-gomemory-setup [install]   Instalación completa
-pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, plugins, launcher y otros agentes
+pi-gomemory-setup [install] [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]
+                              Instalación completa con asistente visual interactivo (o desatendida con --yes)
+pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, temas, Nerd Fonts, plugins, launcher y otros agentes
 pi-gomemory-setup mcp         Solo los servidores MCP
 pi-gomemory-setup codemode <on|off|status>  Activa o desactiva el modo codemode híbrido en Pi y MCP
-pi-gomemory-setup theme       Solo el tema
+pi-gomemory-setup theme [nombre|--list]  Selector visual de tema en vivo, listado o aplicación directa de una paleta
+pi-gomemory-setup fonts [install|status] Instala las 4 Nerd Fonts embebidas o muestra su estado
 pi-gomemory-setup plugin      Solo pi-cc-extensions
 pi-gomemory-setup skills      Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills
 pi-gomemory-setup skills-sync Sincroniza el repositorio central de skills y purga copias legadas
@@ -154,7 +189,8 @@ pi-gomemory-setup profile import  Importa ese JSON desde stdin sin copiar archiv
 pi-gomemory-setup harness     Solo el launcher
 pi-gomemory-setup version     Versión instalada
 pi-gomemory-setup check-update  Avisa si hay una release nueva (caché de 24 h)
-pi-gomemory-setup update      Descarga la última release, verifica SHA256SUMS y reinstala; después ejecuta sync
+pi-gomemory-setup update [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]
+                              Descarga la última release, verifica SHA256SUMS y abre el asistente precargado (--yes para desatendido)
 pi-gomemory-setup sync [--yes] [--json] [--only=a,b | --skip=c]
                               Instala lo que falta y actualiza lo desactualizado de pi, mem, codegraph y herdr
 pi-gomemory-setup components --names | --json  Lista los componentes del meta-harness y su estado
@@ -249,6 +285,9 @@ La suite de Go ejecuta las extensiones de Pi con Node.js; requiere `node` en el 
 ## Documentación
 
 - [Guía HTML v1.15](docs/Guia-PI-GOMEMORY-v1.15.html): instalación, contexto por sesión y referencia de comandos
+- [Notas de v1.39.0](docs/releases/v1.39.0.md): asistente visual interactivo, 9 temas Pi con selector en vivo, 4 Nerd Fonts embebidas y glifos adaptativos (HCD-096)
+- [Notas de v1.38.1](docs/releases/v1.38.1.md): modo decisión por defecto en la ventana interactiva de preguntas
+- [Notas de v1.38.0](docs/releases/v1.38.0.md): ventana interactiva en Pi para Socrática, `/plan` y `hcd-clarify`
 - [Notas de v1.37.0](docs/releases/v1.37.0.md): nota de facturación de Anthropic en la primera instalación.
 - [Notas de v1.36.0](docs/releases/v1.36.0.md): portada compacta, estado del modo plan y atajos por plataforma.
 - [Notas de v1.35.0](docs/releases/v1.35.0.md): procedencia y versiones de las skills de `mem`, avisos de `doctor` y nueva skill `data-intensive-design`

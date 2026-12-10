@@ -6,6 +6,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.39.0] - 2026-12-10
+
+### Added
+- Asistente visual interactivo en Go para `install` y `update`, con vista previa en vivo, soporte `/dev/tty` y modo desatendido mediante `--yes` o `--no-wizard` (HCD-096).
+- 9 paletas de tema Truecolor con contraste WCAG ≥ 4.5:1 para Pi (`gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`), seleccionables desde el asistente o con `pi-gomemory-setup theme` (selector interactivo en vivo sin argumentos, `--list` o `theme <nombre>`).
+- 4 Nerd Fonts embebidas en el binario (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`) con instalación atómica mediante `pi-gomemory-setup fonts`, comprobación en `doctor` y retirada limpia en `uninstall`.
+- Persistencia atómica de preferencias visuales (tema, glifos y fuentes) en `~/.pi-gomemory/ui.json`, incluida en `profile export` e `import`.
+- Extensión `extensions/gomemory-glyphs.ts` integrada en `gomemory-status.ts`, `gomemory-sidebar.ts`, `gomemory-tasks.ts` y `gomemory-banner.ts`, con modos `auto`, `nerd` y `unicode` y variable `PI_GOMEMORY_GLYPHS`.
+
+### Changed
+- `install` y `update` admiten las banderas `--yes`, `--no-wizard`, `--theme=<paleta>`, `--glyphs=<auto|nerd|unicode>`, `--fonts` y `--no-fonts`.
+
 ## [v1.38.1] - 2026-12-08
 
 ### Changed
