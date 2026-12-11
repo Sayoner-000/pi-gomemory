@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/latest"><img src="https://img.shields.io/github/v/release/Sayoner-000/pi-gomemory?style=flat&color=blue" alt="Última release"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.47.0"><img src="https://img.shields.io/badge/version-1.47.0-blue" alt="Versión 1.47.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -132,6 +132,10 @@ pi-gomemory-setup theme --list   # lista las paletas
 pi-gomemory-setup theme tokyo    # aplica una por nombre
 ```
 
+En Herdr, confirmar una paleta desde `theme` o desde `/settings` → **Theme**
+sincroniza los colores de la interfaz y recarga la configuración sin cambiar el
+fondo de los paneles. Consulta los [límites de la sincronización](docs/usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
+
 El binario embebe cuatro Nerd Fonts (`JetBrainsMono`, `FiraCode`, `MesloLGS` y
 `Symbols`) que se instalan sin conexión y se retiran limpiamente con
 `uninstall`:
@@ -155,7 +159,7 @@ disponibles y pasan a Unicode si faltan; puedes forzarlo con
 | **22 skills embebidas** | Ciclo HCD (`hcd` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva, diseño de datos y `gitlab-release` | `~/.pi-gomemory/skills/` |
 | **Skills de skills.sh** | `impeccable`, `frontend-design` y `playwright-cli`, instaladas con `npx skills` desde un commit fijado y enlazadas solo si coinciden con esa revisión | `~/.agents/skills/` → `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Carga `mem context` por sesión y exige medir impacto con `codegraph` antes de editar o abrir un HCD | `~/.pi/agent/extensions/gomemory-context.ts` |
-| **Interfaz** | Pie propio de dos líneas, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
+| **Interfaz** | Pie con ruta HCD y actividad del modelo, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
 | **Motores TUI en Go** | `render-context`, `render-diff` y `render-mermaid`: las extensiones les pasan JSON por stdin y reciben texto listo para la terminal | binario `pi-gomemory-setup` |
 | **Revisión Splash** | `splash_review` ejecuta una revisión independiente con herramientas de solo lectura; ver [Splash](docs/SPLASH.md) | `~/.pi/agent/extensions/` |
 | **Launcher** | `pi-gomemory` prepara el entorno de Herdr y carga el contexto del proyecto | `~/.local/bin/` |
@@ -178,15 +182,12 @@ texto plano si el binario no responde. Todas usan los colores del tema activo,
 con contraste revisado en las 9 paletas, y solo glifos que existen en las Nerd
 Fonts embebidas.
 
-- El pie tiene dos líneas. En la primera van la cápsula `mem`, la barra de
-  contexto `━─` (cambia de color al 50 % y al 80 %), el porcentaje, los tokens
-  (`↑` entrada, `↓` salida), la caché y el coste; a la derecha, la unidad HCD
-  activa con su paso, el modelo y el nivel de razonamiento. La segunda reúne la
-  carpeta, la rama y el estado de git (`+N −M`), los servidores MCP, la
-  versión, `PLAN` y `↑ actualizaciones disponibles`. `mem`, HCD y PLAN son
-  cápsulas con el fondo del tema, con remates redondeados si hay Nerd Font y sin
-  ellos si no la hay. En terminales estrechas el pie quita detalles opcionales
-  antes de cortar una cápsula. `/tokens` alterna entre este pie y el de Pi.
+- Con una unidad activa, el pie muestra la ruta de su carril HCD. Las cápsulas
+  distinguen las etapas completadas (`✓`), la actual (`●`) y las pendientes (`○`).
+  Otra cápsula indica cuándo Pi espera respuesta, recibe texto o razonamiento,
+  o ejecuta herramientas. Debajo siguen las métricas y los datos del proyecto.
+  En paneles estrechos se priorizan la etapa actual y la actividad del modelo.
+  `/tokens` alterna entre este pie y el de Pi.
 - `/context` abre un panel centrado con el uso de la ventana de contexto por
   categorías (barra con umbrales 50 %/80 % y tabla), calculado por
   `render-context`. Se cierra con `Esc` o `q`, y el panel lateral se oculta
@@ -458,6 +459,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.47.0](docs/releases/v1.47.0.md): sincronización de las nueve paletas con Herdr y ruta HCD con actividad del modelo en el pie
 - [v1.46.1](docs/releases/v1.46.1.md): contraste ≥ 3:1 en la barra del input en los 9 temas, sincronización del tema de herdr y vista compacta en vivo de `codemode` (HCD-114)
 - [v1.46.0](docs/releases/v1.46.0.md): autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113)
 - [v1.45.0](docs/releases/v1.45.0.md): vista compacta de herramientas con cabecera `Tool(arg)`, árbol de `codemode`, `tool_search`, MCP y `/toolview`, y razonamiento plegado en cada arranque (HCD-112)

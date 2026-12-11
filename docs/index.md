@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.47.0](releases/v1.47.0.md)
+Las nueve paletas se sincronizan con la interfaz de Herdr. El pie de Pi distingue la etapa HCD de la actividad del modelo (HCD-115 y HCD-116).
+
 [Notas de v1.46.1](releases/v1.46.1.md)
 Contraste ≥ 3:1 en los roles de la barra del input en los 9 temas, sincronización del tema de herdr desde `pi-gomemory-setup theme` y vista compacta en vivo de `codemode` (HCD-114).
 

@@ -1,8 +1,8 @@
 # Problemas conocidos
 
-## El launcher abre Pi con el tema `gomemory`
+## Sincronización de temas entre Pi y Herdr
 
-`pi-gomemory-setup theme` y el asistente guardan la paleta en `~/.pi-gomemory/ui.json` y la activan en `~/.pi/agent/settings.json`. El launcher, sin embargo, ejecuta `pi --use-theme gomemory`, y esa opción tiene prioridad sobre `settings.json` durante la sesión. Con el launcher, las otras ocho paletas solo se ven si cambias de tema dentro de Pi (`/settings`) o si abres `pi` directamente. Está pendiente de decidir cómo debe resolver el launcher esta preferencia (v1.44.0).
+Desde [v1.47.0](releases/v1.47.0.md), el lanzador respeta el tema guardado en Pi. La sincronización con Herdr solo se aplica a las nueve paletas incluidas y se omite si el archivo de configuración no existe, si `auto_switch` está activo o si el TOML no se puede editar con seguridad. Una sesión por SSH no copia la configuración al cliente local. Consulta cómo [aplicar una paleta](usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
 
 ## Glifos y fuente del emulador
 
