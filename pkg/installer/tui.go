@@ -103,24 +103,60 @@ type ttyUI struct {
 }
 
 func newTTYUI(in io.Reader, out io.Writer, initialTheme string) *ttyUI {
-	w := 100
-	if outFile, ok := out.(*os.File); ok {
-		if tw, _, err := term.GetSize(int(outFile.Fd())); err == nil && tw > 40 {
-			w = tw
-		}
-	}
 	pal, err := ResolvePalette(initialTheme)
 	if err != nil {
 		pal, _ = ResolvePalette(DefaultThemeName)
 	}
 	noColor := os.Getenv("NO_COLOR") != ""
-	return &ttyUI{
-		in:    in,
-		out:   out,
-		width: w,
-		pal:   pal,
-		color: !noColor,
+	ui := &ttyUI{in: in, out: out, width: 100, pal: pal, color: !noColor}
+	ui.refreshWidth()
+	return ui
+}
+
+func (u *ttyUI) refreshWidth() {
+	if out, ok := u.out.(*os.File); ok {
+		if width, _, err := term.GetSize(int(out.Fd())); err == nil && width > 0 {
+			u.width = width
+		}
 	}
+}
+
+// clipWizardRow preserves complete ANSI sequences and avoids terminal wraps,
+// so one printed row is also one row to erase on the next frame.
+func clipWizardRow(line string, width int) string {
+	if visibleWidth(line) <= width {
+		return line
+	}
+	if width < 1 {
+		return ""
+	}
+	var row strings.Builder
+	cols := 0
+	for len(line) > 0 && cols < width-1 {
+		if line[0] == '\x1b' {
+			if m := ansiCSIRe.FindStringIndex(line); m != nil && m[0] == 0 {
+				row.WriteString(line[:m[1]])
+				line = line[m[1]:]
+				continue
+			}
+		}
+		_, size := utf8.DecodeRuneInString(line)
+		row.WriteString(line[:size])
+		line = line[size:]
+		cols++
+	}
+	if strings.ContainsRune(row.String(), '\x1b') {
+		row.WriteString("\x1b[0m")
+	}
+	return row.String() + "…"
+}
+
+func (u *ttyUI) printFrame(lines []string) int {
+	u.refreshWidth()
+	for _, line := range lines {
+		fmt.Fprintln(u.out, clipWizardRow(line, u.width))
+	}
+	return len(lines)
 }
 
 func (u *ttyUI) p() ttyPainter {
@@ -284,10 +320,7 @@ func (u *ttyUI) Select(title string, options []WizardOption, initial int, previe
 				lines = append(lines, fmt.Sprintf("%s  %s", rail, pl))
 			}
 		}
-		for _, l := range lines {
-			fmt.Fprintln(u.out, l)
-		}
-		prevLines = len(lines)
+		prevLines = u.printFrame(lines)
 
 		key, err := u.readKey()
 		if err != nil {
@@ -357,10 +390,7 @@ func (u *ttyUI) MultiSelect(title string, options []WizardOption, selected map[s
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %s %s %s%s", rail, cursor, box, lbl, p.Paint("muted", opt.Description, false), suffix))
 		}
-		for _, l := range lines {
-			fmt.Fprintln(u.out, l)
-		}
-		prevLines = len(lines)
+		prevLines = u.printFrame(lines)
 
 		key, err := u.readKey()
 		if err != nil {
@@ -473,10 +503,7 @@ func (u *ttyUI) ConfirmBox(title string, details []string, allowSkip bool) (Wiza
 		lines = append(lines, fmt.Sprintf("%s  %s %s %s", rail, p.Paint("dim", "│", false), padRightVisible(btnRow, boxW-4), p.Paint("dim", "│", false)))
 		lines = append(lines, rail+"  "+bot)
 
-		for _, l := range lines {
-			fmt.Fprintln(u.out, l)
-		}
-		prevLines = len(lines)
+		prevLines = u.printFrame(lines)
 
 		key, err := u.readKey()
 		if err != nil {

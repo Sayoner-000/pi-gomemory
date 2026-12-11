@@ -87,8 +87,14 @@ export function hasInstalledNerdFonts(
 	for (const dir of candidateFontDirs(homeDir, platform, env)) {
 		try {
 			const entries = fs.readdirSync(dir);
-			if (entries.some((name) => name.toLowerCase().includes("nerd"))) {
-				return true;
+			for (const name of entries) {
+				const lower = name.toLowerCase();
+				if (!lower.includes("nerd") || !/\.(ttf|otf|ttc|otc)$/.test(lower)) continue;
+				try {
+					if (fs.statSync(path.join(dir, name)).isFile()) return true;
+				} catch {
+					// A broken link or inaccessible entry is not an installed font.
+				}
 			}
 		} catch {
 			// Directorio ausente o sin permisos: continuar fail-open.

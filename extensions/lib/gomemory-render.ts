@@ -1,5 +1,11 @@
 import { execFile } from "node:child_process";
 
+const CONTEXT_OVERLAYS = Symbol.for("pi-gomemory.context-overlays");
+export function contextOverlays(): WeakSet<object> {
+	const shared = globalThis as typeof globalThis & { [CONTEXT_OVERLAYS]?: WeakSet<object> };
+	return (shared[CONTEXT_OVERLAYS] ??= new WeakSet<object>());
+}
+
 /** Colores del tema activo para los motores Go (`palette`, HCD-101): secuencias SGR por rol. */
 export interface RenderPalette {
 	accent?: string;
@@ -61,10 +67,8 @@ export function themeFingerprint(theme: any): string {
 			return "";
 		}
 	};
-	const accent = safe("getFgAnsi", "accent");
-	const border = safe("getFgAnsi", "border");
-	const bg = safe("getBgAnsi", "toolPendingBg");
-	return `${accent}|${border}|${bg}`;
+	const foreground = Object.values(PALETTE_TOKENS).map((token) => safe("getFgAnsi", token));
+	return [...foreground, safe("getBgAnsi", "toolPendingBg")].join("|");
 }
 
 type Rgb = { r: number; g: number; b: number };

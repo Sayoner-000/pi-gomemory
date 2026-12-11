@@ -34,6 +34,39 @@ func TestPalettePresetsContrastAndThemeJSON(t *testing.T) {
 	}
 }
 
+func TestHCD110ThemeTextContrast(t *testing.T) {
+	for _, pr := range PalettePresets() {
+		t.Run(pr.Name, func(t *testing.T) {
+			raw, err := PiThemeJSON(pr.Name)
+			if pr.Name == DefaultThemeName {
+				raw, err = os.ReadFile(filepath.Join("..", "..", "themes", "gomemory.json"))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var theme piThemeDoc
+			if err := json.Unmarshal(raw, &theme); err != nil {
+				t.Fatal(err)
+			}
+			resolve := func(role string) string {
+				value := theme.Colors[role]
+				if hex := theme.Vars[value]; hex != "" {
+					return hex
+				}
+				return value
+			}
+			for _, c := range []struct{ role, bg string }{
+				{"mdCode", "#000000"}, {"mdCode", pr.Palette.Abismo},
+				{"customMessageLabel", resolve("customMessageBg")},
+			} {
+				if got := ContrastRatio(resolve(c.role), c.bg); got < 4.5 {
+					t.Errorf("%s sobre %s: %.2f:1, se requiere ≥4.5:1", c.role, c.bg, got)
+				}
+			}
+		})
+	}
+}
+
 func TestInstallThemeByNameAndUIPrefs(t *testing.T) {
 	home := t.TempDir()
 	piDir := filepath.Join(home, ".pi", "agent")

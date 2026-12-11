@@ -15,7 +15,7 @@ func RenderPiPreview(themeName string, glyphStyle GlyphStyle, color bool) []stri
 	}
 	p := ttyPainter{pal: pal, color: color}
 
-	useNerd := glyphStyle == GlyphNerd || glyphStyle == GlyphAuto
+	useNerd := glyphStyle == GlyphNerd || (glyphStyle == GlyphAuto && len(DetectInstalledNerdFonts()) > 0)
 
 	var brand, branchGlyph, hcdGlyph, mcpGlyph, okGlyph string
 	if useNerd {

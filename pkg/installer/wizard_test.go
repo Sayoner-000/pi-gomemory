@@ -3,6 +3,7 @@ package installer
 import (
 	"bytes"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -56,6 +57,64 @@ func TestTUISelectMultiSelectAndConfirmBox(t *testing.T) {
 	}
 	if dec != DecisionSkip {
 		t.Fatalf("ConfirmBox = %v, esperaba DecisionSkip", dec)
+	}
+}
+
+func TestHCD110WizardNarrowFrame(t *testing.T) {
+	options := []WizardOption{{Value: "a", Label: "Primera", Description: strings.Repeat("descripción ", 8)}, {Value: "b", Label: "Segunda"}}
+	for _, tc := range []struct {
+		name string
+		run  func(*ttyUI) error
+	}{
+		{"selector", func(ui *ttyUI) error {
+			_, err := ui.Select("Paleta y tema de Pi", options, 0, func(string) []string {
+				return []string{ui.p().Paint("muted", strings.Repeat("Vista previa ", 8), false)}
+			})
+			return err
+		}},
+		{"componentes", func(ui *ttyUI) error {
+			_, err := ui.MultiSelect("Componentes", options, nil)
+			return err
+		}},
+		{"confirmación", func(ui *ttyUI) error {
+			_, err := ui.ConfirmBox("Confirmar", []string{strings.Repeat("Detalle ", 9)}, true)
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			ui := newTTYUI(bytes.NewBufferString("jq"), &out, "gomemory")
+			ui.width, ui.color = 38, true
+			if err := tc.run(ui); !errors.Is(err, ErrWizardCancelled) {
+				t.Fatalf("cancelación: %v", err)
+			}
+			for _, line := range strings.Split(out.String(), "\n") {
+				if got := visibleWidth(line); got > ui.width {
+					t.Errorf("fila de %d columnas supera %d: %q", got, ui.width, line)
+				}
+			}
+		})
+	}
+}
+
+func TestHCD110WizardAutoGlyphPreview(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PI_GOMEMORY_FONT_DIR", dir)
+	if err := os.Mkdir(filepath.Join(dir, "FakeNerdFont.ttf"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Nerd-notes.txt"), []byte("notes"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	brand := func(style GlyphStyle) string { return RenderPiPreview("gomemory", style, false)[0] }
+	if !strings.Contains(brand(GlyphAuto), "◆ mem") || !strings.Contains(brand(GlyphNerd), "\uF0E7 mem") {
+		t.Fatal("auto sin fuentes debe usar Unicode, sin afectar Nerd explícito")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "JetBrainsMonoNerdFont-Regular.ttf"), []byte("ttf"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(brand(GlyphAuto), "\uF0E7 mem") || !strings.Contains(brand(GlyphUnicode), "◆ mem") {
+		t.Fatal("auto con fuente debe usar Nerd, sin afectar Unicode explícito")
 	}
 }
 

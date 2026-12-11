@@ -11,14 +11,15 @@ import installDiff, { getCachedDiff, installToolProgressPatch } from '../extensi
 const hook = registerHooks({
  resolve(specifier, context, next) {
   if (specifier === '@earendil-works/pi-tui') {
-   return { url: 'data:text/javascript,export const matchesKey = (data, key) => data === key;', shortCircuit: true };
+   return { url: 'data:text/javascript,export const matchesKey = (data, key) => data === key; export const truncateToWidth = (s) => s; export const visibleWidth = (s) => s.length;', shortCircuit: true };
   }
   return next(specifier, context);
  },
 });
-let installContext;
+let installContext, installSidebar;
 try {
  ({ default: installContext } = await import('../extensions/gomemory-context-view.ts'));
+ ({ default: installSidebar } = await import('../extensions/gomemory-sidebar.ts'));
 } finally {
  hook.deregister();
 }
@@ -74,6 +75,36 @@ test('HCD-100: /context abre y cierra un overlay con la salida del binario Go', 
  assert.match(overlay, /╭─ ◆ Contexto · modelo-prueba/);
  assert.match(overlay, /85% \(8.5k\/10.0k\)/);
  assert.equal(closed, true);
+});
+
+test('HCD-110: /context suspende el sidebar solo mientras está abierto', async () => {
+ const commands = new Map();
+ const pi = { registerCommand: (name, def) => commands.set(name, def.handler), on() {}, exec: piExecWithoutStdin };
+ installContext(pi);
+ installSidebar(pi);
+ let sidebarOptions, closeSidebar;
+ const tui = { requestRender() {} };
+ const ctx = {
+  hasUI: true,
+  cwd: process.cwd(),
+  getContextUsage: () => ({ tokens: 0, contextWindow: 10_000 }),
+  ui: { custom: (factory, { overlayOptions }) => new Promise((resolve, reject) => {
+   const component = factory(tui, {}, {}, resolve);
+   if (overlayOptions.nonCapturing) {
+    sidebarOptions = overlayOptions;
+    closeSidebar = resolve;
+   } else {
+    try { assert.equal(sidebarOptions.visible(110), false); } catch (err) { reject(err); }
+    component.handleInput('escape');
+   }
+  }) },
+ };
+ await commands.get('sidebar')('', ctx);
+ try {
+  assert.equal(sidebarOptions.visible(110), true);
+  await commands.get('context')('', ctx);
+  assert.equal(sidebarOptions.visible(110), true);
+ } finally { closeSidebar?.(); }
 });
 
 test('HCD-100: /context notifica en texto cuando no encuentra el binario', async () => {
