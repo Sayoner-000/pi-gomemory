@@ -118,6 +118,29 @@ func TestHCD110WizardAutoGlyphPreview(t *testing.T) {
 	}
 }
 
+func TestHCD111FooterPreview(t *testing.T) {
+	for _, tc := range []struct {
+		style GlyphStyle
+		color bool
+	}{{GlyphNerd, true}, {GlyphUnicode, true}, {GlyphUnicode, false}} {
+		lines := RenderPiPreview("gomemory", tc.style, tc.color)
+		joined := strings.Join(lines[:2], "\n")
+		if !strings.Contains(lines[0], "mem") || !strings.Contains(lines[0], "HCD-096") || !strings.Contains(lines[1], "PLAN ON") || !strings.Contains(lines[1], "MCP 2") {
+			t.Fatalf("la muestra no comparte las dos filas del pie: %q", lines)
+		}
+		if want := tc.style == GlyphNerd && tc.color; strings.Contains(joined, "\uE0B6") != want || strings.Contains(joined, "\uE0B4") != want {
+			t.Fatalf("remates inesperados para %+v: %q", tc, joined)
+		}
+		if tc.color {
+			if got := strings.Count(joined, ";48;2;"); got != 3 {
+				t.Fatalf("esperaba tres fondos para mem, HCD y PLAN; obtuve %d: %q", got, joined)
+			}
+		} else if strings.Contains(joined, "\x1b") {
+			t.Fatal("la muestra sin color contiene ANSI")
+		}
+	}
+}
+
 func TestWizardFullFlowAndCancel(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	home := t.TempDir()

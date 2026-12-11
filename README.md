@@ -160,53 +160,55 @@ disponibles y pasan a Unicode si faltan; puedes forzarlo con
 | **Revisión Splash** | `splash_review` ejecuta una revisión independiente con herramientas de solo lectura; ver [Splash](docs/SPLASH.md) | `~/.pi/agent/extensions/` |
 | **Launcher** | `pi-gomemory` prepara el entorno de Herdr y carga el contexto del proyecto | `~/.local/bin/` |
 
-Retirados y limpiados automáticamente al actualizar, conservando con aviso lo
-que hayas editado:
+Al actualizar se retiran, conservando con un aviso lo que hayas editado:
 
-- **HCD-085:** el inspector `/tdd` y la integración con Antigravity
-  (`pi-antigravity`, cuota en `/sidebar`, `usage`). Tu sesión de Google en
+- El inspector `/tdd` y la integración con Antigravity (`pi-antigravity`,
+  la cuota en `/sidebar` y `usage`), desde HCD-085. Tu sesión de Google en
   `~/.pi/agent/antigravity-accounts.json` no se toca.
-- **HCD-097:** el paquete `pi-cc-extensions`. `install` y `update` ejecutan
-  `pi remove`, limpian `settings.json` y borran `pi-cc-extensions.json`; si lo
-  instalaste desde otra fuente, se conserva con un aviso. Su lugar lo ocupan
-  las extensiones propias descritas abajo.
+- El paquete `pi-cc-extensions`, desde HCD-097. `install` y `update` ejecutan
+  `pi remove`, limpian `settings.json` y borran `pi-cc-extensions.json`. Si lo
+  instalaste desde otra fuente, se conserva con un aviso. Sus funciones las
+  cubren las extensiones propias que siguen.
 
 ## Interfaz en Pi
 
-Las piezas visuales son extensiones de TypeScript delgadas; el trabajo de
-maquetación lo hace el binario de Go, así que se comportan igual en cualquier
-terminal y degradan a texto plano si el binario no responde. Todas usan los
-colores del tema activo, con contraste revisado en las 9 paletas, y solo
-glifos que existen en las Nerd Fonts embebidas.
+Las piezas visuales son extensiones de TypeScript delgadas. La maquetación
+la hace el binario de Go, así que se ven igual en cualquier terminal y pasan a
+texto plano si el binario no responde. Todas usan los colores del tema activo,
+con contraste revisado en las 9 paletas, y solo glifos que existen en las Nerd
+Fonts embebidas.
 
-- **Pie de dos líneas.** Línea 1: barra de contexto `━─` (cambia de color al
-  50 % y al 80 %), porcentaje y tokens usados, `↑` entrada / `↓` salida, caché y
-  coste; a la derecha, la unidad HCD activa con su paso, el modelo y el nivel de
-  thinking. Línea 2: carpeta, rama y estado de git (`+N −M`), servidores MCP,
-  versión, `PLAN ON/OFF` y `↑ actualizaciones disponibles`. `/tokens` alterna
-  entre este pie y el de Pi.
-- **`/context`.** Abre un panel centrado con el uso de la ventana de contexto
-  por categorías (barra con umbrales 50 %/80 % y tabla), calculado por
-  `render-context`. Se cierra con `Esc` o `q`.
-- **Mermaid.** Pi ya dibuja los bloques ```` ```mermaid ````; la extensión
+- El pie tiene dos líneas. En la primera van la cápsula `mem`, la barra de
+  contexto `━─` (cambia de color al 50 % y al 80 %), el porcentaje, los tokens
+  (`↑` entrada, `↓` salida), la caché y el coste; a la derecha, la unidad HCD
+  activa con su paso, el modelo y el nivel de razonamiento. La segunda reúne la
+  carpeta, la rama y el estado de git (`+N −M`), los servidores MCP, la
+  versión, `PLAN` y `↑ actualizaciones disponibles`. `mem`, HCD y PLAN son
+  cápsulas con el fondo del tema, con remates redondeados si hay Nerd Font y sin
+  ellos si no la hay. En terminales estrechas el pie quita detalles opcionales
+  antes de cortar una cápsula. `/tokens` alterna entre este pie y el de Pi.
+- `/context` abre un panel centrado con el uso de la ventana de contexto por
+  categorías (barra con umbrales 50 %/80 % y tabla), calculado por
+  `render-context`. Se cierra con `Esc` o `q`, y el panel lateral se oculta
+  mientras está abierto.
+- Pi ya dibuja los bloques ```` ```mermaid ````; la extensión
   convierte también los bloques escritos solo con el dialecto
   (```` ```sequenceDiagram ````, `stateDiagram-v2`, `classDiagram`, `erDiagram`)
   y respeta los demás bloques y los que no están cerrados.
   `pi-gomemory-setup render-mermaid` dibuja `flowchart`/`graph`,
   `sequenceDiagram`, `stateDiagram`, `classDiagram` y `erDiagram` en
   ASCII/Unicode, con un recuadro de código como respaldo.
-- **Thinking.** Pi arranca con el razonamiento colapsado (`Ctrl+T` o un clic lo
-  abre o cierra). El bloque se dibuja sin cursivas con los colores del tema y
-  guía vertical ` │ ` en columna 1, adaptándose al ancho de la terminal.
-  Mientras piensa muestra duración viva, titular y las últimas líneas
-  (`PI_GOMEMORY_THINKING_LINES`, 3 por defecto); al terminar queda en una línea
-  (`◆ Pensó durante 1.4s · <titular> · clic · Ctrl+T`). Al expandirlo conserva
-  la cabecera, la guía ` │ ` y resalta las secciones en negrita.
-- **Herramientas y diffs.** Cada llamada se alinea en la misma columna 1 que el
-  razonamiento (` │ ` en líneas intermedias y ` ╰ ` en el cierre). Mientras una
-  herramienta corre muestra duración viva y las últimas líneas de su salida
-  parcial (`PI_GOMEMORY_TOOL_PREVIEW_LINES`, 3 por defecto); `Ctrl+O` o un clic
-  expanden la salida completa. `write` muestra el diff de `render-diff`
+- Pi arranca con el razonamiento colapsado (`Ctrl+T` o un clic lo abre o lo
+  cierra). Colapsado ocupa una línea con el indicador, la duración y el titular
+  (`◆ Pensó · 1.4s · <titular>`). Si defines `PI_GOMEMORY_THINKING_LINES`, la
+  vista en vivo añade las últimas líneas. Expandido se dibuja sin cursivas, con
+  los colores del tema y una guía ` │ ` en la columna 1.
+- Cada llamada a una herramienta usa la misma columna 1 que el razonamiento
+  (` │ ` en las líneas intermedias y ` ╰ ` en el cierre). Mientras corre muestra
+  la duración y las últimas líneas de salida (`PI_GOMEMORY_TOOL_PREVIEW_LINES`, 3
+  por defecto). Al terminar queda en la llamada y una línea de resumen, como
+  `4 líneas` o `+3 −1`; los errores muestran su salida y `Ctrl+O` o un clic
+  expanden el resultado completo. `write` muestra el diff de `render-diff`
   (resumen `+N −M`, barras laterales y dos columnas desde 120 de ancho) y
   `edit`, el que calcula Pi. Las imágenes y las herramientas con presentación
   propia, como Socrática, conservan su render.
@@ -343,22 +345,22 @@ cambios de configuración.
 <details>
 <summary><b>Portada, modo plan, tareas y skills</b></summary>
 
-- **Portada:** bajo el logo muestra la versión, la rama Git, la ruta y los
+- La portada muestra, bajo el logo, la versión, la rama Git, la ruta y los
   conteos de skills, extensiones y servidores MCP. `pi-gomemory --verbose`
   recupera el listado de recursos y `NO_COLOR=1` quita el color.
-- **`/plan`:** bloquea `edit`, `write` y los comandos de consola que modifican
+- `/plan` bloquea `edit`, `write` y los comandos de consola que modifican
   archivos (lista en `~/.pi/agent/extensions/gomemory-plan-patterns.json`) y
   añade el método de `mem plan-context`. Bloquea las modificaciones comunes,
   aunque no aísla del todo. Se apaga al abrir otra sesión y se conserva con
   `/reload`.
-- **`/tasks`:** muestra las tareas de la unidad HCD activa (`mem hcd show
+- `/tasks` muestra las tareas de la unidad HCD activa (`mem hcd show
   --json`): `○` pendiente, `●` verificada, `◇` caducada por revalidar, `×` con
   fallo, y una barra `━━━───` con el avance.
-- **Procedencia de skills:** solo se aceptan copias de gomemory con
+- Solo se aceptan copias de gomemory con
   `.gomemory-skill.json` válido y hash coincidente; gana la de mayor
   `mem_version` y, sin copia íntegra, la embebida. Ver
   [procedencia embebida](docs/usage.md#procedencia-de-las-skills-embebidas).
-- **Repositorio de skills:** `~/.pi-gomemory/skills` reúne las embebidas, las de
+- `~/.pi-gomemory/skills` reúne las embebidas, las de
   skills.sh y enlaces a las de otros agentes (`~/.agents/skills`,
   `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills`,
   `~/.gemini/config/skills`, en ese orden). Se sincroniza al instalar y en cada
@@ -440,12 +442,13 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 | [`docs/known-issues.md`](docs/known-issues.md) | Limitaciones conocidas |
 | [`docs/SPLASH.md`](docs/SPLASH.md) | Revisión independiente Splash |
 | [`docs/PORTAPAPELES.md`](docs/PORTAPAPELES.md) | Portapapeles en macOS, X11, Wayland y WSLg |
-| [`docs/Guia-PI-GOMEMORY-v1.15.html`](docs/Guia-PI-GOMEMORY-v1.15.html) | Guía HTML: instalación, contexto por sesión y comandos |
+| [`docs/Guia-PI-GOMEMORY-v1.44.html`](docs/Guia-PI-GOMEMORY-v1.44.html) | Guía HTML: instalación, interfaz, HCD y mantenimiento |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por release |
 
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.44.0](docs/releases/v1.44.0.md): cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas, y un progreso de herramientas y razonamiento más compacto (HCD-111)
 - [v1.43.1](docs/releases/v1.43.1.md): corrige el repintado en terminales estrechas, el solapamiento de `/context` con el panel lateral y ajustes de contraste, diffs y glifos (HCD-110).
 - [v1.43.0](docs/releases/v1.43.0.md): actualización automática al abrir `pi-gomemory` por el canal oficial, bloqueo de la vuelta atrás, `make install` solo con `DEV=1` y `update` que comprueba binario y manifiesto (HCD-109)
 - [v1.42.0](docs/releases/v1.42.0.md): `/sidebar` enmarcado y abierto al iniciar, caja de entrada al estilo OpenCode, fondo propio para `/tasks`, `/context` y Socrática sin recuadros negros y más contraste en el texto secundario (HCD-106)

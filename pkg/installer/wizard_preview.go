@@ -17,42 +17,40 @@ func RenderPiPreview(themeName string, glyphStyle GlyphStyle, color bool) []stri
 
 	useNerd := glyphStyle == GlyphNerd || (glyphStyle == GlyphAuto && len(DetectInstalledNerdFonts()) > 0)
 
-	var brand, branchGlyph, hcdGlyph, mcpGlyph, okGlyph string
+	brandGlyph, hcdGlyph, folderGlyph, branchGlyph := "◆", "◆", "", ""
 	if useNerd {
-		brand = p.PowerlineChip("accent", "abismo", "\uF0E7 mem", true)
-		branchGlyph = "\uE0A0 "
-		hcdGlyph = "\uF02C "
-		mcpGlyph = "\uF1E6 "
-		okGlyph = "\uF00C"
-	} else {
-		brand = p.Chip("accent", "abismo", "◆ mem", true)
-		branchGlyph = ""
-		hcdGlyph = "◆ "
-		mcpGlyph = "● "
-		okGlyph = "✓"
+		brandGlyph, hcdGlyph, folderGlyph, branchGlyph = "\uF0E7", "\uF02C", "\uF07B ", "\uE0A0 "
 	}
-
+	// Match the real Pi theme roles: accent, customMessageBg and selectedBg.
+	hcdBg, planBg := pal.LilaBg, pal.PanelHi
+	if themeName == "" || themeName == DefaultThemeName {
+		hcdBg, planBg = "#161540", "#132e4c" // special colors of the embedded gomemory theme
+	}
+	chip := func(bg, fg, text string) string {
+		if ContrastRatio(fg, bg) < 4.5 {
+			fg = "#000000"
+			if ContrastRatio(fg, bg) < 4.5 {
+				fg = "#ffffff"
+			}
+		}
+		cp := ttyPainter{pal: Palette{Panel: bg, Text: fg}, color: color}
+		if !color {
+			return text
+		}
+		if useNerd {
+			return cp.PowerlineChip("panel", "text", text, true)
+		}
+		return cp.Chip("panel", "text", text, true)
+	}
 	sep := p.Paint("dim", " │ ", false)
-	bar := p.Paint("accent", "━━━━━━", false) + p.Paint("dim", "────", false)
-
-	line1 := fmt.Sprintf("%s  %s %s %s%s%s%s",
-		brand,
-		bar,
-		p.Paint("cian", "42%", false),
-		sep,
-		p.Chip("lilaBg", "lila", hcdGlyph+"HCD-096 · implement", false),
-		sep,
-		p.Paint("text", "pi-gomemory", true)+" "+p.Paint("muted", "("+branchGlyph+"main)", false),
-	)
-
-	line2 := fmt.Sprintf("  %s %s%s%s%s%s",
-		p.Paint("accent", okGlyph, true),
-		p.Paint("muted", "mcp:", false),
-		" "+p.Chip("panel", "accent", mcpGlyph+"gomemory", false),
-		" "+p.Chip("panel", "cian", mcpGlyph+"codegraph", false),
-		sep,
-		p.Paint("warning", "cuota 84%", false)+" "+p.Paint("muted", "· codemode híbrido", false),
-	)
+	dot := p.Paint("dim", " · ", false)
+	bar := p.Paint("accent", "━━━━", false) + p.Paint("dim", "──────", false)
+	line1 := chip(pal.Accent, pal.Text, brandGlyph+" mem") + "  " + bar + " " +
+		p.Paint("accent", "42%", true) + " " + p.Paint("muted", "(84.0k/200.0k)", false) + sep +
+		p.Paint("muted", "↑12k ↓1k", false) + "  " + chip(hcdBg, pal.Lila, hcdGlyph+" HCD-096 implement") + dot +
+		p.Paint("muted", "modelo", false)
+	line2 := p.Paint("accent", folderGlyph+"pi-gomemory", false) + dot + p.Paint("muted", branchGlyph+"main", false) + sep +
+		p.Paint("muted", "MCP 2", false) + "  " + p.Paint("muted", Version, false) + dot + chip(planBg, pal.Text, "◆ PLAN ON")
 
 	line3 := fmt.Sprintf("  %s %s",
 		p.Paint("dim", strings.Repeat("─", 56), false),

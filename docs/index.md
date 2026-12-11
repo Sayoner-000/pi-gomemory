@@ -4,8 +4,8 @@ Esta carpeta contiene la documentación técnica de pi-gomemory, el instalador y
 
 ## Contenido
 
-[Guía del harness pi-gomemory (HTML)](Guia-PI-GOMEMORY-v1.15.html)
-Guía larga de uso, con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher, memoria y grafos, skills, comandos dentro de Pi, `/sidebar`, `/tdd` (retirado en HCD-085), HCD, revisión con Splash/ACR/ADM, una sesión de punta a punta y mantenimiento. Se puede imprimir o guardar como PDF.
+[Guía del harness pi-gomemory (HTML)](Guia-PI-GOMEMORY-v1.44.html)
+Guía de uso con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher y actualización automática, memoria y grafos, skills, temas y glifos, la interfaz en Pi, HCD, revisión con Splash, ACR y ADM, una sesión completa y mantenimiento. Se puede imprimir o guardar como PDF. Las ediciones v1.11 a v1.15 se conservan como referencia histórica.
 
 [Arquitectura del sistema](architecture.md)
 Detalla el binario autocontenido con `embed.FS`, la integración de los servidores MCP, la retirada de Antigravity y de `/tdd` (HCD-085), la interfaz TUI y la selección, procedencia y sanitización de skills.
@@ -18,6 +18,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
+
+[Notas de v1.44.0](releases/v1.44.0.md)
+Cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas. Las herramientas terminadas y el razonamiento colapsado ocupan menos espacio (HCD-111).
 
 [Notas de v1.43.1](releases/v1.43.1.md)
 El selector de temas repinta sin dejar filas residuales en terminales estrechas. `/context` oculta temporalmente el panel lateral para evitar cruces. Incluye correcciones de contraste, colores de diffs y detección de Nerd Fonts (HCD-110).
