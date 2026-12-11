@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.43.1](releases/v1.43.1.md)
+El selector de temas repinta sin dejar filas residuales en terminales estrechas. `/context` oculta temporalmente el panel lateral para evitar cruces. Incluye correcciones de contraste, colores de diffs y detección de Nerd Fonts (HCD-110).
+
 [Notas de v1.43.0](releases/v1.43.0.md)
 Al abrir `pi-gomemory`, el launcher instala sin preguntar las versiones nuevas por el canal oficial de cada componente. `install` ya no deja una versión más vieja que la instalada, `make install` exige `DEV=1` y `update` comprueba el binario y el manifiesto al terminar (HCD-109).
 
