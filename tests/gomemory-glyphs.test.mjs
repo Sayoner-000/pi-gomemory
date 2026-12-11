@@ -38,6 +38,10 @@ test("resolveGlyphs selecciona nerd o unicode según preferencia y detección de
 		assert.equal(hasInstalledNerdFonts(home, "darwin", env), false);
 		assert.deepEqual(resolveGlyphs({ homeDir: home, platform: "darwin", env }), GLYPHS_UNICODE);
 
+		fs.mkdirSync(path.join(fontDir, "FakeNerdFont.ttf"));
+		fs.writeFileSync(path.join(fontDir, "NerdFont-notes.txt"), "notes");
+		assert.deepEqual(resolveGlyphs({ homeDir: home, platform: "darwin", env }), GLYPHS_UNICODE);
+
 		// Al instalar una Nerd Font, auto -> nerd.
 		fs.writeFileSync(path.join(fontDir, "JetBrainsMonoNerdFont-Regular.ttf"), "ttf");
 		assert.equal(hasInstalledNerdFonts(home, "darwin", env), true);

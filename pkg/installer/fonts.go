@@ -277,13 +277,17 @@ func DetectInstalledNerdFonts() []string {
 			continue
 		}
 		for _, e := range entries {
-			if e.IsDir() {
+			name := e.Name()
+			lower := strings.ToLower(name)
+			if !strings.Contains(lower, "nerd") || seenFonts[name] {
 				continue
 			}
-			name := e.Name()
-			if strings.Contains(strings.ToLower(name), "nerd") && !seenFonts[name] {
-				seenFonts[name] = true
-				found = append(found, name)
+			switch filepath.Ext(lower) {
+			case ".ttf", ".otf", ".ttc", ".otc":
+				if info, err := os.Stat(filepath.Join(dir, name)); err == nil && info.Mode().IsRegular() {
+					seenFonts[name] = true
+					found = append(found, name)
+				}
 			}
 		}
 	}

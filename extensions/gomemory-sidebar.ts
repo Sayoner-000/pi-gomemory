@@ -15,6 +15,7 @@ import { join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { contextOverlays } from "./lib/gomemory-render.ts";
 
 type SidebarGlyphs = { mode: "nerd" | "unicode"; mcpActive: string };
 let activeSidebarGlyphs: SidebarGlyphs = { mode: "unicode", mcpActive: "●" };
@@ -792,8 +793,10 @@ export default function (pi: ExtensionAPI) {
 		const dock = panelDock();
 		/** Para recolocar la capa del panel en cada frame (raiseSidebarLayer). */
 		let raiseLayer: (() => void) | null = null;
+		let sidebarTui: object | undefined;
 		void ctx.ui.custom<void>(
 			(tui, theme, _kb, done) => {
+				sidebarTui = tui;
 				closeSidebar = () => {
 					dock.sidebarVisible = false;
 					done();
@@ -857,7 +860,7 @@ export default function (pi: ExtensionAPI) {
 					visible: (w) => {
 						// pi-tui llama a visible() antes de ordenar los overlays: aquí se fija la capa.
 						raiseLayer?.();
-						const shown = w >= 100;
+						const shown = w >= 100 && !(sidebarTui && contextOverlays().has(sidebarTui));
 						if (dock.sidebarVisible !== shown) {
 							dock.sidebarVisible = shown;
 							requestRender?.(); // el TDD se recoloca en el siguiente frame

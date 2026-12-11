@@ -83,6 +83,29 @@ test('HCD-106 Task 1: paintSurface y themeFingerprint compartidos, y overlays /c
 	}
 });
 
+test('HCD-110: un cambio aislado de toolDiffAdded invalida el diff anterior', async () => {
+	const handlers = {};
+	diffMod.default({ on: (name, fn) => { handlers[name] = fn; } });
+	const theme = (added) => {
+		const t = makeTheme(BG_ROSE, '\x1b[38;2;235;188;186m');
+		const other = t.getFgAnsi;
+		t.getFgAnsi = (role) => role === 'toolDiffAdded' ? added : other(role);
+		t.fg = (role, text) => t.getFgAnsi(role) + text + '\x1b[39m';
+		return t;
+	};
+	const edit = (toolCallId, color) => handlers.tool_result(
+		{ toolCallId, toolName: 'edit', input: { path: 'x.ts' }, details: { diff: '+a\n-b' } },
+		{ ui: { theme: theme(color) } },
+	);
+	try {
+		await edit('old-role', '\x1b[38;2;111;2;3m');
+		assert.ok(diffMod.getCachedDiff('old-role')?.includes('111;2;3m'));
+		await edit('new-role', '\x1b[38;2;222;2;3m');
+		assert.equal(diffMod.getCachedDiff('old-role'), undefined);
+		assert.ok(diffMod.getCachedDiff('new-role')?.includes('222;2;3m'));
+	} finally { await handlers.session_shutdown(); }
+});
+
 test('HCD-106 Task 3: diffCache se invalida al cambiar de tema y setWorkingIndicator se refresca en turn_start', async () => {
 	// 1. diffCache se invalida cuando cambia la huella del tema
 	const diffHandlers = {};

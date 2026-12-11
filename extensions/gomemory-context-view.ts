@@ -4,7 +4,7 @@
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
-import { paintSurface, type RenderPalette, renderWithSetup, themePalette } from "./lib/gomemory-render.ts";
+import { contextOverlays, paintSurface, type RenderPalette, renderWithSetup, themePalette } from "./lib/gomemory-render.ts";
 
 const DEFAULT_COMPACTION_RESERVE = 16_384;
 const RENDER_TIMEOUT_MS = 3_000;
@@ -138,20 +138,33 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 
-			await ctx.ui.custom(
-				(_tui: any, theme: any, _kb: any, done: () => void) => ({
-					render() {
-						return paintContextLines(lines, theme);
+			let mountedTui: { requestRender?: () => void } | undefined;
+			const overlays = contextOverlays();
+			try {
+				await ctx.ui.custom(
+					(tui: { requestRender?: () => void }, theme: any, _kb: any, done: () => void) => {
+						mountedTui = tui;
+						overlays.add(tui);
+						return {
+							render() {
+								return paintContextLines(lines, theme);
+							},
+							handleInput(data: string) {
+								if (matchesKey(data, "escape") || data === "q" || data === "Q" || matchesKey(data, "enter") || data === "\x03") {
+									done();
+								}
+							},
+							invalidate() {},
+						};
 					},
-					handleInput(data: string) {
-						if (matchesKey(data, "escape") || data === "q" || data === "Q" || matchesKey(data, "enter") || data === "\x03") {
-							done();
-						}
-					},
-					invalidate() {},
-				}),
-				{ overlay: true, overlayOptions: { anchor: "center", width } },
-			);
+					{ overlay: true, overlayOptions: { anchor: "center", width } },
+				);
+			} finally {
+				if (mountedTui) {
+					overlays.delete(mountedTui);
+					mountedTui.requestRender?.();
+				}
+			}
 		},
 	});
 }
