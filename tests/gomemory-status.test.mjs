@@ -249,7 +249,7 @@ test('HCD-111 ancho del pie conserva HCD y PLAN sin cortar capsulas', () => {
  }
 });
 
-test('HCD-097 integracion: setupFooter renderiza 2 lineas, reacciona a HCD/plan/rama y limpia recursos', async () => {
+test('setupFooter integra la ruta HCD, métricas y proyecto, y limpia recursos', async () => {
  assert.equal(typeof statusMod.hcdState, 'function');
  const handlers = new Map();
  const commands = new Map();
@@ -265,7 +265,7 @@ test('HCD-097 integracion: setupFooter renderiza 2 lineas, reacciona a HCD/plan/
 
  // Simular estado compartido HCD y plan
  const hcd = statusMod.hcdState();
- hcd.set({ unitId: 'HCD-097', stage: 'implement' });
+ hcd.set({ unitId: 'HCD-097', lane: 'fast', stage: 'implement' });
 
  let footerFactory = null;
  let renders = 0;
@@ -317,23 +317,24 @@ test('HCD-097 integracion: setupFooter renderiza 2 lineas, reacciona a HCD/plan/
   );
 
   const lines = comp.render(150);
-  assert.equal(lines.length, 2);
-  const l1 = stripAnsi(lines[0]);
-  const l2 = stripAnsi(lines[1]);
+  assert.equal(lines.length, 3);
+  const [route, l1, l2] = lines.map(stripAnsi);
+  assert.match(route, /\/hcd.*✓ define.*● implement.*○ verify/);
   assert.match(l1, /mem  ━/);
-  assert.match(l1, /HCD-097 implement/);
   assert.match(l1, /claude-opus-5-5/);
   assert.match(l2, /pi-gomemory · .*feature\/HCD-097/);
   assert.match(l2, /v1\.39\.1/);
   assert.match(l2, /◆ PLAN ON · Alt\+Ctrl\+P/);
   assert.match(l2, /ready/);
-  assert.ok(lines[1].includes('\x1b[33m◆ PLAN ON · Alt+Ctrl+P\x1b[0m'));
+  assert.ok(lines[2].includes('\x1b[33m◆ PLAN ON · Alt+Ctrl+P\x1b[0m'));
 
   const before = renders;
-  hcd.set({ unitId: 'HCD-097', stage: 'verify' });
-  assert.ok(renders > before, 'debe repintar al cambiar la unidad HCD');
+  hcd.set({ unitId: 'HCD-097', lane: 'fast', stage: 'verify' });
+  assert.ok(renders > before, 'debe repintar al cambiar la etapa HCD');
   const afterHcd = stripAnsi(comp.render(150)[0]);
-  assert.match(afterHcd, /HCD-097 verify/);
+  assert.match(afterHcd, /✓ implement.*● verify/);
+  hcd.set(null);
+  assert.equal(comp.render(150).length, 2);
 
   const beforeBranch = renders;
   branchCb?.();
