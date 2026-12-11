@@ -981,6 +981,25 @@ export function installThinkingProgressPatch(
 
 		const result = originalUpdate.call(this, message, isStreaming);
 
+		// Pi crea el Markdown de la respuesta sin estilo base: el texto llano y lo que
+		// sigue a cada negrita o código (\x1b[22m/\x1b[39m) toma el fg por defecto de la
+		// terminal (o de herdr) y deja franjas de otro color. Con `text` del tema como
+		// estilo base, Markdown lo reaplica tras cada reset. Se resuelve en cada render,
+		// así que un cambio de tema no exige recrear el bloque.
+		if (Array.isArray(this.markdownSlots)) {
+			for (const slot of this.markdownSlots) {
+				const md = slot?.kind === "text" ? slot.markdown : undefined;
+				if (!md || md.defaultTextStyle) continue;
+				md.defaultTextStyle = {
+					color: (text: string) => {
+						const theme = options.getTheme?.();
+						return typeof theme?.fg === "function" ? theme.fg("text", text) : text;
+					},
+				};
+				md.invalidate?.();
+			}
+		}
+
 		if (runs.length > 0 && Array.isArray(this.contentContainer?.children)) {
 			const regions = this.contentContainer.children.filter(
 				(c: any) => c && typeof c.onMouse === "function" && c.child && typeof c.child.render === "function",

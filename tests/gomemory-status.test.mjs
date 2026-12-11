@@ -494,6 +494,38 @@ test('HCD-099 thinking live: extrae titular, renderiza avances con glifos en viv
  assert.equal(inst.hiddenThinkingLabel, '(thinking...)');
 });
 
+// Pi pinta el texto de la respuesta sin color propio: tras cada negrita (\x1b[22m) o
+// código (\x1b[39m) vuelve al fg por defecto de la terminal/herdr y quedan franjas de
+// otro color. El parche fija `text` del tema como estilo base de los bloques de texto.
+test('respuesta del asistente: el texto base usa `text` del tema, no el fg de la terminal', () => {
+ class FakeAssistant {
+  constructor() { this.markdownSlots = []; this.contentContainer = { children: [] }; }
+  updateContent(msg) {
+   this.markdownSlots = msg.content.map((c) => ({ kind: c.type, markdown: this.markdownSlots.find((s) => s.kind === c.type)?.markdown ?? { defaultTextStyle: undefined } }));
+  }
+ }
+ let theme = { fg: (role, text) => `<${role}>${text}</${role}>` };
+ const restore = statusMod.installThinkingProgressPatch(FakeAssistant, { getTheme: () => theme });
+ try {
+  const inst = new FakeAssistant();
+  inst.updateContent({ content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'Hola' }] }, false);
+  const [thinking, text] = inst.markdownSlots;
+  assert.equal(thinking.markdown.defaultTextStyle, undefined, 'el razonamiento conserva su estilo propio');
+  assert.equal(typeof text.markdown.defaultTextStyle?.color, 'function');
+  assert.equal(text.markdown.defaultTextStyle.color('Hola'), '<text>Hola</text>');
+  // Cambiar de tema se refleja sin recrear el bloque (se resuelve en cada render).
+  theme = { fg: (role, t) => `[${role}]${t}` };
+  assert.equal(text.markdown.defaultTextStyle.color('Hola'), '[text]Hola');
+  // Un estilo que ya trae el bloque no se pisa.
+  const own = { color: (t) => t };
+  text.markdown.defaultTextStyle = own;
+  inst.updateContent({ content: [{ type: 'text', text: 'Otra' }] }, false);
+  assert.equal(inst.markdownSlots[0].markdown.defaultTextStyle, own);
+ } finally {
+  restore();
+ }
+});
+
 test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1, ancho dinámico y modo documento', () => {
  assert.equal(typeof statusMod.renderThinkingBlockLines, 'function', 'renderThinkingBlockLines debe exportarse');
  assert.equal(typeof statusMod.thinkingRunFinished, 'function', 'thinkingRunFinished debe exportarse');
