@@ -69,3 +69,44 @@ func TestInstallFlagsParsing(t *testing.T) {
 		t.Fatal("esperaba error para estilo de glifos inválido")
 	}
 }
+
+func TestRunThemeCmdSyncsHerdr(t *testing.T) {
+	home := t.TempDir()
+	cfgPath := filepath.Join(home, ".config", "herdr", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfgPath, []byte("[theme]\nname = \"dracula\"\nauto_switch = false\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := &installer.Options{
+		HomeDir:     home,
+		PiAgentDir:  filepath.Join(home, ".pi", "agent"),
+		LocalBinDir: filepath.Join(home, ".local", "bin"),
+	}
+
+	var out bytes.Buffer
+	if err := runThemeCmd(opts, []string{"tokyo"}, &out); err != nil {
+		t.Fatalf("runThemeCmd(tokyo): %v", err)
+	}
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `name = "tokyo-night"`) {
+		t.Fatalf("esperaba tokyo-night en herdr config.toml:\n%s", string(data))
+	}
+	if !strings.Contains(out.String(), "tokyo-night") {
+		t.Fatalf("esperaba aviso de sincronización con herdr en salida: %s", out.String())
+	}
+
+	out.Reset()
+	if err := runThemeCmd(opts, []string{"claude"}, &out); err != nil {
+		t.Fatalf("runThemeCmd(claude): %v", err)
+	}
+	data2, _ := os.ReadFile(cfgPath)
+	if string(data2) != string(data) {
+		t.Fatalf("claude no tiene equivalente en herdr y no debía tocar config.toml")
+	}
+}

@@ -123,3 +123,38 @@ test('HCD-112 toolview: /toolview cambia en vivo y native usa el render original
 		fs.rmSync(home, { recursive: true, force: true });
 	}
 });
+
+test('HCD-114 codemode en vivo: muestra llamadas internas durante isPartial con iconos de estado', () => {
+	const calls = [
+		{ name: 'read', args: '{"path":"a.ts"}', status: 'ok', durationMs: 10 },
+		{ name: 'bash', args: '{"command":"go test ./..."}', status: 'running' },
+	];
+	const out = mod.formatToolProgressLines({
+		toolName: 'codemode',
+		args: { code: 'await tools.bash({ command: "go test ./..." })' },
+		isPartial: true,
+		expanded: false,
+		elapsedMs: 420,
+		width: 100,
+		now: 0,
+		result: { content: [], details: { calls } },
+	}).map(strip);
+	assert.ok(out.some((l) => l.includes('✓ Read(a.ts) · 10ms')), out.join('\n'));
+	assert.ok(out.some((l) => l.includes('… Bash(go test ./...)')), out.join('\n'));
+	assert.ok(!out.some((l) => l.includes('× Bash')), 'running no debe pintarse como error ×:\n' + out.join('\n'));
+});
+
+test('HCD-114 codemode args truncados y cancelados: conserva pista en JSON truncado y pinta ○ en cancelled', () => {
+	const truncatedBash = '{"command":"git log --oneline -n 20 && go test ./pkg/installer -v...';
+	const calls = [
+		{ name: 'bash', args: truncatedBash, status: 'ok', durationMs: 55 },
+		{ name: 'bash', args: '{"command":"sleep 99"}', status: 'cancelled' },
+	];
+	const out = rows({
+		toolName: 'codemode',
+		args: { code: 'await tools.bash()' },
+		result: { content: [{ type: 'text', text: 'ok' }], details: { calls }, durationMs: 80 },
+	});
+	assert.ok(out.some((l) => l.includes('✓ Bash(git log --oneline -n 20 && go test ./pkg/installer -v...)')), out.join('\n'));
+	assert.ok(out.some((l) => l.includes('○ Bash(sleep 99)')), out.join('\n'));
+});

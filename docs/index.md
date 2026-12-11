@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.46.1](releases/v1.46.1.md)
+Contraste ≥ 3:1 en los roles de la barra del input en los 9 temas, sincronización del tema de herdr desde `pi-gomemory-setup theme` y vista compacta en vivo de `codemode` (HCD-114).
+
 [Notas de v1.46.0](releases/v1.46.0.md)
 Autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113).
 
