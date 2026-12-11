@@ -380,4 +380,4 @@ Quitar `codemode` de la exclusión de `hasOwnRenderer` y mostrar solo una cabece
       ok  	pi-gomemory/pkg/installer	(cached)
 
 ## Siguiente
-Redactar las tareas atómicas con su comprobación (`/hcd-tasks`).
+Cerrada con aprobación sobre la revisión dd8212b6f00b.
