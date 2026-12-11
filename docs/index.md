@@ -20,7 +20,7 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
 [Notas de v1.46.0](releases/v1.46.0.md)
-Cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas. Las herramientas terminadas y el razonamiento colapsado ocupan menos espacio (HCD-111).
+Autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113).
 
 [Notas de v1.43.1](releases/v1.43.1.md)
 El selector de temas repinta sin dejar filas residuales en terminales estrechas. `/context` oculta temporalmente el panel lateral para evitar cruces. Incluye correcciones de contraste, colores de diffs y detección de Nerd Fonts (HCD-110).
