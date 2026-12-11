@@ -147,6 +147,8 @@ export default function (pi: ExtensionAPI) {
 				theme = undefined; // ctx obsoleto tras /reload o tema sin inicializar
 			}
 			if (typeof theme?.fg !== "function" || !Number.isFinite(rows) || rows < 1) return out;
+			// La barra sigue el nivel de esfuerzo (Shift+Tab) o el modo bash: Pi fija
+			// borderColor con los tokens thinking*/bashMode del tema activo.
 			const bar = typeof editor.borderColor === "function" ? (s: string) => editor.borderColor(s) : (s: string) => theme.fg?.("accent", s) ?? s;
 			return paintInputBox(out, { theme, width, visibleRows: rows, bar });
 		};

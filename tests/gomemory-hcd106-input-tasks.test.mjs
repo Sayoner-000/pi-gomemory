@@ -67,6 +67,13 @@ test('HCD-106 input: caja estilo OpenCode con barra ┃, superficie del sidebar 
 	assert.equal(Array.from(strip(out[1]).replace(/<\/?bar>/g, '')).length, W, 'el ancho de la fila no cambia');
 	assert.equal(Array.from(strip(out[0]).replace(/<\/?bar>/g, '')).length, W, 'la fila de aire superior ocupa el ancho');
 
+	// Sin autocompletado debajo, ambos bordes van a media altura (▄ arriba, ▀ abajo)
+	// en el color de la superficie: texto centrado y media línea de aire antes del pie.
+	const alone = renderLib.paintInputBox(lines.slice(0, 4), { theme, width: W, visibleRows: 2, bar });
+	const surfaceFg = surface.bg.replace('\x1b[48;', '\x1b[38;');
+	assert.equal(alone[3], `\x1b[49m${surfaceFg}${'▀'.repeat(W)}\x1b[39m`, 'borde inferior a media altura con el color de la superficie');
+	assert.equal(alone[0], `\x1b[49m${surfaceFg}${'▄'.repeat(W)}\x1b[39m`, 'borde superior simétrico a media altura');
+
 	// Indicadores de desplazamiento del editor: se conservan en muted sobre la superficie.
 	const scrolled = renderLib.paintInputBox(['─── ↑ 3 more ' + '─'.repeat(W - 13), lines[1], '─── ↓ 1 more ' + '─'.repeat(W - 13)], { theme, width: W, visibleRows: 1, bar });
 	assert.ok(strip(scrolled[0]).includes('↑ 3 more') && scrolled[0].includes('<muted>'), 'indicador ↑ en muted');
