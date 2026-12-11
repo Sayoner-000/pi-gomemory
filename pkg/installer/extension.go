@@ -24,6 +24,7 @@ var tuiResources = []struct{ source, destination string }{
 	{"extensions/gomemory-diff.ts", "gomemory-diff.ts"},                 // diffs estilo Claude Code en Go (HCD-098)
 	{"extensions/gomemory-mermaid.ts", "gomemory-mermaid.ts"},           // dialectos Mermaid (HCD-098)
 	{"extensions/gomemory-suggest.ts", "gomemory-suggest.ts"},           // sugerencia del siguiente comando (HCD-057)
+	{"extensions/gomemory-compact.ts", "gomemory-compact.ts"},           // autocompactación a 200k tokens (HCD-113)
 	{"extensions/gomemory-socratica.ts", "gomemory-socratica.ts"},       // ventana interactiva de Socrática (Paso 2 y Paso 4)
 	{"config/splash.md", "gomemory-splash-prompt.md"},
 }

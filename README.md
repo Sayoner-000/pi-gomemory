@@ -340,6 +340,10 @@ elige uno con `on` u `off`.
 - En proyectos con `.memory/` que no eligieron nivel, el launcher fija la
   compresión de contexto en `max`. `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo
   desactiva.
+- Cuando el agente termina una tarea con más de 200k tokens de contexto, `gomemory-compact.ts`
+  compacta la sesión aunque el modelo tenga 1M de ventana (Pi solo lo haría
+  cerca de 984k). «Auto-compact» en `/settings` la apaga junto con la de Pi, y
+  `PI_GOMEMORY_COMPACT_DEFAULT=1` apaga solo esta.
 - Antes de `edit` o `write`, la extensión avisa si en la sesión no hubo una
   exploración de CodeGraph que cubra la ruta. Es solo un aviso.
 
