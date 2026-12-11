@@ -446,6 +446,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.43.1](docs/releases/v1.43.1.md): corrige el repintado en terminales estrechas, el solapamiento de `/context` con el panel lateral y ajustes de contraste, diffs y glifos (HCD-110).
 - [v1.43.0](docs/releases/v1.43.0.md): actualización automática al abrir `pi-gomemory` por el canal oficial, bloqueo de la vuelta atrás, `make install` solo con `DEV=1` y `update` que comprueba binario y manifiesto (HCD-109)
 - [v1.42.0](docs/releases/v1.42.0.md): `/sidebar` enmarcado y abierto al iniciar, caja de entrada al estilo OpenCode, fondo propio para `/tasks`, `/context` y Socrática sin recuadros negros y más contraste en el texto secundario (HCD-106)
 - [v1.41.1](docs/releases/v1.41.1.md): corrige el fondo del tema en `/sidebar` (sin recuadros negros al cambiar de paleta), colorea `Claude Code Usage` y evita truncados en 36 columnas (HCD-105)

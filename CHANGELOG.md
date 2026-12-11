@@ -6,6 +6,14 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.43.1] - 2026-12-10
+
+### Fixed
+- El selector de temas y el asistente ajustan sus filas al ancho de la terminal para evitar texto duplicado o residual al navegar y cancelar (HCD-110).
+- `/context` oculta temporalmente el panel lateral y lo restaura al cerrar, sin cambiar su configuración (HCD-110).
+- El tema `gomemory` usa un lila más legible para el código en línea y las etiquetas de mensajes personalizados (HCD-110).
+- Los diffs dejan de reutilizar colores antiguos cuando cambian los roles del tema que usan. El modo de glifos `auto` ignora directorios y archivos ajenos a fuentes; la vista previa aplica el mismo criterio (HCD-110).
+
 ## [v1.43.0] - 2026-12-10
 
 ### Changed
