@@ -38,7 +38,7 @@ test('HCD-101 avances: usan los tokens del tema y ningún RGB fijo', () => {
 	assert.ok(all.includes(`${SGR(7)}Bash`), 'el título usa toolTitle');
 	assert.ok(all.includes(`${SGR(4)}1.5s`), 'la duración es texto informativo: muted');
 	assert.ok(all.includes(`${SGR(5)}╰`), 'el conector es separador: dim');
-	assert.ok(all.includes(`${SGR(4)}… +1 líneas más`), 'la pista de expandir usa muted');
+	assert.ok(all.includes(`${SGR(4)}4 líneas`), 'el resumen colapsado usa muted');
 });
 
 test('HCD-101 avances: recortan por columnas sin perder el color', () => {

@@ -220,7 +220,7 @@ function extractResultText(result: ToolProgressInput["result"]): string {
  * con duración viva y preview parcial en streaming e integrando diffs de Go.
  */
 export function formatToolProgressLines(input: ToolProgressInput): string[] {
-	const width = Math.max(30, input.width || 80);
+	const width = Math.max(1, input.width || 80);
 	const isError = Boolean(input.result?.isError);
 	const isRunning = input.isPartial || !input.result;
 	const frameIdx = Math.floor((input.now ?? Date.now()) / 90) % SPINNER_FRAMES.length;
@@ -242,8 +242,11 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 		: formatDuration(input.result?.durationMs);
 
 	let header = ` ${glyph} ${title}`;
-	if (hint) header += ` ${p.fg("muted", clipPlain(hint, Math.max(12, width - 24)))}`;
-	if (dur) header += ` ${p.fg("dim", "·")} ${p.fg("muted", dur)}`;
+	const suffix = dur ? ` ${p.fg("dim", "·")} ${p.fg("muted", dur)}` : "";
+	const showDuration = textWidth(header + suffix) <= width;
+	const budget = width - textWidth(header) - (showDuration ? textWidth(suffix) : 0) - 1;
+	if (hint && budget > 0) header += ` ${clipLine(p.fg("muted", hint), budget)}`;
+	if (showDuration) header += suffix;
 
 	const out: string[] = [clipLine(header, width)];
 	if (isRunning) {
@@ -264,7 +267,12 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	const cachedDiff = input.toolCallId ? getCachedDiff(input.toolCallId) : undefined;
 	if (!isError && cachedDiff && (lowName === "edit" || lowName === "write")) {
 		const diffLines = cachedDiff.split("\n");
-		const visible = input.expanded ? diffLines : diffLines.slice(0, DEFAULT_MAX_LINES + 2);
+		if (!input.expanded) {
+			const counts = diffLines[0].replace(ANSI_RE, "").match(/\+\d+\s+−\d+\b/)?.[0];
+			out.push(clipLine(`${endRail}${p.fg("muted", counts ?? "Cambios disponibles")}`, width));
+			return out;
+		}
+		const visible = diffLines;
 		for (let i = 0; i < visible.length; i++) {
 			const prefix = i === visible.length - 1 ? endRail : midRail;
 			out.push(clipLine(prefix + visible[i], width));
@@ -276,8 +284,10 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	if (!rawText) return out;
 	const lines = rawText.split("\n");
 
-	if (!isError && !input.expanded && lowName === "read") {
-		out.push(clipLine(`${endRail}${p.fg("muted", `${lines.length} líneas`)}`, width));
+	if (!isError && !input.expanded) {
+		const showCount = lowName === "read" || lines.length > 1;
+		const summary = showCount ? `${lines.length} ${lines.length === 1 ? "línea" : "líneas"}` : lines[0];
+		out.push(clipLine(`${endRail}${p.fg(showCount ? "muted" : "toolOutput", summary)}`, width));
 		return out;
 	}
 

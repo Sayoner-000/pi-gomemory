@@ -53,8 +53,7 @@ test('HCD-099 tool progress: formatea avances compactos estilo Claude Code y par
   width: 100,
  }).map(strip).join('\n');
  assert.match(doneBash, /● Bash go test \.\/pkg\/tui · 250ms/);
- assert.match(doneBash, / │ l1/); // HCD-104: guía │ en líneas intermedias y ╰ en cierre (col 1)
- assert.match(doneBash, / ╰ … \+2 líneas más/);
+ assert.match(doneBash, / ╰ 5 líneas/); // HCD-111: resumen único cuando el resultado está colapsado.
 
  // Error
  const failed = mod.formatToolProgressLines({
@@ -90,6 +89,67 @@ test('HCD-099 tool progress: formatea avances compactos estilo Claude Code y par
  assert.deepEqual(inst.render(100), ['ORIGINAL BLOCK']);
 });
 
+test('HCD-111 resumen de herramientas conserva detalles bajo demanda', async () => {
+ const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+ const text = { content: [{ type: 'text', text: 'uno\ndos\ntres\ncuatro' }], durationMs: 250 };
+ const rows = (toolName, result = text, expanded = false, toolCallId = 'test') => mod.formatToolProgressLines({toolName, result, expanded, toolCallId, args: {path: 'a.go', command: 'demo'}, isPartial: false, width: 80}).map(strip);
+ assert.match(rows('read')[1], /4 líneas/);
+ const shell = rows('bash');
+ assert.equal(shell.length, 2);
+ assert.match(shell[1], /4 líneas/);
+ assert.ok(rows('bash', text, true).some((s) => s.includes('cuatro')));
+ assert.match(rows('bash', { ...text, isError: true })[1], /uno/);
+ const handlers = {};
+ mod.default({ on: (name, fn) => { handlers[name] = fn; } });
+ await handlers.tool_result({toolName:'edit', toolCallId:'hcd111-e', input:{path:'a.go'}, details:{diff:'-old\n+new'}}, {});
+ try {
+  const collapsed = rows('edit', text, false, 'hcd111-e');
+  assert.equal(collapsed.length, 2);
+  assert.match(collapsed[1], /\+1 −1/);
+  assert.ok(rows('edit', text, true, 'hcd111-e').some((s) => s.includes('+new')));
+ } finally { await handlers.session_shutdown(); }
+ class Native { render() { return ['NATIVO']; } }
+ const restore = mod.installToolProgressPatch(Native);
+ try {
+  const instance = new Native();
+  instance.toolName = 'read';
+  instance.result = {content:[{type:'image'}]};
+  assert.deepEqual(instance.render(80), ['NATIVO']);
+  instance.toolName = 'custom';
+  instance.result = text;
+  instance.toolDefinition = {renderResult() {}};
+  assert.deepEqual(instance.render(80), ['NATIVO']);
+ } finally { restore(); }
+});
+
+test('HCD-111 shell en curso reserva la duracion y mantiene la salida viva', async () => {
+ const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+ const rows = mod.formatToolProgressLines({toolName:'bash', args:{command:'go test ./un-directorio-muy-largo'}, result:{content:[{type:'text',text:'vieja\nactual'}]}, isPartial:true, expanded:false, livePreviewLines:1, width:24, elapsedMs:3200, now:0}).map(strip);
+ assert.match(rows[0], /Bash .* · 3\.2s$/);
+ assert.match(rows[1], /╰ actual/);
+ assert.ok(rows.every((line) => Array.from(line).length <= 24));
+ let renders = 0;
+ class Tool {
+  toolName = 'bash';
+  isPartial = true;
+  ui = { requestRender() { renders++; } };
+  render() { return ['native']; }
+ }
+ const restore = mod.installToolProgressPatch(Tool, {tickIntervalMs:16});
+ try {
+  const tool = new Tool();
+  tool.render(48);
+  await new Promise((r) => setTimeout(r, 35));
+  assert.ok(renders > 0);
+  tool.isPartial = false;
+  tool.result = {content:[]};
+  tool.render(48);
+  const done = renders;
+  await new Promise((r) => setTimeout(r, 35));
+  assert.equal(renders, done);
+ } finally { restore(); }
+});
+
 test('HCD-104 tool live progress: rejilla col 1 (│ / ╰), duración viva, preview parcial isPartial y limpieza de timers', async () => {
  assert.equal(typeof mod.resolveToolPreviewLines, 'function', 'resolveToolPreviewLines debe exportarse');
  assert.equal(mod.resolveToolPreviewLines({}), 3);
@@ -117,13 +177,13 @@ test('HCD-104 tool live progress: rejilla col 1 (│ / ╰), duración viva, pre
  assert.equal(liveLines[2], ' │ l4');
  assert.equal(liveLines[3], ' ╰ l5');
 
- // 2. Herramienta finalizada multilínea usa │ en intermedias y ╰ en la última (col 1)
+ // 2. Herramienta finalizada expandida usa │ en intermedias y ╰ en el cierre.
  const doneLines = mod.formatToolProgressLines({
   toolName: 'bash',
   toolCallId: 'c-done-2',
   args: { command: 'echo hi' },
   isPartial: false,
-  expanded: false,
+  expanded: true,
   result: { content: [{ type: 'text', text: 'a\nb' }], isError: false, durationMs: 42 },
   width: 80,
  }).map(strip);

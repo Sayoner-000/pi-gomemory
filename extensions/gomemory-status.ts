@@ -13,11 +13,11 @@ import { promisify } from "node:util";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { themeFingerprint } from "./lib/gomemory-render.ts";
+import { paintFooterCapsule, themeFingerprint } from "./lib/gomemory-render.ts";
 
 const execFileAsync = promisify(execFile);
 
-export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string };
+export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string; powerlineLeft?: string; powerlineRight?: string };
 let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "", folder: "", hcd: "◆" };
 void import("./gomemory-glyphs.ts")
 	.then((m) => {
@@ -27,6 +27,8 @@ void import("./gomemory-glyphs.ts")
 
 export interface FooterTheme {
 	fg(role: string, text: string): string;
+	getFgAnsi?(role: string): string;
+	getBgAnsi?(role: string): string;
 	style?(text: string, opts: { fg?: string; bold?: boolean }): string;
 }
 
@@ -122,16 +124,30 @@ function styled(theme: FooterTheme, text: string, fg: string, bold = false): str
 	return theme.fg(fg, text);
 }
 
-function joinFooterSides(left: string, right: string, width: number): string {
-	const safeW = Math.max(1, width);
-	if (!right) return truncateToWidth(left, safeW, "…");
-	if (!left) return truncateToWidth(right, safeW, "…");
-	const leftLen = visibleWidth(left);
-	const rightLen = visibleWidth(right);
-	if (leftLen + 2 + rightLen <= safeW) {
-		return left + " ".repeat(safeW - leftLen - rightLen) + right;
+function footerCapsule(theme: FooterTheme, glyphs: StatusGlyphs, kind: "brand" | "hcd" | "plan", text: string): string | undefined {
+	if (process.env.NO_COLOR) return;
+	try {
+		const caps = glyphs.mode === "nerd" && glyphs.powerlineLeft && glyphs.powerlineRight
+			? { left: glyphs.powerlineLeft, right: glyphs.powerlineRight } : undefined;
+		const background = kind === "brand" ? theme.getFgAnsi?.("accent")
+			: theme.getBgAnsi?.(kind === "hcd" ? "customMessageBg" : "selectedBg");
+		const foreground = theme.getFgAnsi?.(kind === "hcd" ? "customMessageLabel" : "text");
+		return background ? paintFooterCapsule(text, foreground ?? "", background, kind === "brand" ? 38 : 48, caps) : undefined;
+	} catch {
+		return undefined;
 	}
-	return truncateToWidth(`${left}  ${right}`, safeW, "…");
+}
+
+function fitFooter(width: number, variants: Array<[left: string, right: string]>, fallback: string): string {
+	if (width <= 0) return "";
+	for (const [left, right] of variants) {
+		const space = width - visibleWidth(left) - visibleWidth(right);
+		if (space >= (left && right ? 2 : 0)) {
+			return right && left ? left + " ".repeat(space) + right : left || right;
+		}
+	}
+	// Cut only unstyled fallback text; never split a capsule or SGR sequence.
+	return truncateToWidth(fallback, width, "…");
 }
 
 /**
@@ -158,7 +174,7 @@ export function renderFooterLine1(
 		(barLen - filled > 0 ? theme.fg("dim", "─".repeat(barLen - filled)) : "");
 
 	const brandGlyph = glyphs.brand || "◆";
-	const brand = styled(theme, `${brandGlyph} mem`, "accent", true);
+	const brand = footerCapsule(theme, glyphs, "brand", `${brandGlyph} mem`) ?? styled(theme, `${brandGlyph} mem`, "accent", true);
 	const pctStyled = styled(theme, `${pct}%`, barRole, true);
 	const windowText = theme.fg("muted", `(${formatCompactTokens(current)}/${formatCompactTokens(limit)})`);
 	const sep = theme.fg("dim", " │ ");
@@ -173,7 +189,8 @@ export function renderFooterLine1(
 		tokParts.push(theme.fg("muted", `caché ${cachePct}%`));
 	}
 
-	let left = `${brand}  ${bar} ${pctStyled} ${windowText}${sep}${tokParts.join(dot)}`;
+	const contextGroup = `${brand}  ${bar} ${pctStyled} ${windowText}`;
+	let left = `${contextGroup}${sep}${tokParts.join(dot)}`;
 	if (data.cost > 0 || data.usingSubscription) {
 		const costStr = styled(theme, `$${data.cost.toFixed(2)}`, data.cost > 0 ? "warning" : "muted");
 		const subStr = data.usingSubscription ? theme.fg("warning", " sub") : "";
@@ -181,17 +198,28 @@ export function renderFooterLine1(
 	}
 
 	const rightParts: string[] = [];
+	let unit = "";
 	if (data.hcd?.unitId) {
 		const hcdGlyph = glyphs.hcd || "◆";
-		const stage = data.hcd.stage ? ` ${theme.fg("muted", data.hcd.stage)}` : "";
-		rightParts.push(`${styled(theme, `${hcdGlyph} ${data.hcd.unitId}`, "accent", true)}${stage}`);
+		const label = `${hcdGlyph} ${data.hcd.unitId}`;
+		const stage = data.hcd.stage ? ` ${data.hcd.stage}` : "";
+		unit = footerCapsule(theme, glyphs, "hcd", label) ?? styled(theme, label, "accent", true);
+		rightParts.push(footerCapsule(theme, glyphs, "hcd", label + stage) ?? (styled(theme, label, "accent", true) + theme.fg("muted", stage)));
 	}
 	const modelText = theme.fg("muted", data.modelLabel || "default");
 	const level = data.thinkingLevel && data.thinkingLevel !== "off" ? data.thinkingLevel : "";
 	const effort = level ? ` ${theme.fg("accent", `${EFFORT_SYMBOL[level] ?? "◶"} ${level}`)}` : "";
 	rightParts.push(`${modelText}${effort}`);
 
-	return joinFooterSides(left, rightParts.join(dot), width);
+	const fullRight = rightParts.join(dot);
+	const modelShort = theme.fg("muted", truncateToWidth(data.modelLabel || "default", 18, "…"));
+	const compactRight = [unit, modelShort].filter(Boolean).join(dot);
+	const compactContext = `${brand} ${pctStyled} ${windowText}`;
+	return fitFooter(width, [
+		[left, fullRight], [`${contextGroup}${sep}${tokParts[0]}`, fullRight],
+		[contextGroup, compactRight], [compactContext, compactRight],
+		[compactContext, unit || modelShort], [`${brand} ${pctStyled}`, unit || modelShort],
+	], `mem ${pct}%${data.hcd?.unitId ? ` · ${data.hcd.unitId}` : ""}`);
 }
 
 export interface GitWorkingStats {
@@ -353,8 +381,16 @@ export function renderFooterLine2(
 	if (data.version) {
 		rightParts.push(HAS_ANSI_RE.test(data.version) ? data.version : theme.fg("muted", data.version));
 	}
+	let plan = "";
+	let planLabel = "";
 	if (data.planStatus) {
-		rightParts.push(HAS_ANSI_RE.test(data.planStatus) ? data.planStatus : theme.fg("muted", data.planStatus));
+		const plain = data.planStatus.replace(/\x1b\[[0-9;]*m/g, "");
+		const [label, ...hint] = plain.split(" · ");
+		const chip = footerCapsule(theme, glyphs, "plan", label);
+		planLabel = label;
+		plan = chip ?? theme.fg("muted", label);
+		rightParts.push(chip ? chip + (hint.length ? dot + theme.fg("muted", hint.join(" · ")) : "")
+			: HAS_ANSI_RE.test(data.planStatus) ? data.planStatus : theme.fg("muted", data.planStatus));
 	}
 	if (data.updatesAvailable) {
 		rightParts.push(styled(theme, UPDATES_LABEL, "warning", true));
@@ -365,7 +401,13 @@ export function renderFooterLine2(
 		rightParts.push(HAS_ANSI_RE.test(clean) ? clean : theme.fg("muted", clean));
 	}
 
-	return joinFooterSides(left, rightParts.join(dot), width);
+	const compactPath = [data.cwdLabel, data.gitBranch].filter(Boolean).join(" · ");
+	const pathChip = (max: number) => theme.fg("muted", truncateToWidth(compactPath, max, "…"));
+	const update = data.updatesAvailable ? styled(theme, UPDATES_LABEL, "warning", true) : "";
+	return fitFooter(width, [
+		[left, rightParts.join(dot)], [pathChip(27), [plan, update].filter(Boolean).join(dot)],
+		[pathChip(27), plan || update], [pathChip(12), plan || update], ["", plan || update],
+	], planLabel || compactPath);
 }
 
 /** Aviso de actualizaciones del meta-harness (HCD-029); la instalación sigue en el launcher. */
@@ -555,7 +597,7 @@ function parseThinkingHeading(line: string): string | null {
 }
 
 function wrapPlainLine(text: string, maxCols: number): string[] {
-	const safeCols = Math.max(8, maxCols);
+	const safeCols = Math.max(1, maxCols);
 	if (visibleWidth(text) <= safeCols) return [text];
 	const words = text.split(/\s+/).filter(Boolean);
 	const out: string[] = [];
@@ -579,22 +621,24 @@ function wrapPlainLine(text: string, maxCols: number): string[] {
  * guía vertical ` │ ` en columna 1 y ancho adaptable a `width`.
  */
 export function renderThinkingBlockLines(input: ThinkingBlockInput): string[] {
-	const width = Math.max(24, Math.floor(input.width || 80));
+	const width = Math.max(1, Math.floor(input.width || 80));
 	const p = thinkingPainter(input.theme);
-	const headline = extractThinkingHeadline(input.thinking) || (input.isStreaming ? "Razonando" : "");
+	const title = extractThinkingHeadline(input.thinking);
+	const headline = /^\s*(?:razonando|pensando|thinking|pensó)\s*[. …]*$/iu.test(title) ? "" : title;
 	const dur = typeof input.durationMs === "number" && input.durationMs > 0 ? formatThinkingDuration(input.durationMs) : "";
 	const frameIdx = Math.floor((input.now ?? Date.now()) / 90) % THINKING_SPINNER_FRAMES.length;
 
 	const glyphChar = input.isStreaming ? THINKING_SPINNER_FRAMES[frameIdx] : "◆";
-	const verbText = input.isStreaming ? "Pensando" : dur ? `Pensó durante ${dur}` : "Pensó";
+	if (width < 4) return [p.fg("accent", glyphChar)];
+	const verbText = truncateToWidth(input.isStreaming ? "Pensando" : "Pensó", width - 3, "…");
 	const sep = p.fg("dim", " · ");
-	const showHint = !input.isStreaming || input.expanded;
+	const showHint = input.expanded;
 
 	// Presupuesto de columnas calculado sobre texto plano antes de pintar tokens
 	let used = 1 + visibleWidth(glyphChar) + 1 + visibleWidth(verbText);
 	const headerParts: string[] = [` ${p.fg("accent", glyphChar)} ${p.bold(p.fg("text", verbText))}`];
 
-	if (input.isStreaming && dur && used + 3 + visibleWidth(dur) <= width) {
+	if (dur && used + 3 + visibleWidth(dur) <= width) {
 		headerParts.push(p.fg("muted", dur));
 		used += 3 + visibleWidth(dur);
 	}
@@ -624,7 +668,7 @@ export function renderThinkingBlockLines(input: ThinkingBlockInput): string[] {
 	}
 
 	const rail = ` ${p.fg("dim", "│")} `;
-	const bodyBudget = Math.max(8, width - 3);
+	const bodyBudget = width - 3;
 	const rawLines = String(input.thinking ?? "")
 		.replace(/\r\n/g, "\n")
 		.split("\n")
@@ -633,7 +677,7 @@ export function renderThinkingBlockLines(input: ThinkingBlockInput): string[] {
 
 	if (!input.expanded) {
 		// Streaming colapsado: últimas N líneas de cuerpo bajo guía ` │ `
-		const maxLines = input.maxLines ?? resolveThinkingPreviewLines();
+		const maxLines = input.maxLines ?? (process.env.PI_GOMEMORY_THINKING_LINES?.trim() ? resolveThinkingPreviewLines() : 0);
 		const bodyLines = rawLines.filter((l) => parseThinkingHeading(l) === null);
 		if (maxLines <= 0 || bodyLines.length === 0) return [header];
 		const tail = bodyLines.slice(-maxLines);
@@ -647,7 +691,7 @@ export function renderThinkingBlockLines(input: ThinkingBlockInput): string[] {
 	const out: string[] = [header];
 	for (const line of rawLines) {
 		if (out.length - 1 >= THINKING_MAX_EXPANDED_LINES) {
-			out.push(`${rail}${p.fg("muted", "… (razonamiento truncado para proteger el terminal)")}`);
+			out.push(`${rail}${p.fg("muted", truncateToWidth("… (razonamiento truncado)", bodyBudget, "…"))}`);
 			break;
 		}
 		const heading = parseThinkingHeading(line);
@@ -828,7 +872,6 @@ export function installThinkingProgressPatch(
 							expanded: !hidden,
 							width,
 							durationMs: liveDur,
-							maxLines: resolveThinkingPreviewLines(),
 							now: Date.now(),
 							theme: options.getTheme?.(),
 						});

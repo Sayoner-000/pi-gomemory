@@ -99,6 +99,44 @@ function contrast(a: Rgb, b: Rgb): number {
 	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+function sgrColor(sequence: string, channel: 38 | 48): { params: string; rgb: Rgb } | undefined {
+	const match = /^\x1b\[(38|48);(2;\d+;\d+;\d+|5;\d+)m$/.exec(sequence);
+	if (!match || Number(match[1]) !== channel) return;
+	const params = match[2];
+	const [mode, a, b, c] = params.split(";").map(Number);
+	if (mode === 2 && [a, b, c].every((v) => v <= 255)) return { params, rgb: { r: a, g: b, b: c } };
+	// Indexed colors below 16 are terminal preferences, not known RGB values.
+	if (mode !== 5 || a < 16 || a > 255) return;
+	if (a >= 232) {
+		const v = 8 + (a - 232) * 10;
+		return { params, rgb: { r: v, g: v, b: v } };
+	}
+	const levels = [0, 95, 135, 175, 215, 255];
+	const i = a - 16;
+	return { params, rgb: { r: levels[Math.floor(i / 36)], g: levels[Math.floor(i / 6) % 6], b: levels[i % 6] } };
+}
+
+/** Keep the theme foreground if legible over the chip, otherwise choose its better extreme. */
+export function paintFooterCapsule(
+	text: string,
+	foreground: string,
+	background: string,
+	backgroundChannel: 38 | 48,
+	caps?: { left: string; right: string },
+): string | undefined {
+	const bg = sgrColor(background, backgroundChannel);
+	if (!bg) return;
+	const fg = sgrColor(foreground, 38);
+	const black = { r: 0, g: 0, b: 0 };
+	const white = contrast(bg.rgb, black) < 4.5;
+	const fallback = bg.params.startsWith("5;") ? (white ? "5;231" : "5;16") : (white ? "2;255;255;255" : "2;0;0;0");
+	const ink = fg && contrast(fg.rgb, bg.rgb) >= 4.5 ? fg.params : fallback;
+	const body = `\x1b[48;${bg.params}m\x1b[38;${ink}m\x1b[1m ${text} \x1b[0m`;
+	if (!caps) return body;
+	const edge = (s: string) => `\x1b[38;${bg.params}m${s}\x1b[39m`;
+	return edge(caps.left) + body + edge(caps.right);
+}
+
 function mix(a: Rgb, b: Rgb, t: number): Rgb {
 	return { r: Math.round(a.r + (b.r - a.r) * t), g: Math.round(a.g + (b.g - a.g) * t), b: Math.round(a.b + (b.b - a.b) * t) };
 }

@@ -158,6 +158,39 @@ test('HCD-097 git stats: parsea numstat, estado porcelain y ejecuta --no-optiona
  assert.equal(failed, undefined);
 });
 
+test('HCD-111 capsulas selectivas: roles, contraste y variantes Nerd/Unicode', () => {
+ const ansi = (n, rgb) => `\x1b[${n};2;${rgb.join(';')}m`;
+ const lum = (rgb) => rgb.map((n) => n / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+ const data1 = { currentContextTokens: 400, contextLimit: 1000, input: 50, output: 10, cacheRead: 0, cost: 0, modelLabel: 'modelo', hcd: { unitId: 'HCD-111', stage: 'implement' } };
+ const data2 = { cwdLabel: 'repo', gitBranch: 'main', planStatus: '\x1b[33m◆ PLAN ON · Alt+Ctrl+P\x1b[0m' };
+ const swatches = [
+  [[34,227,247],[22,21,64],[19,46,76]], [[224,122,95],[49,36,59],[54,47,43]],
+  [[122,162,247],[44,37,68],[47,53,73]], [[136,192,208],[54,45,63],[59,66,82]],
+  [[137,220,235],[50,39,69],[69,71,90]], [[235,188,186],[49,40,74],[50,46,74]],
+  [[139,233,253],[50,40,74],[55,58,76]], [[56,189,248],[39,33,64],[38,44,59]],
+  [[52,211,153],[31,37,66],[22,61,51]],
+ ];
+ const unicode = { mode: 'unicode', brand: '◆', branch: '', hcd: '◆' };
+ const nerd = { ...unicode, mode: 'nerd', powerlineLeft: '\uE0B6', powerlineRight: '\uE0B4' };
+ for (const [accent, hcd, plan] of swatches) {
+  const theme = { ...mockTheme, getFgAnsi: (role) => ansi(38, role === 'accent' ? accent : [225,220,250]), getBgAnsi: (role) => ansi(48, role === 'customMessageBg' ? hcd : plan) };
+  for (const glyphs of [unicode, nerd]) {
+   const line1 = statusMod.renderFooterLine1(data1, 160, theme, glyphs);
+   const line2 = statusMod.renderFooterLine2(data2, 160, theme, glyphs);
+   const chips = [...(line1 + line2).matchAll(/\x1b\[48;2;([\d;]+)m\x1b\[38;2;([\d;]+)m(?:\x1b\[1m)?([^\x1b]+)\x1b\[0m/g)];
+   assert.deepEqual(chips.map((chip) => chip[3].trim()), ['◆ mem', '◆ HCD-111 implement', '◆ PLAN ON']);
+   assert.equal(line1.includes('\uE0B6') && line2.includes('\uE0B4'), glyphs.mode === 'nerd');
+   for (const [, bg, fg] of chips) {
+    const l = [bg, fg].map((color) => lum(color.split(';').map(Number))).sort((a, b) => b - a);
+    assert.ok((l[0] + 0.05) / (l[1] + 0.05) >= 4.5);
+   }
+  }
+ }
+ const plain = { fg: (_role, text) => text };
+ assert.match(statusMod.renderFooterLine1(data1, 160, plain, unicode), /◆ mem.*HCD-111/);
+ assert.doesNotMatch(statusMod.renderFooterLine1(data1, 160, plain, unicode), /\x1b/);
+});
+
 test('HCD-097 linea 2: dir, rama con [=!?](+N −M), MCP, version, PLAN ON con ANSI real, updates y plugins', () => {
  assert.equal(typeof statusMod.renderFooterLine2, 'function');
  const planOnAnsi = '\x1b[33m◆ PLAN ON · Alt+Ctrl+P\x1b[0m';
@@ -195,6 +228,25 @@ test('HCD-097 linea 2: dir, rama con [=!?](+N −M), MCP, version, PLAN ON con A
   planStatus: planOnAnsi,
  }, 40, mockTheme, { mode: 'unicode', brand: '◆', branch: '', folder: '', hcd: '◆' });
  assert.ok(Array.from(stripAnsi(narrow)).length <= 40);
+});
+
+test('HCD-111 ancho del pie conserva HCD y PLAN sin cortar capsulas', () => {
+ const theme = { ...mockTheme, getFgAnsi: () => '\x1b[38;2;34;227;247m', getBgAnsi: () => '\x1b[48;2;19;46;76m' };
+ const glyphs = { mode: 'nerd', brand: '◆', branch: '', hcd: '◆', powerlineLeft: '\uE0B6', powerlineRight: '\uE0B4' };
+ const data1 = { currentContextTokens: 4000, contextLimit: 10000, input: 5000, output: 1000, cacheRead: 3000, cost: 0.5, modelLabel: 'modelo-con-nombre-extremadamente-largo', hcd: { unitId: 'HCD-111', stage: 'implement' } };
+ const data2 = { cwdLabel: 'directorio-'.repeat(8), gitBranch: 'rama-'.repeat(20), planStatus: '◆ PLAN ON · Alt+Ctrl+P', mcpCount: 3, version: 'v1.43.1', extraStatuses: ['extra'] };
+ for (const width of [48,110]) {
+  const first = statusMod.renderFooterLine1(data1, width, theme, glyphs);
+  const second = statusMod.renderFooterLine2(data2, width, theme, glyphs);
+  assert.match(stripAnsi(first), /mem.*40%.*HCD-111/);
+  assert.match(stripAnsi(second), /PLAN ON/);
+  for (const line of [first, second]) {
+   assert.ok(Array.from(stripAnsi(line)).length <= width);
+   const count = (glyph) => line.split(glyph).length - 1;
+   assert.ok(count('\uE0B6') > 0);
+   assert.equal(count('\uE0B6'), count('\uE0B4'));
+  }
+ }
 });
 
 test('HCD-097 integracion: setupFooter renderiza 2 lineas, reacciona a HCD/plan/rama y limpia recursos', async () => {
@@ -437,7 +489,7 @@ test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1
   assert.ok(plain.length <= 60, `línea excede ancho 60 (${plain.length}): ${plain}`);
  }
 
- // 2. Completado colapsado: exactamente 1 línea limpia con duración, titular y pista clic · Ctrl+T
+ // 2. Completado colapsado: exactamente una cabecera con duración y titular.
  const collapsed = statusMod.renderThinkingBlockLines({
   thinking: '**Plan listo**\nDetalle interno',
   isStreaming: false,
@@ -447,9 +499,9 @@ test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1
   theme: fakeTheme,
  });
  assert.equal(collapsed.length, 1);
- assert.match(collapsed[0], /^ <accent>◆<\/accent> <b><text>Pensó durante 2\.4s<\/text><\/b>/);
+ assert.match(collapsed[0], /^ <accent>◆<\/accent> <b><text>Pensó<\/text><\/b>.*<muted>2\.4s<\/muted>/);
  assert.match(collapsed[0], /<muted>Plan listo<\/muted>/);
- assert.match(collapsed[0], /<muted>clic · Ctrl\+T<\/muted>/);
+ assert.doesNotMatch(collapsed[0], /Ctrl\+T/);
 
  // 3. Mensaje reanudado (sin durationMs): omite «durante ...»
  const resumed = statusMod.renderThinkingBlockLines({
@@ -472,7 +524,7 @@ test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1
   theme: fakeTheme,
  });
  assert.ok(expanded.length >= 5);
- assert.match(expanded[0], /^ <accent>◆<\/accent> <b><text>Pensó durante 3\.1s<\/text><\/b>.*<muted>clic · Ctrl\+T<\/muted>/);
+ assert.match(expanded[0], /^ <accent>◆<\/accent> <b><text>Pensó<\/text><\/b>.*<muted>3\.1s<\/muted>.*<muted>clic · Ctrl\+T<\/muted>/);
  assert.match(expanded[1], /^ <dim>│<\/dim> <b><text>Sección uno<\/text><\/b>$/);
  assert.match(expanded[2], /^ <dim>│<\/dim> <muted>Linea A<\/muted>$/);
  assert.match(expanded[3], /^ <dim>│<\/dim> <b><text>Sección dos<\/text><\/b>$/);
@@ -488,7 +540,23 @@ test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1
  assert.equal(statusMod.thinkingRunFinished(content, 2), false, 'bloque 1 sigue activo sin contenido posterior');
 });
 
-test('HCD-104 thinking patch: sustituye MouseRegion por runIndex, preserva clic/Ctrl+T, ticks sin /tokens y limpia en shutdown', async () => {
+test('HCD-111 razonamiento compacto deja una cabecera util y detalles expandibles', () => {
+ const input = { thinking: '**Razonando**\nUna primera línea con detalle\nOtra segunda línea', expanded: false, width: 48, durationMs: 1200, now: 0 };
+ const active = statusMod.renderThinkingBlockLines({ ...input, isStreaming: true }).map(stripAnsi);
+ assert.deepEqual(active, [' ⠋ Pensando · 1.2s']);
+ const done = statusMod.renderThinkingBlockLines({ ...input, thinking: '**Analizando el pie de Pi**\nDetalle', isStreaming: false }).map(stripAnsi);
+ assert.deepEqual(done, [' ◆ Pensó · 1.2s · Analizando el pie de Pi']);
+ const narrow = statusMod.renderThinkingBlockLines({ ...input, width: 10, isStreaming: false }).map(stripAnsi);
+ assert.ok(narrow.every((line) => Array.from(line).length <= 10));
+ const opened = statusMod.renderThinkingBlockLines({ ...input, expanded: true, isStreaming: false }).map(stripAnsi);
+ assert.match(opened[0], /Ctrl\+T/);
+ assert.ok(opened.some((line) => line.includes('Otra segunda línea')));
+});
+
+test('HCD-104 thinking patch: sustituye MouseRegion por runIndex, preserva clic/Ctrl+T, ticks sin /tokens y limpia en shutdown', async (t) => {
+ t.after(() => { if (originalPreview !== undefined) process.env.PI_GOMEMORY_THINKING_LINES = originalPreview; else delete process.env.PI_GOMEMORY_THINKING_LINES; });
+ const originalPreview = process.env.PI_GOMEMORY_THINKING_LINES;
+ delete process.env.PI_GOMEMORY_THINKING_LINES;
  class FakeMouseRegion {
   constructor(child, onMouse) {
    this.child = child;
@@ -567,10 +635,12 @@ test('HCD-104 thinking patch: sustituye MouseRegion por runIndex, preserva clic/
  assert.match(run0Lines[0], /<accent>◆<\/accent>.*<muted>Bloque uno<\/muted>/);
  assert.ok(!run0Lines[0].includes('\x1b[3m'), 'sin cursiva');
 
- // Bloque 1 sigue en vivo (streaming): cabecera + cuerpo con guía │
- assert.ok(run1Lines.length >= 2);
+ // Bloque 1 sigue en vivo (streaming), pero por defecto ocupa solo una cabecera.
+ assert.equal(run1Lines.length, 1);
  assert.match(run1Lines[0], /<accent>[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]<\/accent> <b><text>Pensando<\/text><\/b>.*<muted>Bloque dos<\/muted>/);
- assert.match(run1Lines[1], /^ <dim>│<\/dim> <muted>Paso B1<\/muted>$/);
+ process.env.PI_GOMEMORY_THINKING_LINES = '1';
+ assert.match(inst.contentContainer.children[1].render(80)[1], /^ <dim>│<\/dim> <muted>Paso B2<\/muted>$/);
+ delete process.env.PI_GOMEMORY_THINKING_LINES;
 
  // Esperar al menos un tick de animación mientras bloque 1 está en vivo
  await new Promise((r) => setTimeout(r, 55));
