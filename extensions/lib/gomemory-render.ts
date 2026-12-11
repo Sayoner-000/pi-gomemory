@@ -249,11 +249,13 @@ export interface InputBoxOptions {
 	width: number;
 	/** Filas de texto visibles del editor (sin bordes ni autocompletado). */
 	visibleRows: number;
-	/** Color de la barra: el `borderColor` del editor (nivel de razonamiento o modo bash de Pi). */
+	/** Color de la barra: `accent` del tema (o el `borderColor` de Pi en modo bash). */
 	bar: (s: string) => string;
 }
 
 const INPUT_BAR = "┃";
+const HALF_TOP = "▀";
+const HALF_BOTTOM = "▄";
 
 /**
  * Caja de entrada al estilo OpenCode (HCD-106): sustituye los bordes `─` del
@@ -278,6 +280,23 @@ export function paintInputBox(lines: string[], opts: InputBoxOptions): string[] 
 	} catch {
 		textFg = "";
 	}
+	// Bordes a media altura y simétricos (▄ arriba, ▀ abajo): el texto queda
+	// centrado y hay media línea de aire antes del pie (píldoras HCD).
+	const surfaceBg = surface || (() => {
+		try {
+			return typeof theme?.getBgAnsi === "function" ? String(theme.getBgAnsi("toolPendingBg") || "") : "";
+		} catch {
+			return "";
+		}
+	})();
+	const surfaceFg = /^\x1b\[48;/.test(surfaceBg) ? surfaceBg.replace("\x1b[48;", "\x1b[38;") : "";
+	// Con autocompletado debajo la superficie continúa: ambos bordes completos.
+	const halves = Boolean(surfaceFg) && lines.length === bottom + 1;
+	const halfEdge = (line: string, glyph: string) => {
+		const hint = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/─/g, " ").trim();
+		if (hint || !halves) return edge(line);
+		return `\x1b[49m${surfaceFg}${glyph.repeat(width)}\x1b[39m`;
+	};
 	const edge = (line: string) => {
 		// Conserva el indicador de desplazamiento del editor ("↑ 3 more") en muted.
 		const hint = line.replace(/\x1b\[[0-9;]*m/g, "").replace(/─/g, " ").trim();
@@ -286,7 +305,8 @@ export function paintInputBox(lines: string[], opts: InputBoxOptions): string[] 
 		return paint(`${bar(INPUT_BAR)} ${hint ? `${fg("muted", hint)} ` : ""}${rest}`);
 	};
 	return lines.map((line, i) => {
-		if (i === 0 || i === bottom) return edge(line);
+		if (i === 0) return halfEdge(line, HALF_BOTTOM);
+		if (i === bottom) return halfEdge(line, HALF_TOP);
 		if (i < bottom) {
 			const body = line.slice(1);
 			const colored = textFg ? `${textFg}${body.replace(/\x1b\[(?:0|39)m/g, (m) => `${m}${textFg}`)}\x1b[39m` : body;

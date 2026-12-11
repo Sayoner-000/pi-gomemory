@@ -101,12 +101,14 @@ func PiThemeJSON(name string) ([]byte, error) {
 			"syntaxType":         "lila",
 			"syntaxOperator":     "cian",
 			"syntaxPunctuation":  "muted",
+			// Escala de esfuerzo (Shift+Tab) con los tonos del tema: sube hasta el
+			// accent y deja lila como pico de xhigh, no a mitad de escala.
 			"thinkingOff":        "dim",
 			"thinkingMinimal":    "muted",
 			"thinkingLow":        "azur",
-			"thinkingMedium":     "lila",
-			"thinkingHigh":       "cian",
-			"thinkingXhigh":      "brillo",
+			"thinkingMedium":     "cian",
+			"thinkingHigh":       "brillo",
+			"thinkingXhigh":      "lila",
 			"thinkingMax":        "warning",
 			"bashMode":           "cian",
 		},

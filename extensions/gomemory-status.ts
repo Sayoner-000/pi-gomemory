@@ -197,7 +197,8 @@ export function layoutFooterRows(progress: string, metrics: string, project: str
 	const lines: string[] = [];
 	if (progress) {
 		lines.push(progress);
-		if (hasUnit && padding.sectionGap) lines.push("");
+		// Aire tras la ruta HCD o la actividad del modelo («Modelo: …»), también sin unidad.
+		if (padding.sectionGap) lines.push("");
 	}
 	lines.push(metrics);
 	if (metrics && project && padding.metricsGap) lines.push("");

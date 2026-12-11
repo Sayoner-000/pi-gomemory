@@ -93,6 +93,8 @@ test('margen entre mem y proyecto: una fila vacía solo con altura suficiente', 
 	};
 	assert.deepEqual(render(120, 36, '/hcd', true), [' /hcd', '', ' mem', '', '  proyecto']);
 	assert.deepEqual(render(38, 30), [' mem', '', '  proyecto']);
+	// La actividad del modelo sin unidad HCD también se separa de mem.
+	assert.deepEqual(render(120, 36, 'Modelo: Ejecutando'), [' Modelo: Ejecutando', '', ' mem', '', ' ' + render(120, 36).at(-1).trimStart()]);
 	assert.deepEqual(render(120, 24, '/hcd', true), [' /hcd', ' mem', '  proyecto']);
 	assert.deepEqual(render(24, 18), ['mem', ' proyecto']);
 });
