@@ -6,6 +6,8 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.43.0] - 2026-12-10
+
 ### Changed
 - Al abrir `pi-gomemory`, el launcher ejecuta `pi-gomemory-setup auto-update` antes de abrir Pi. Consulta la red como mucho una vez por hora, con un límite de 8 s, e instala sin preguntar las versiones nuevas por el canal oficial de cada componente. Sustituye a la pregunta `¿Actualizar ahora? [s/N]` y a la consulta en segundo plano. Sin red, Pi se abre igualmente. `PI_GOMEMORY_NO_UPDATE_CHECK` lo desactiva (HCD-109).
 - `make install` exige `DEV=1`, marca el binario como build local y ejecuta `check-downgrade` antes de copiarlo. El siguiente arranque lo reemplaza por la release oficial (HCD-109).
