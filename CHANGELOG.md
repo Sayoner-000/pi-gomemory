@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.47.1] - 2026-12-11
+
+### Fixed
+- La caja de entrada usa bordes de media fila arriba y abajo: el texto queda centrado y hay media línea de aire antes del pie.
+- Los niveles de esfuerzo (`Shift+Tab`) usan los tonos de cada paleta: `medium` pasa de lila a cian, `high` usa el acento y `xhigh` lila.
+- La actividad del modelo en el pie se separa de `mem` también sin unidad HCD activa.
+
 ## [v1.47.0] - 2026-12-11
 
 ### Added
