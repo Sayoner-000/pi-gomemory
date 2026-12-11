@@ -70,6 +70,7 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 
 	lite := IsLiteMode(opts.HomeDir)
 	items = append(items, codeGraphIndexItem(lite))
+	items = append(items, versionDoctorItem(opts))
 
 	// 2. Tema y preferencias visuales
 	uiPrefs, _ := ReadUIPrefs(opts.HomeDir)

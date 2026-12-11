@@ -24,8 +24,25 @@ import (
 // version se inyecta al compilar con -ldflags "-X main.version=vX.Y.Z".
 var version = "dev"
 
+// buildSource vale "local" en los builds de `make install DEV=1`
+// (-X main.buildSource=local); vacío en las releases oficiales (HCD-109).
+var buildSource = ""
+
+// versionLine es la salida de `version`; con verbose añade el origen del build.
+// Sin opciones no cambia: la leen el banner y el launcher.
+func versionLine(verbose bool) string {
+	if !verbose {
+		return version
+	}
+	if buildSource == "local" {
+		return version + " (build local)"
+	}
+	return version + " (release oficial)"
+}
+
 func main() {
 	installer.Version = version
+	installer.BuildSource = buildSource
 	opts, err := installer.DefaultOptions()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error obteniendo rutas base: %v\n", err)
@@ -176,7 +193,7 @@ func main() {
 			os.Exit(code)
 		}
 	case "version", "-v", "--version":
-		fmt.Println(version)
+		fmt.Println(versionLine(len(os.Args) > 2 && (os.Args[2] == "--verbose" || os.Args[2] == "-V")))
 	case "deps-refresh":
 		installer.RefreshDeps(installer.DefaultDepProbes(version, opts.PiAgentDir),
 			installer.DefaultDepsCachePath(opts.PiAgentDir), time.Now())
@@ -202,6 +219,17 @@ func main() {
 	case "deps-install":
 		if code := installer.RunDepsInstall(opts, os.Args[2:], os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
+		}
+	case "auto-update":
+		// HCD-109: el launcher lo ejecuta antes de abrir Pi.
+		os.Exit(installer.RunAutoUpdate(installer.DefaultDepProbes(version, opts.PiAgentDir),
+			installer.DefaultDepsCachePath(opts.PiAgentDir), time.Now(), os.Stdout, os.Stderr))
+	case "check-downgrade":
+		// HCD-109: make install lo ejecuta antes de copiar el binario.
+		allow := len(os.Args) > 2 && os.Args[2] == "--allow-downgrade"
+		if err := installer.CheckDowngrade(opts, version, allow); err != nil {
+			fmt.Fprintf(os.Stderr, "%s✗ %v%s\n", installer.ColorError, err, installer.ColorReset)
+			os.Exit(1)
 		}
 	case "check-update":
 		res := installer.CheckUpdate(version, installer.UpdateCheckConfig{
@@ -380,10 +408,12 @@ func printHelp() {
 	fmt.Println("  pi-gomemory-setup render-diff [--mode=auto|split|unified] [--width=N] [--max-lines=N]  Diff de edit/write a partir de JSON por stdin")
 	fmt.Println("  pi-gomemory-setup render-mermaid [--width=N] [--palette=JSON]  Diagrama Mermaid en texto a partir de stdin")
 	fmt.Println("                                Motores de la TUI: los usan las extensiones; aceptan los colores del tema (palette)")
-	fmt.Println("  pi-gomemory-setup version     Muestra la versión instalada")
+	fmt.Println("  pi-gomemory-setup version [--verbose]  Muestra la versión instalada (--verbose: release oficial o build local)")
 	fmt.Println("  pi-gomemory-setup check-update  Avisa si hay una release nueva (caché de 24 h)")
-	fmt.Println("  pi-gomemory-setup update [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]")
-	fmt.Println("                                Descarga la última release, verifica SHA256SUMS y abre el asistente precargado (--yes para desatendido)")
+	fmt.Println("  pi-gomemory-setup update [--yes] [--no-wizard] [--allow-downgrade] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]")
+	fmt.Println("                                Descarga la última release, verifica SHA256SUMS, reinstala y comprueba binario y manifiesto (--yes para desatendido)")
+	fmt.Println("  pi-gomemory-setup auto-update  Lo ejecuta el launcher: instala sin preguntar las versiones nuevas por su canal oficial")
+	fmt.Println("  pi-gomemory-setup check-downgrade [--allow-downgrade]  Falla si ya hay instalada una versión más nueva (lo usa make install)")
 	fmt.Println("  pi-gomemory-setup sync [--yes] [--json] [--only=a,b | --skip=c]")
 	fmt.Println("                                Instala lo que falta y actualiza lo desactualizado de " + installer.ToolNamesText())
 	fmt.Println("  pi-gomemory-setup components --names | --json  Lista los componentes del meta-harness y su estado")
@@ -459,7 +489,14 @@ type updateDeps struct {
 	executable func() (string, error)
 	apiURL     string
 	baseURL    string
-	run        func(exe string, env []string) error
+	// download sustituye el binario por la release verificada (SHA256SUMS).
+	download func(cfg installer.UpdateConfig) error
+	// run relanza `install` con el binario nuevo y los argumentos dados.
+	run func(exe string, args, env []string) error
+	// installedVersion lee `<exe> version` para comprobar el resultado (HCD-109).
+	installedVersion func(exe string) (string, error)
+	// outdated lista los componentes que siguen desactualizados tras el update.
+	outdated func(latest string) []installer.DepState
 	// sync reconcilia los tool cuando pi-gomemory ya está al día (HCD-076).
 	sync func() error
 	// skills instala o actualiza las skills externas tras sync (HCD-084).
@@ -472,8 +509,24 @@ func defaultUpdateDeps(opts *installer.Options) updateDeps {
 		executable: os.Executable,
 		apiURL:     installer.DefaultReleasesAPI,
 		baseURL:    installer.DefaultReleasesBaseURL,
-		run: func(exe string, env []string) error {
-			return installChildCmd(exe, env).Run()
+		download:   installer.DownloadAndReplace,
+		run: func(exe string, args, env []string) error {
+			return installChildCmd(exe, env, args...).Run()
+		},
+		installedVersion: func(exe string) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, exe, "version").Output()
+			return strings.TrimSpace(string(out)), err
+		},
+		outdated: func(latest string) []installer.DepState {
+			var out []installer.DepState
+			for _, s := range installer.DepsStatusFor(installer.DefaultDepsCachePath(opts.PiAgentDir), installer.DefaultDepProbes(latest, opts.PiAgentDir)) {
+				if s.Name != "pi-gomemory" {
+					out = append(out, s)
+				}
+			}
+			return out
 		},
 		sync: func() error {
 			if code := installer.RunSync(opts, []string{"--yes"}, os.Stdout, os.Stderr); code != 0 {
@@ -493,8 +546,8 @@ func defaultUpdateDeps(opts *installer.Options) updateDeps {
 
 // installChildCmd es el `install` que relanza update. No hereda la entrada
 // estándar: con `curl | bash` sería el resto del script (HCD-062, C-10).
-func installChildCmd(exe string, env []string) *exec.Cmd {
-	cmd := exec.Command(exe, "install")
+func installChildCmd(exe string, env []string, args ...string) *exec.Cmd {
+	cmd := exec.Command(exe, append([]string{"install"}, args...)...)
 	cmd.Env = append(env, installer.InstallFromUpdateEnv+"=1")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd
@@ -505,43 +558,58 @@ func runUpdate(opts *installer.Options) error {
 	return runUpdateWith(opts, defaultUpdateDeps(opts))
 }
 
+// runUpdateWith es el update desatendido (sin asistente).
 func runUpdateWith(opts *installer.Options, d updateDeps) error {
-	res := installer.CheckUpdate(version, installer.UpdateCheckConfig{APIURL: d.apiURL, Timeout: 10 * time.Second, Force: true})
-	if res.Err != nil {
-		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
+	return runUpdateWithFlags(opts, installer.InstallFlags{Yes: true}, d)
+}
+
+// needsRelease indica si hay que instalar la release: es más nueva, o el
+// binario en curso es un build local y la release no es más vieja que su
+// versión base (HCD-109: lo instalado viene siempre del canal oficial).
+func needsRelease(res installer.UpdateCheckResult) bool {
+	if res.Newer {
+		return true
 	}
-	if !res.Newer {
-		fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Reconciliando herramientas...\n", version)
-		if err := d.sync(); err != nil {
-			return err
+	if !installer.IsLocalBuild() {
+		return false
+	}
+	base, ok := installer.BaseSemver(version)
+	if !ok {
+		return res.Latest != ""
+	}
+	_, latestOK := installer.BaseSemver(res.Latest)
+	return latestOK && !installer.IsNewer(base, res.Latest)
+}
+
+// verifyUpdate comprueba que el binario y el manifiesto quedaron en latest y
+// muestra el resumen del update (HCD-109).
+func verifyUpdate(opts *installer.Options, d updateDeps, exe, latest string) error {
+	got, err := d.installedVersion(exe)
+	if err != nil || got != latest {
+		return fmt.Errorf("el binario %s quedó en %q y debía ser %s (%v); vuelve a ejecutar pi-gomemory-setup update", exe, got, latest, err)
+	}
+	m, err := installer.ReadManifest(opts.HomeDir)
+	if err != nil || m == nil || m.Version != latest {
+		mv := ""
+		if m != nil {
+			mv = m.Version
 		}
-		// HCD-084: las skills externas se revisan siempre; con una release
-		// nueva lo hace el install relanzado en su paso [6/9].
-		fmt.Fprintln(d.out, "==> Revisando las skills externas (skills.sh)...")
-		return d.skills()
+		return fmt.Errorf("el manifiesto quedó en %q y debía ser %s (%v); vuelve a ejecutar pi-gomemory-setup update", mv, latest, err)
 	}
-	env, err := childInstallEnv(opts.HomeDir)
-	if err != nil {
-		return err
+	fmt.Fprintln(d.out, "\nResumen del update:")
+	fmt.Fprintf(d.out, "  ✓ binario     %s (release oficial) · %s\n", got, exe)
+	fmt.Fprintf(d.out, "  ✓ manifiesto  %s · %s\n", m.Version, installer.ManifestPath(opts.HomeDir))
+	pending := d.outdated(latest)
+	if len(pending) == 0 {
+		fmt.Fprintln(d.out, "  ✓ componentes al día (pi, mem, codegraph, herdr y paquetes fijados)")
 	}
-	// El install relanzado hace un solo sync, sin selector (HCD-076, M3).
-	env = append(env, "PI_GOMEMORY_SYNC_YES=1")
-	exe, err := d.executable()
-	if err != nil {
-		return err
+	for _, p := range pending {
+		how := strings.Join(p.Update, " ")
+		if how == "" {
+			how = p.Manual
+		}
+		fmt.Fprintf(d.out, "  ⚠ %s %s → %s pendiente (%s)\n", p.Name, p.Current, p.Latest, how)
 	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	fmt.Fprintf(d.out, "==> Actualizando %s → %s...\n", version, res.Latest)
-	if err := installer.DownloadAndReplace(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
-		return err
-	}
-	_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
-	if err := d.run(exe, env); err != nil {
-		return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
-	}
-	fmt.Fprintf(d.out, "✓ pi-gomemory actualizado a %s.\n", res.Latest)
 	return nil
 }
 
@@ -586,6 +654,9 @@ func installFlagsToArgs(f installer.InstallFlags) []string {
 	if f.NoWizard {
 		args = append(args, "--no-wizard")
 	}
+	if f.AllowDowngrade {
+		args = append(args, "--allow-downgrade")
+	}
 	if f.Theme != "" {
 		args = append(args, "--theme="+f.Theme)
 	}
@@ -610,7 +681,7 @@ func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d
 	if res.Err != nil {
 		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
 	}
-	if !res.Newer {
+	if !needsRelease(res) {
 		if interactive {
 			fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Abriendo asistente para revisar preferencias y reconciliar...\n", version)
 			flags.FromUpdate = true
@@ -637,22 +708,21 @@ func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	fmt.Fprintf(d.out, "==> Actualizando %s → %s...\n", version, res.Latest)
-	if err := installer.DownloadAndReplace(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
+	from := version
+	if installer.IsLocalBuild() {
+		from += " (build local)"
+	}
+	fmt.Fprintf(d.out, "==> Actualizando %s → %s (release oficial)...\n", from, res.Latest)
+	if err := d.download(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
 		return err
 	}
 	_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
 
-	extraArgs := installFlagsToArgs(flags)
-	if len(extraArgs) > 0 {
-		cmd := exec.Command(exe, append([]string{"install"}, extraArgs...)...)
-		cmd.Env = append(env, installer.InstallFromUpdateEnv+"=1")
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
-		}
-	} else if err := d.run(exe, env); err != nil {
+	if err := d.run(exe, installFlagsToArgs(flags), env); err != nil {
 		return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
+	}
+	if err := verifyUpdate(opts, d, exe, res.Latest); err != nil {
+		return err
 	}
 	fmt.Fprintf(d.out, "✓ pi-gomemory actualizado a %s.\n", res.Latest)
 	return nil

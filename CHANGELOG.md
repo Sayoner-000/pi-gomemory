@@ -6,6 +6,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- Al abrir `pi-gomemory`, el launcher ejecuta `pi-gomemory-setup auto-update` antes de abrir Pi. Consulta la red como mucho una vez por hora, con un límite de 8 s, e instala sin preguntar las versiones nuevas por el canal oficial de cada componente. Sustituye a la pregunta `¿Actualizar ahora? [s/N]` y a la consulta en segundo plano. Sin red, Pi se abre igualmente. `PI_GOMEMORY_NO_UPDATE_CHECK` lo desactiva (HCD-109).
+- `make install` exige `DEV=1`, marca el binario como build local y ejecuta `check-downgrade` antes de copiarlo. El siguiente arranque lo reemplaza por la release oficial (HCD-109).
+- `update` reemplaza un build local por la release aunque tengan la misma versión. Al terminar comprueba que el binario y el manifiesto quedaron en la release y muestra un resumen de los componentes (HCD-109).
+
+### Added
+- `install` se niega a dejar una versión más vieja que la del manifiesto o la del binario instalado, salvo con `--allow-downgrade` (HCD-109).
+- `version --verbose` indica si el binario es una release oficial o un build local. `doctor` añade el ítem «Versión pi-gomemory», que compara el binario, el manifiesto y la última release (HCD-109).
+
+### Fixed
+- Un `make install` hecho desde un clon atrasado dejaba v1.40.0 encima de v1.42.0 sin avisar (HCD-109).
+
 ## [v1.42.0] - 2026-12-10
 
 ### Added
