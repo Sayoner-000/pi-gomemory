@@ -996,6 +996,22 @@ export function installThinkingProgressPatch(
 						return typeof theme?.fg === "function" ? theme.fg("text", text) : text;
 					},
 				};
+				// La negrita resalta con el accent del tema. Su contenido ya trae el color
+				// base (`text`), que se sustituye para que no tape al accent.
+				const baseTheme = md.theme;
+				if (baseTheme && typeof baseTheme.bold === "function") {
+					md.theme = {
+						...baseTheme,
+						bold: (text: string) => {
+							const theme: any = options.getTheme?.();
+							if (typeof theme?.fg !== "function") return baseTheme.bold(text);
+							const base = typeof theme.getFgAnsi === "function" ? theme.getFgAnsi("text") : "";
+							const accent = typeof theme.getFgAnsi === "function" ? theme.getFgAnsi("accent") : "";
+							const inner = base && accent ? text.split(base).join(accent) : text;
+							return baseTheme.bold(theme.fg("accent", inner));
+						},
+					};
+				}
 				md.invalidate?.();
 			}
 		}

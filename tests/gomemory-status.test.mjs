@@ -501,10 +501,10 @@ test('respuesta del asistente: el texto base usa `text` del tema, no el fg de la
  class FakeAssistant {
   constructor() { this.markdownSlots = []; this.contentContainer = { children: [] }; }
   updateContent(msg) {
-   this.markdownSlots = msg.content.map((c) => ({ kind: c.type, markdown: this.markdownSlots.find((s) => s.kind === c.type)?.markdown ?? { defaultTextStyle: undefined } }));
+   this.markdownSlots = msg.content.map((c) => ({ kind: c.type, markdown: this.markdownSlots.find((s) => s.kind === c.type)?.markdown ?? { defaultTextStyle: undefined, theme: { bold: (t) => `<b>${t}</b>` } } }));
   }
  }
- let theme = { fg: (role, text) => `<${role}>${text}</${role}>` };
+ let theme = { fg: (role, text) => `<${role}>${text}</${role}>`, getFgAnsi: (role) => `{${role}}` };
  const restore = statusMod.installThinkingProgressPatch(FakeAssistant, { getTheme: () => theme });
  try {
   const inst = new FakeAssistant();
@@ -513,6 +513,9 @@ test('respuesta del asistente: el texto base usa `text` del tema, no el fg de la
   assert.equal(thinking.markdown.defaultTextStyle, undefined, 'el razonamiento conserva su estilo propio');
   assert.equal(typeof text.markdown.defaultTextStyle?.color, 'function');
   assert.equal(text.markdown.defaultTextStyle.color('Hola'), '<text>Hola</text>');
+  // Negrita resaltada con el accent; el color base interior pasa a accent.
+  assert.equal(text.markdown.theme.bold('{text}Código:'), '<b><accent>{accent}Código:</accent></b>');
+  assert.equal(thinking.markdown.theme.bold('x'), '<b>x</b>', 'el razonamiento conserva su negrita');
   // Cambiar de tema se refleja sin recrear el bloque (se resuelve en cada render).
   theme = { fg: (role, t) => `[${role}]${t}` };
   assert.equal(text.markdown.defaultTextStyle.color('Hola'), '[text]Hola');
