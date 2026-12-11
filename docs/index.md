@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.43.0](releases/v1.43.0.md)
+Al abrir `pi-gomemory`, el launcher instala sin preguntar las versiones nuevas por el canal oficial de cada componente. `install` ya no deja una versión más vieja que la instalada, `make install` exige `DEV=1` y `update` comprueba el binario y el manifiesto al terminar (HCD-109).
+
 [Notas de v1.42.0](releases/v1.42.0.md)
 `/sidebar` vuelve al marco de v1.41.0 y se abre al iniciar cada sesión, la caja de entrada adopta el estilo de OpenCode, `/tasks` tiene un fondo propio más oscuro, `/context` y Socrática dejan de recortar recuadros negros y el texto secundario gana contraste (HCD-106).
 
