@@ -459,6 +459,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.47.1](docs/releases/v1.47.1.md): input centrado con media línea de aire, niveles de esfuerzo con los tonos de cada paleta y actividad del modelo separada en el pie
 - [v1.47.0](docs/releases/v1.47.0.md): sincronización de las nueve paletas con Herdr y ruta HCD con actividad del modelo en el pie
 - [v1.46.1](docs/releases/v1.46.1.md): contraste ≥ 3:1 en la barra del input en los 9 temas, sincronización del tema de herdr y vista compacta en vivo de `codemode` (HCD-114)
 - [v1.46.0](docs/releases/v1.46.0.md): autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113)
