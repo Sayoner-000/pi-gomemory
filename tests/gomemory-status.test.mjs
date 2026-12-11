@@ -158,6 +158,44 @@ test('HCD-097 git stats: parsea numstat, estado porcelain y ejecuta --no-optiona
  assert.equal(failed, undefined);
 });
 
+// Si git no llega a arrancar (cwd inexistente), el hijo queda sin pid: abortar no
+// debe señalizar nada, porque kill() sobre pid 0 alcanza a todo el grupo de procesos.
+test('git stats: abortar un spawn fallido (sin pid) no señaliza; con pid sí', async () => {
+ assert.equal(typeof statusMod.runGit, 'function');
+ const fakeSpawn = (pid) => {
+  const child = { pid, kills: 0, kill() { this.kills += 1; return true; } };
+  let done;
+  const spawn = (_file, _args, _opts, cb) => { done = cb; return child; };
+  return { child, spawn, finish: (err) => done(err, '') };
+ };
+
+ // Spawn fallido: Node aún no emitió el ENOENT y el hijo no tiene pid.
+ const failed = fakeSpawn(undefined);
+ const c1 = new AbortController();
+ const p1 = statusMod.runGit('/tmp/no-existe', ['status'], c1.signal, failed.spawn);
+ c1.abort();
+ failed.finish(Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }));
+ await assert.rejects(p1, /ENOENT/);
+ assert.equal(failed.child.kills, 0, 'kill() sin pid acaba en kill(0) y alcanza al grupo de procesos');
+
+ // Hijo vivo: abortar sí lo termina.
+ const alive = fakeSpawn(4242);
+ const c2 = new AbortController();
+ const p2 = statusMod.runGit('/repo', ['status'], c2.signal, alive.spawn);
+ c2.abort();
+ alive.finish(Object.assign(new Error('aborted'), { code: 'ABORT_ERR' }));
+ await assert.rejects(p2);
+ assert.equal(alive.child.kills, 1);
+
+ // Ya abortado: ni siquiera arranca git.
+ const never = fakeSpawn(1);
+ let spawned = false;
+ const c3 = new AbortController();
+ c3.abort();
+ await assert.rejects(statusMod.runGit('/repo', ['status'], c3.signal, (...a) => { spawned = true; return never.spawn(...a); }));
+ assert.equal(spawned, false);
+});
+
 test('HCD-111 capsulas selectivas: roles, contraste y variantes Nerd/Unicode', () => {
  const ansi = (n, rgb) => `\x1b[${n};2;${rgb.join(';')}m`;
  const lum = (rgb) => rgb.map((n) => n / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);

@@ -9,13 +9,10 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import { promisify } from "node:util";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { paintFooterCapsule, themeFingerprint } from "./lib/gomemory-render.ts";
-
-const execFileAsync = promisify(execFile);
 
 export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string; powerlineLeft?: string; powerlineRight?: string };
 let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "", folder: "", hcd: "◆" };
@@ -387,22 +384,40 @@ export function parseGitPorcelainStatus(stdout: string): string | undefined {
 
 export type GitRunner = (args: string[], signal?: AbortSignal) => Promise<string>;
 
+/**
+ * Ejecuta git con aborto propio en vez de `execFile(..., { signal })`. Si el spawn
+ * falla (cwd inexistente, git ausente), Node informa el ENOENT en un tick posterior y
+ * el hijo queda sin pid pero con el handle vivo; abortar en ese hueco hace que
+ * `kill()` acabe en kill(0, SIGTERM) y termine todo el grupo de procesos (Pi o el
+ * runner de tests). Solo se señaliza un hijo que tenga pid.
+ */
+export function runGit(
+	cwd: string,
+	args: string[],
+	signal?: AbortSignal,
+	spawn: typeof execFile = execFile,
+): Promise<string> {
+	return new Promise((resolve, reject) => {
+		if (signal?.aborted) return reject(new Error("aborted"));
+		let onAbort = () => {};
+		const child = spawn("git", args, { cwd, timeout: 2000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+			signal?.removeEventListener("abort", onAbort);
+			if (err) reject(err);
+			else resolve(String(stdout));
+		});
+		onAbort = () => {
+			if (child.pid) child.kill();
+		};
+		signal?.addEventListener("abort", onAbort, { once: true });
+	});
+}
+
 export async function readGitWorkingStats(
 	cwd: string,
 	runner?: GitRunner,
 	signal?: AbortSignal,
 ): Promise<GitWorkingStats | undefined> {
-	const run: GitRunner =
-		runner ??
-		(async (args, sig) => {
-			const { stdout } = await execFileAsync("git", args, {
-				cwd,
-				timeout: 2000,
-				maxBuffer: 8 * 1024 * 1024,
-				signal: sig,
-			});
-			return stdout;
-		});
+	const run: GitRunner = runner ?? ((args, sig) => runGit(cwd, args, sig));
 	try {
 		const [numstat, statusOut] = await Promise.all([
 			run(["--no-optional-locks", "diff-index", "-M", "--numstat", "HEAD", "--"], signal),
