@@ -1,9 +1,14 @@
 /**
  * gomemory-diff.ts — Avances compactos estilo Claude Code para herramientas
  * (sin cajas con fondo) + diffs de Go (`pi-gomemory-setup render-diff`) para
- * edit/write (HCD-098 VS-02, HCD-099).
+ * edit/write (HCD-098 VS-02, HCD-099). Paridad con el «Compact tool view» de
+ * pi-open-tui: cabecera Tool(arg), árbol de codemode, tool_search, MCP y
+ * conmutador /toolview (HCD-112).
  */
 
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { renderWithSetup, themeFingerprint, themePalette } from "./lib/gomemory-render.ts";
 
@@ -107,6 +112,8 @@ export interface ToolProgressInput {
 		content?: Array<{ type?: string; text?: string }>;
 		isError?: boolean;
 		durationMs?: number;
+		/** `calls[]` de codemode o `loaded[]` de tool_search (HCD-112). */
+		details?: any;
 	};
 	width: number;
 	now?: number;
@@ -177,8 +184,53 @@ function formatDuration(ms: number | undefined): string {
 	return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 }
 
+export type ToolView = "compact" | "native";
+
+function normalizeToolView(raw: unknown): ToolView | undefined {
+	const v = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+	return v === "compact" || v === "native" ? v : undefined;
+}
+
+function uiPrefsPath(homeDir: string): string {
+	return path.join(homeDir, ".pi-gomemory", "ui.json");
+}
+
+function readUiPrefs(homeDir: string): Record<string, unknown> {
+	try {
+		const parsed = JSON.parse(fs.readFileSync(uiPrefsPath(homeDir), "utf8"));
+		return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+	} catch {
+		return {};
+	}
+}
+
+/** Vista de herramientas: `tool_view` de ui.json, luego PI_GOMEMORY_TOOL_VIEW y, si no, compact (HCD-112). */
+export function resolveToolView(opts: { homeDir?: string; env?: NodeJS.ProcessEnv } = {}): ToolView {
+	const homeDir = opts.homeDir ?? os.homedir();
+	const env = opts.env ?? process.env;
+	return normalizeToolView(readUiPrefs(homeDir).tool_view) ?? normalizeToolView(env.PI_GOMEMORY_TOOL_VIEW) ?? "compact";
+}
+
+/** Persiste `tool_view` en ~/.pi-gomemory/ui.json conservando las demás claves. */
+export function saveToolView(view: ToolView, homeDir: string = os.homedir()): void {
+	const target = uiPrefsPath(homeDir);
+	const prefs = { ...readUiPrefs(homeDir), tool_view: view };
+	fs.mkdirSync(path.dirname(target), { recursive: true });
+	const tmp = `${target}.${process.pid}.tmp`;
+	fs.writeFileSync(tmp, `${JSON.stringify(prefs, null, 2)}\n`, "utf8");
+	fs.renameSync(tmp, target);
+}
+
+let toolViewState: ToolView | undefined;
+
+function currentToolView(): ToolView {
+	toolViewState ??= resolveToolView();
+	return toolViewState;
+}
+
 function capitalizeToolName(name: string): string {
 	const raw = String(name || "Tool").trim();
+	if (raw.toLowerCase() === "tool_search") return "Tool Search";
 	if (raw.startsWith("mcp__")) {
 		const parts = raw.split("__").filter(Boolean);
 		if (parts.length >= 3) return `${parts[1]}.${parts.slice(2).join("_")}`;
@@ -191,6 +243,23 @@ function toolTargetHint(toolName: string, args: Record<string, any> | undefined)
 	const low = String(toolName || "").toLowerCase();
 	if (low === "bash") {
 		return String(a.command ?? "").split(/\r?\n/)[0]?.trim() ?? "";
+	}
+	if (low === "codemode") {
+		const lines = String(a.code ?? "").replace(/\s+$/, "").split(/\r?\n/);
+		const first = lines.findIndex((l) => l.trim());
+		if (first < 0) return "";
+		const rest = lines.length - first - 1;
+		const head = lines[first].trim();
+		return rest > 0 ? `${head} … (+${rest} ${rest === 1 ? "línea" : "líneas"})` : head;
+	}
+	if (low === "read" && typeof (a.path ?? a.file_path) === "string") {
+		const file = String(a.path ?? a.file_path);
+		const offset = Number.isInteger(a.offset) && a.offset > 0 ? a.offset : undefined;
+		const limit = Number.isInteger(a.limit) && a.limit > 0 ? a.limit : undefined;
+		if (offset && limit) return `${file}:${offset}-${offset + limit - 1}`;
+		if (offset) return `${file}:${offset}`;
+		if (limit) return `${file}:1-${limit}`;
+		return file;
 	}
 	const candidate =
 		(typeof a.path === "string" && a.path) ||
@@ -237,15 +306,19 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 
 	const title = p.bold(p.fg("toolTitle", capitalizeToolName(input.toolName)));
 	const hint = toolTargetHint(input.toolName, input.args);
-	const dur = isRunning
-		? formatDuration(input.elapsedMs)
-		: formatDuration(input.result?.durationMs);
+	// En curso la duración viva va en la cabecera; al terminar, en el resumen (HCD-112).
+	const dur = isRunning ? formatDuration(input.elapsedMs) : "";
+	const doneDur = isRunning ? "" : formatDuration(input.result?.durationMs);
+	const sep = ` ${p.fg("dim", "·")} `;
+	const summary = (...parts: Array<string | undefined>) =>
+		parts.filter((s): s is string => Boolean(s)).map((s) => p.fg("muted", s)).join(sep);
+	const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 	let header = ` ${glyph} ${title}`;
-	const suffix = dur ? ` ${p.fg("dim", "·")} ${p.fg("muted", dur)}` : "";
+	const suffix = dur ? `${sep}${p.fg("muted", dur)}` : "";
 	const showDuration = textWidth(header + suffix) <= width;
-	const budget = width - textWidth(header) - (showDuration ? textWidth(suffix) : 0) - 1;
-	if (hint && budget > 0) header += ` ${clipLine(p.fg("muted", hint), budget)}`;
+	const budget = width - textWidth(header) - (showDuration ? textWidth(suffix) : 0) - 2;
+	if (hint && budget > 0) header += `${p.fg("muted", "(")}${clipLine(p.fg("muted", hint), budget)}${p.fg("muted", ")")}`;
 	if (showDuration) header += suffix;
 
 	const out: string[] = [clipLine(header, width)];
@@ -281,16 +354,70 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	}
 
 	const rawText = extractResultText(input.result);
+	const details = input.result?.details;
+	// Debajo del cierre, sangrado y sin conector: última línea útil o nombres cargados.
+	const trailer = (text: string) => out.push(clipLine(`   ${p.fg("toolOutput", text)}`, width));
+
+	// codemode: una fila por llamada interna y cierre «Listo · N llamadas · dur».
+	const calls: any[] = lowName === "codemode" && Array.isArray(details?.calls) ? details.calls : [];
+	if (calls.length > 0) {
+		const cap = input.expanded ? 200 : 8;
+		const rows: string[] = [];
+		for (const call of calls.slice(0, cap)) {
+			let args: any = call?.args;
+			if (typeof args === "string") {
+				try {
+					args = JSON.parse(args);
+				} catch {
+					args = {};
+				}
+			}
+			const name = String(call?.name ?? "");
+			const ok = call?.status === "ok";
+			const innerHint = toolTargetHint(name, args);
+			const innerDur = formatDuration(call?.durationMs);
+			rows.push(
+				`${ok ? p.fg("success", "✓") : p.fg("error", "×")} ${p.fg("toolTitle", capitalizeToolName(name))}` +
+					(innerHint ? p.fg("muted", `(${innerHint})`) : "") +
+					(innerDur ? `${sep}${p.fg("muted", innerDur)}` : ""),
+			);
+		}
+		if (calls.length > cap) {
+			rows.push(p.fg("muted", `… +${plural(calls.length - cap, "llamada más", "llamadas más")} (clic o Ctrl+O para expandir)`));
+		}
+		for (const row of rows) out.push(clipLine(`${midRail}${row}`, width));
+		out.push(clipLine(`${endRail}${summary(isError ? "Error" : "Listo", plural(calls.length, "llamada", "llamadas"), doneDur)}`, width));
+		const last = rawText.split("\n").map((l) => l.trim()).filter(Boolean).at(-1);
+		if (last) trailer(last);
+		return out;
+	}
+
+	// tool_search: herramientas cargadas desde `details.loaded`.
+	if (lowName === "tool_search" && !isError && Array.isArray(details?.loaded)) {
+		const loaded = details.loaded.map((n: unknown) => String(n));
+		if (loaded.length === 0) {
+			out.push(clipLine(`${endRail}${summary("Sin coincidencias", doneDur)}`, width));
+			return out;
+		}
+		out.push(clipLine(`${endRail}${summary(`Cargó ${plural(loaded.length, "herramienta", "herramientas")}`, doneDur)}`, width));
+		trailer(loaded.join(" · "));
+		return out;
+	}
+
 	if (!rawText) return out;
 	const lines = rawText.split("\n");
 
 	if (!isError && !input.expanded) {
-		const showCount = lowName === "read" || lines.length > 1;
-		const summary = showCount ? `${lines.length} ${lines.length === 1 ? "línea" : "líneas"}` : lines[0];
-		out.push(clipLine(`${endRail}${p.fg(showCount ? "muted" : "toolOutput", summary)}`, width));
+		const count = plural(lines.length, "línea", "líneas");
+		let row: string;
+		if (lowName === "read") row = summary(count);
+		else if (lowName === "bash" || lines.length > 1) row = summary("Listo", count, doneDur);
+		else row = p.fg("toolOutput", lines[0]) + (doneDur ? `${sep}${p.fg("muted", doneDur)}` : "");
+		out.push(clipLine(`${endRail}${row}`, width));
 		return out;
 	}
 
+	if (isError) lines[0] = `Error · ${lines[0]}`;
 	const maxBody = input.expanded ? Math.min(lines.length, 200) : DEFAULT_PREVIEW_LINES;
 	const bodyTone = isError ? "error" : "toolOutput";
 	const bodyRows: string[] = [];
@@ -309,12 +436,14 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 }
 
 /** Herramientas que este avance compacto sabe pintar; las demás conservan su renderizador propio. */
-const COMPACT_TOOLS = new Set(["bash", "read", "edit", "write", "grep", "find", "ls"]);
+const COMPACT_TOOLS = new Set(["bash", "read", "edit", "write", "grep", "find", "ls", "powershell", "codemode", "tool_search"]);
 
 function hasOwnRenderer(component: any): boolean {
 	const def = component?.toolDefinition;
 	if (!def) return false;
-	if (COMPACT_TOOLS.has(String(component.toolName ?? "").toLowerCase())) return false;
+	const name = String(component.toolName ?? "").toLowerCase();
+	// Integradas de Pi, codemode, tool_search y MCP van compactas (HCD-112).
+	if (COMPACT_TOOLS.has(name) || name.startsWith("mcp__")) return false;
 	return typeof def.renderCall === "function" || typeof def.renderResult === "function";
 }
 
@@ -361,6 +490,11 @@ export function installToolProgressPatch(
 		if (this?.hideComponent) {
 			stopTimer(this);
 			return [];
+		}
+		// /toolview native: render original de Pi (HCD-112).
+		if (currentToolView() === "native") {
+			stopTimer(this);
+			return originalRender.call(this, width);
 		}
 		// socratica_questions, socratica_review y otras con renderCall/renderResult
 		// propios se ven como las diseñó su extensión (HCD-101).
@@ -479,6 +613,31 @@ function formatAppliedEditDiff(diff: string, path: string, theme?: ThemeLike): s
 
 export default function (pi: ExtensionAPI) {
 	let restoreToolPatch: (() => void) | null = null;
+
+	(pi as any).registerCommand?.("toolview", {
+		description: "Vista de herramientas: /toolview compact | native (sin argumento alterna)",
+		handler: async (args: string, ctx: any) => {
+			const arg = String(args ?? "").trim().toLowerCase();
+			const requested = normalizeToolView(arg);
+			if (arg && !requested) {
+				ctx?.ui?.notify?.("Uso: /toolview [compact|native]", "warning");
+				return;
+			}
+			const next: ToolView = requested ?? (currentToolView() === "compact" ? "native" : "compact");
+			toolViewState = next;
+			let saved = true;
+			try {
+				saveToolView(next);
+			} catch {
+				saved = false;
+			}
+			const label = next === "compact" ? "compacta" : "nativa";
+			ctx?.ui?.notify?.(
+				`Vista de herramientas: ${label}${saved ? "" : " (solo esta sesión: no se pudo guardar ~/.pi-gomemory/ui.json)"}`,
+				saved ? "info" : "warning",
+			);
+		},
+	});
 
 	pi.on("session_start", async (_event: any, ctx: any) => {
 		syncActiveTheme(ctx?.ui?.theme);

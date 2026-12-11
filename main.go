@@ -174,6 +174,12 @@ func main() {
 		if code := installer.RunProfile(opts, os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
 		}
+	case "thinking-default":
+		// HCD-112: el lanzador lo ejecuta antes de abrir Pi para arrancar con Ctrl+T plegado.
+		if err := installer.ApplyThinkingDefault(opts.PiAgentDir); err != nil {
+			fmt.Fprintf(os.Stderr, "Error fijando el razonamiento compacto: %v\n", err)
+			os.Exit(1)
+		}
 	case "harness":
 		if err := installer.InstallHarness(opts.LocalBinDir); err != nil {
 			fmt.Fprintf(os.Stderr, "Error generando harness launcher: %v\n", err)

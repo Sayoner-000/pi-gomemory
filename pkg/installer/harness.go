@@ -66,6 +66,22 @@ if ! command -v pi &>/dev/null; then
   exit 1
 fi
 
+# 3e. Razonamiento compacto en cada arranque (HCD-112). Pi guarda cada Ctrl+T
+#     en settings.json; una expansión dejaba hideThinkingBlock=false para
+#     siempre. Se restablece a true antes de abrir Pi; Ctrl+T sigue alternando
+#     dentro de la sesión. PI_GOMEMORY_THINKING_DEFAULT lo desactiva con la
+#     regla de HCD-037.
+thinking_default_disabled() {
+  local v="${PI_GOMEMORY_THINKING_DEFAULT:-}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  v="$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')"
+  [ -n "$v" ] && [ "$v" != "0" ] && [ "$v" != "false" ]
+}
+if ! thinking_default_disabled && command -v pi-gomemory-setup &>/dev/null; then
+  pi-gomemory-setup thinking-default >/dev/null 2>&1 || true
+fi
+
 # 3d. Compresión de contexto max por defecto (HCD-091). mem guarda el ajuste
 #     por proyecto en <raíz git>/.memory/settings.json: solo se aplica si el
 #     proyecto ya está inicializado y la persona no eligió un nivel. Se
