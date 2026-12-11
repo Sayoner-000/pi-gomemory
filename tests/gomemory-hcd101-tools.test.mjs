@@ -43,7 +43,8 @@ test('HCD-101 avances: usan los tokens del tema y ningún RGB fijo', () => {
 
 test('HCD-101 avances: recortan por columnas sin perder el color', () => {
 	const lines = diff.formatToolProgressLines({
-		toolName: 'bash', args: { command: 'echo ' + '日本語'.repeat(40) }, isPartial: false, expanded: false,
+		// HCD-112: bash colapsado resume; expandido muestra el cuerpo que se recorta.
+		toolName: 'bash', args: { command: 'echo ' + '日本語'.repeat(40) }, isPartial: false, expanded: true,
 		result: { content: [{ type: 'text', text: 'x'.repeat(300) }] }, width: 60, theme,
 	});
 	for (const l of lines) assert.ok(cols(l) <= 60, `línea de ${cols(l)} columnas: ${strip(l)}`);

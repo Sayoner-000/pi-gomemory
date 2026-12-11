@@ -40,7 +40,7 @@ test('HCD-099 tool progress: formatea avances compactos estilo Claude Code y par
   width: 100,
   now: 0,
  }).map(strip).join('\n');
- assert.match(running, /⠋ Bash go test \.\/pkg\/tui/);
+ assert.match(running, /⠋ Bash\(go test \.\/pkg\/tui\)/);
 
  // Completada con salida compacta y duración
  const doneBash = mod.formatToolProgressLines({
@@ -52,8 +52,9 @@ test('HCD-099 tool progress: formatea avances compactos estilo Claude Code y par
   result: { content: [{ type: 'text', text: 'l1\nl2\nl3\nl4\nl5' }], isError: false, durationMs: 250 },
   width: 100,
  }).map(strip).join('\n');
- assert.match(doneBash, /● Bash go test \.\/pkg\/tui · 250ms/);
- assert.match(doneBash, / ╰ 5 líneas/); // HCD-111: resumen único cuando el resultado está colapsado.
+ assert.match(doneBash, /● Bash\(go test \.\/pkg\/tui\)/);
+ // HCD-112: la duración pasa al resumen único del resultado colapsado.
+ assert.match(doneBash, / ╰ Listo · 5 líneas · 250ms/);
 
  // Error
  const failed = mod.formatToolProgressLines({
@@ -65,8 +66,8 @@ test('HCD-099 tool progress: formatea avances compactos estilo Claude Code y par
   result: { content: [{ type: 'text', text: 'boom' }], isError: true },
   width: 100,
  }).map(strip).join('\n');
- assert.match(failed, /× Bash false/);
- assert.match(failed, /╰ boom/);
+ assert.match(failed, /× Bash\(false\)/);
+ assert.match(failed, /╰ Error · boom/);
 
  // Parche reversible sobre prototipo sintético
  class FakeToolComp {
@@ -83,7 +84,7 @@ test('HCD-099 tool progress: formatea avances compactos estilo Claude Code y par
  const restore = mod.installToolProgressPatch(FakeToolComp);
  const inst = new FakeToolComp();
  const patched = inst.render(100).map(strip).join('\n');
- assert.match(patched, /● Read main\.go/);
+ assert.match(patched, /● Read\(main\.go\)/);
  assert.match(patched, /╰ 4 líneas/);
  restore();
  assert.deepEqual(inst.render(100), ['ORIGINAL BLOCK']);
@@ -125,7 +126,7 @@ test('HCD-111 resumen de herramientas conserva detalles bajo demanda', async () 
 test('HCD-111 shell en curso reserva la duracion y mantiene la salida viva', async () => {
  const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
  const rows = mod.formatToolProgressLines({toolName:'bash', args:{command:'go test ./un-directorio-muy-largo'}, result:{content:[{type:'text',text:'vieja\nactual'}]}, isPartial:true, expanded:false, livePreviewLines:1, width:24, elapsedMs:3200, now:0}).map(strip);
- assert.match(rows[0], /Bash .* · 3\.2s$/);
+ assert.match(rows[0], /Bash\(.*\) · 3\.2s$/);
  assert.match(rows[1], /╰ actual/);
  assert.ok(rows.every((line) => Array.from(line).length <= 24));
  let renders = 0;
@@ -172,7 +173,7 @@ test('HCD-104 tool live progress: rejilla col 1 (│ / ╰), duración viva, pre
   now: 0,
  }).map(strip);
  assert.equal(liveLines.length, 4, 'cabecera + 3 líneas recientes en vivo');
- assert.match(liveLines[0], /^ ⠋ Bash npm test · 1\.3s$/);
+ assert.match(liveLines[0], /^ ⠋ Bash\(npm test\) · 1\.3s$/);
  assert.equal(liveLines[1], ' │ l3');
  assert.equal(liveLines[2], ' │ l4');
  assert.equal(liveLines[3], ' ╰ l5');
@@ -207,7 +208,7 @@ test('HCD-104 tool live progress: rejilla col 1 (│ / ╰), duración viva, pre
  const restore = mod.installToolProgressPatch(FakeLiveTool, { tickIntervalMs: 20 });
  const inst = new FakeLiveTool();
  const frame1 = inst.render(80).map(strip);
- assert.match(frame1[0], /^ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Bash sleep 1/);
+ assert.match(frame1[0], /^ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Bash\(sleep 1\)/);
  assert.equal(frame1[1], ' ╰ running...');
 
  await new Promise((r) => setTimeout(r, 55));
