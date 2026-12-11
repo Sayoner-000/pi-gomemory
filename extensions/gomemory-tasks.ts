@@ -38,6 +38,7 @@ export const HCD_STATE_KEY = Symbol.for("pi-gomemory.hcd");
 export interface SharedHcdUnit {
 	unitId: string;
 	stage: string;
+	lane?: string;
 }
 export interface SharedHcdState {
 	unit: SharedHcdUnit | null;
@@ -55,8 +56,8 @@ function sharedHcdState(): SharedHcdState {
 				return () => listeners.delete(listener);
 			},
 			set(next) {
-				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage) return;
-				state.unit = next ? { unitId: next.unitId, stage: next.stage } : null;
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane) return;
+				state.unit = next ? { ...next } : null;
 				for (const l of listeners) {
 					try {
 						l();
@@ -869,12 +870,11 @@ export default function (pi: ExtensionAPI) {
 	let agentBusy = false;
 
 	/**
-	 * Latido del panel (HCD-061): mientras está visible, vuelve a consultar el motor
-	 * cada HEARTBEAT_MS para ocultarse si la unidad se cerró o canceló desde otra
-	 * sesión de Pi. Sin panel no hay consultas.
+	 * Latido HCD: una sola consulta para el pie y el panel de tareas, incluso
+	 * cuando /tasks esté oculto. Sin unidad activa no hay sondeo periódico.
 	 */
 	function syncHeartbeat(ctx: any) {
-		if (visible && mounted) {
+		if (!disposed && sharedHcdState().unit) {
 			if (ctx) heartbeatCtx = ctx;
 			if (!heartbeat) {
 				heartbeat = setInterval(() => {
@@ -1006,25 +1006,22 @@ export default function (pi: ExtensionAPI) {
 		try {
 			let nextUnit: Unit | null = null;
 			let activeHcd: SharedHcdUnit | null = null;
-			if (visible && !disposed) {
-				try {
-					const r = await pi.exec("mem", ["hcd", "show", "--json"], { cwd: ctx.cwd, timeout: 5000 });
-					if (disposed || epoch !== sessionEpoch) return;
-					if (r.code === 0 && visible) {
-						const parsed = JSON.parse(r.stdout ?? "");
-						if (parsed?.ok && parsed.unit_id && parsed.state === "active") {
-							activeHcd = { unitId: String(parsed.unit_id), stage: String(parsed.stage ?? "") };
-							if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
-								nextUnit = parsed;
-							}
-						}
+			try {
+				const r = await pi.exec("mem", ["hcd", "show", "--json"], { cwd: ctx.cwd, timeout: 5000 });
+				if (r.code === 0) {
+					const parsed = JSON.parse(r.stdout ?? "");
+					if (parsed?.ok && parsed.unit_id && parsed.state === "active") {
+						activeHcd = {
+							unitId: String(parsed.unit_id), stage: String(parsed.stage ?? ""), lane: String(parsed.lane ?? ""),
+						};
+						if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) nextUnit = parsed;
 					}
-				} catch {
-					// mem ausente, sin unidad o salida inválida: no se muestra nada
 				}
+			} catch {
+				// mem ausente, sin unidad o salida inválida: no se muestra nada
 			}
 			if (disposed || epoch !== sessionEpoch) return;
-			if (visible) sharedHcdState().set(activeHcd);
+			sharedHcdState().set(activeHcd);
 			currentUnit = visible ? nextUnit : null;
 			if (visible) tracker.syncUnit(currentUnit);
 			syncWidget(ctx);
@@ -1092,7 +1089,9 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			visible = !visible;
-			await refresh(ctx);
+			// Ocultar solo desmonta el panel: no encola otra consulta si ya hay una en vuelo.
+			if (visible) await refresh(ctx);
+			else syncWidget(ctx);
 			ctx.ui?.notify?.(visible ? "Panel de tareas visible" : "Panel de tareas oculto", "info");
 		},
 	});
