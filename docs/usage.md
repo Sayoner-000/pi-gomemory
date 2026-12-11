@@ -141,7 +141,7 @@ Mientras el modo plan está activo, Pi bloquea las modificaciones comunes del ag
 
 Desde v1.34.0, abrir otra sesión con `new`, `resume` o `fork` apaga el modo plan (indicador, prompt y bloqueo). `/reload` de la misma sesión lo deja como estaba, activo o apagado.
 
-Cuando el modo plan está activo, la segunda fila del pie muestra la cápsula `◆ PLAN ON` y, a su lado, el atajo de la plataforma. Se actualiza al pulsar el atajo o usar `/plan`.
+Cuando el modo plan está activo, la fila del proyecto en el pie muestra la cápsula `◆ PLAN ON` y, a su lado, el atajo de la plataforma. Se actualiza al pulsar el atajo o usar `/plan`.
 
 ### Panel de tareas (`/tasks`)
 `/tasks` muestra u oculta las tareas de la unidad HCD activa encima del editor. La cabecera lleva una barra de progreso (`━━━━──────  5/13 · 38 %`): tramo grueso para lo hecho y fino para lo que falta. El estado de cada tarea viene del motor y se dibuja como un círculo que se llena:
@@ -211,12 +211,14 @@ HCD-085 retiró el TDD Live Inspector y su tool `run_test_suite`. El progreso de
 Alterna la visibilidad de la barra inferior con el consumo acumulado de tokens de entrada, salida, lecturas de caché y coste estimado.
 
 ### Pie de estado
-El pie tiene dos filas. La primera muestra la cápsula `mem`, la barra de contexto, los tokens y, a la derecha, la unidad HCD activa y el modelo. La segunda reúne la carpeta, la rama, los servidores MCP, la versión y `PLAN`. `mem`, HCD y PLAN son cápsulas con fondo tomado del tema; el resto es texto (HCD-111).
+Con una unidad activa, el pie muestra la ruta de su carril, incluso si ocultas `/tasks`. Cada etapa usa el nombre del motor y una marca: `✓` completada, `●` actual, `○` pendiente.
 
-- Con Nerd Font, las cápsulas llevan remates redondeados. Sin ella, conservan el fondo y no usan caracteres Powerline.
-- Si el color del tema no alcanza 4.5:1 sobre el fondo de la cápsula, el texto pasa a negro o blanco, según cuál contraste más. Con `NO_COLOR` no hay cápsulas.
-- En terminales estrechas, la primera fila quita primero la caché y el coste, y después los tokens. La segunda quita los servidores MCP, la versión y los estados auxiliares. La unidad HCD y `PLAN` se conservan, y una cápsula nunca se parte.
-- El selector de temas (`pi-gomemory-setup theme`) usa los mismos roles en su vista previa.
+- **Completo:** `/hcd → define → clarify → approve → slice → tasks → implement → verify → close`.
+- **Rápido:** `/hcd → define → tasks → implement → verify → close`. Si el motor activa `clarify`, aparece después de `define`.
+
+Una cápsula separada muestra la actividad que Pi observa en el turno: espera, razonamiento, texto o herramientas. Desaparece al terminar el turno y no cambia la etapa HCD. Las filas inferiores conservan las métricas de contexto y tokens junto con `mem`, y los datos del proyecto con `PLAN`. El pie deja más espacio entre filas cuando el panel es alto. Si el ancho no alcanza, recorta los detalles antes que la etapa actual y la actividad.
+
+Las cápsulas toman sus colores del tema, con remates redondeados si hay Nerd Font. Cuando el texto no llega a 4.5:1 sobre el fondo, se usa negro o blanco, según cuál contraste más. Con `NO_COLOR` no se pinta el fondo.
 
 Desde v1.34.0, al usar `/tokens` también avisa si el uso de contexto que reporta Pi supera el 60 % de la ventana del modelo, medido antes de redondear. Si Pi no da una medición fiable, no avisa. Es el uso de la ventana del modelo, sin relación con la cuota del proveedor.
 
@@ -261,6 +263,8 @@ Desde v1.39.0, `pi-gomemory-setup` trae 9 paletas Truecolor con contraste WCAG �
 - `pi-gomemory-setup theme --list` y `pi-gomemory-setup theme <nombre>`: listan o aplican una paleta concreta sin abrir el selector.
 - `pi-gomemory-setup fonts` y `pi-gomemory-setup fonts status`: instalan las 4 Nerd Fonts embebidas o comprueban las fuentes detectadas en el sistema. `uninstall` retira únicamente las fuentes registradas en el manifiesto.
 - `PI_GOMEMORY_GLYPHS=auto|nerd|unicode`: sobreescribe en la sesión el estilo de glifos configurado en `~/.pi-gomemory/ui.json` para la barra de estado, el panel lateral, `/tasks` y la portada.
+
+Al confirmar una de las nueve paletas desde `theme` o **Theme** en `/settings`, pi-gomemory actualiza los roles compatibles de `[theme.custom]`. Usa `HERDR_CONFIG_PATH` si está definido, o `~/.config/herdr/config.toml`. Si Herdr está en ejecución, solicita la recarga sin reiniciar el panel. Conserva el tema base, `panel_bg`, la paleta ANSI y los colores personalizados. Previsualizar, cancelar o usar `theme --list` no escribe en Herdr. El asistente de instalación y `install --theme` solo configuran Pi.
 
 ## Catálogo de skills instaladas
 

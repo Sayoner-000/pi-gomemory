@@ -98,6 +98,16 @@ func main() {
 		data, _ := json.MarshalIndent(usage, "", "  ")
 		fmt.Println(string(data))
 		return
+	case "theme-sync-herdr":
+		// Internal bridge for the native Pi selector. Pi owns its settings.
+		if len(os.Args) != 3 || !installer.ValidPalette(os.Args[2]) {
+			fmt.Fprintln(os.Stderr, "Paleta no válida para Herdr")
+			os.Exit(1)
+		}
+		if err := syncThemeToHerdr(opts.HomeDir, os.Args[2], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "theme":
 		if err := runThemeCmd(opts, os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintf(os.Stderr, "Error en theme: %v\n", err)
@@ -395,7 +405,8 @@ func printHelp() {
 	fmt.Println("  pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, temas, Nerd Fonts, plugins, launcher y otros agentes")
 	fmt.Println("  pi-gomemory-setup mcp         Registra los servidores MCP (gomemory y codegraph)")
 	fmt.Println("  pi-gomemory-setup codemode <on|off|status>  Activa/desactiva el modo codemode híbrido en Pi y MCP")
-	fmt.Println("  pi-gomemory-setup theme [nombre|--list]  Selector visual de paleta en vivo (o aplica/lista las 9 paletas en Pi)")
+	fmt.Println("  pi-gomemory-setup theme [nombre]                      Aplica una paleta en Pi y recarga Herdr si está activo")
+	fmt.Println("  pi-gomemory-setup theme --list                       Lista las nueve paletas de Pi")
 	fmt.Println("  pi-gomemory-setup fonts [install|status] Instala las 4 Nerd Fonts embebidas (JetBrainsMono, FiraCode, MesloLGS, Symbols)")
 	fmt.Println("  pi-gomemory-setup plugin      Retira pi-cc-extensions si lo instaló pi-gomemory (Pi usa el pie y las extensiones propias)")
 	fmt.Println("  pi-gomemory-setup skills      Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills")
@@ -735,7 +746,7 @@ func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d
 }
 
 func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
-	if len(args) > 0 && (args[0] == "--list" || args[0] == "list") {
+	if len(args) == 1 && (args[0] == "--list" || args[0] == "list") {
 		fmt.Fprintln(out, "Paletas de tema disponibles para Pi:")
 		for _, pr := range installer.PalettePresets() {
 			fmt.Fprintf(out, "  %-12s %s\n", pr.Name, pr.Description)
@@ -743,12 +754,16 @@ func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
 		return nil
 	}
 	name := ""
-	if len(args) > 0 {
-		name = strings.ToLower(strings.TrimSpace(args[0]))
-		if !installer.ValidPalette(name) {
-			return fmt.Errorf("paleta desconocida %q (usa `pi-gomemory-setup theme --list`)", name)
+	for _, arg := range args {
+		if arg == "--sync-herdr" {
+			continue // Alias de la variante de prueba; ahora se sincroniza por defecto.
 		}
-	} else {
+		if name != "" || !installer.ValidPalette(arg) {
+			return fmt.Errorf("argumento de tema no válido %q (usa `pi-gomemory-setup theme [nombre]` o `theme --list`)", arg)
+		}
+		name = strings.ToLower(strings.TrimSpace(arg))
+	}
+	if name == "" {
 		if tty := installer.OpenInteractiveTTY(); tty != nil {
 			chosen, err := installer.RunThemePicker(opts, tty, out)
 			_ = tty.Close()
@@ -776,10 +791,33 @@ func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
 	prefs.Theme = name
 	_ = installer.WriteUIPrefs(opts.HomeDir, prefs)
 	fmt.Fprintf(out, "✓ Tema %s instalado y activado en Pi.\n", name)
-	if herdrTheme, err := installer.SyncHerdrTheme(opts.HomeDir, name); err != nil {
-		fmt.Fprintf(out, "⚠ No se pudo sincronizar el tema de herdr: %v\n", err)
-	} else if herdrTheme != "" {
-		fmt.Fprintf(out, "✓ Tema de herdr sincronizado a %s (%s).\n", herdrTheme, installer.HerdrConfigPath(opts.HomeDir))
+	if err := syncThemeToHerdr(opts.HomeDir, name, out); err != nil {
+		fmt.Fprintf(out, "⚠ %v\n", err)
+	}
+	return nil
+}
+
+func syncThemeToHerdr(homeDir, name string, out io.Writer) error {
+	result, err := installer.SyncHerdrThemeSelection(homeDir, name, true)
+	if err != nil {
+		return fmt.Errorf("no se pudo guardar el tema de Herdr: %w", err)
+	}
+	if result.Skipped != "" {
+		fmt.Fprintf(out, "○ Herdr (%s): %s.\n", result.Path, result.Skipped)
+		return nil
+	}
+	// Aunque el archivo no cambie, el cliente puede seguir usando una
+	// configuración anterior (por ejemplo, tras una recarga fallida).
+	reloaded, err := installer.ReloadHerdrTheme(context.Background())
+	switch {
+	case err != nil:
+		return fmt.Errorf("tema %s guardado para Herdr (%s), pero no se pudo confirmar la recarga: %w", name, result.Path, err)
+	case reloaded:
+		fmt.Fprintf(out, "✓ Herdr recargó la configuración del tema %s.\n", name)
+	case result.Changed:
+		fmt.Fprintf(out, "✓ Tema %s guardado para Herdr (%s).\n", name, result.Path)
+	default:
+		fmt.Fprintf(out, "○ Herdr: sin cambios para %s (%s).\n", name, result.Path)
 	}
 	return nil
 }

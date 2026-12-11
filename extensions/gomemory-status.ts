@@ -35,6 +35,7 @@ export interface FooterTheme {
 export interface FooterHcdInfo {
 	unitId: string;
 	stage: string;
+	lane?: string;
 }
 
 export const HCD_STATE_KEY = Symbol.for("pi-gomemory.hcd");
@@ -57,8 +58,8 @@ export function hcdState(): SharedHcdState {
 				return () => listeners.delete(listener);
 			},
 			set(next) {
-				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage) return;
-				state.unit = next ? { unitId: next.unitId, stage: next.stage } : null;
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane) return;
+				state.unit = next ? { ...next } : null;
 				for (const l of listeners) {
 					try {
 						l();
@@ -124,14 +125,15 @@ function styled(theme: FooterTheme, text: string, fg: string, bold = false): str
 	return theme.fg(fg, text);
 }
 
-function footerCapsule(theme: FooterTheme, glyphs: StatusGlyphs, kind: "brand" | "hcd" | "plan", text: string): string | undefined {
+function footerCapsule(theme: FooterTheme, glyphs: StatusGlyphs, kind: "brand" | "hcd" | "hcd-done" | "hcd-pending" | "plan", text: string): string | undefined {
 	if (process.env.NO_COLOR) return;
 	try {
 		const caps = glyphs.mode === "nerd" && glyphs.powerlineLeft && glyphs.powerlineRight
 			? { left: glyphs.powerlineLeft, right: glyphs.powerlineRight } : undefined;
 		const background = kind === "brand" ? theme.getFgAnsi?.("accent")
 			: theme.getBgAnsi?.(kind === "hcd" ? "customMessageBg" : "selectedBg");
-		const foreground = theme.getFgAnsi?.(kind === "hcd" ? "customMessageLabel" : "text");
+		const foreground = theme.getFgAnsi?.(kind === "hcd" ? "customMessageLabel"
+			: kind === "hcd-done" ? "success" : kind === "hcd-pending" ? "muted" : "text");
 		return background ? paintFooterCapsule(text, foreground ?? "", background, kind === "brand" ? 38 : 48, caps) : undefined;
 	} catch {
 		return undefined;
@@ -148,6 +150,115 @@ function fitFooter(width: number, variants: Array<[left: string, right: string]>
 	}
 	// Cut only unstyled fallback text; never split a capsule or SGR sequence.
 	return truncateToWidth(fallback, width, "…");
+}
+
+const HCD_STAGES = {
+	define: "def.", clarify: "clar.", approve: "appr.", slice: "sl.",
+	tasks: "tasks", implement: "impl.", verify: "ver.", close: "close",
+} as const;
+type HcdStage = keyof typeof HCD_STAGES;
+const FAST_STAGES: HcdStage[] = ["define", "tasks", "implement", "verify", "close"];
+const FULL_STAGES: HcdStage[] = ["define", "clarify", "approve", "slice", "tasks", "implement", "verify", "close"];
+
+export function renderHcdRoute(unit: FooterHcdInfo | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): string {
+	if (!unit || width <= 0 || !Object.hasOwn(HCD_STAGES, unit.stage)) return "";
+	const stage = unit.stage as HcdStage;
+	const lane = unit.lane === "full" ? FULL_STAGES : unit.lane === "fast"
+		? (stage === "clarify" ? ["define", "clarify", ...FAST_STAGES.slice(1)] as HcdStage[] : FAST_STAGES)
+		: [stage];
+	const active = lane.indexOf(stage);
+	const steps = active < 0 ? [stage] : lane;
+	const index = steps.indexOf(stage);
+	const chip = (step: HcdStage, i: number, short: boolean) => {
+		const label = `${i < index ? "✓" : i === index ? "●" : "○"} ${short ? HCD_STAGES[step] : step}`;
+		const kind = i === index ? "hcd" : i < index ? "hcd-done" : "hcd-pending";
+		return footerCapsule(theme, glyphs, kind, label)
+			?? styled(theme, label, i === index ? "accent" : i < index ? "success" : "muted", i === index);
+	};
+	const start = footerCapsule(theme, glyphs, "plan", "/hcd") ?? styled(theme, "/hcd", "text", true);
+	const arrow = theme.fg("dim", " → ");
+	const joinRoute = (short: boolean) => [start, ...steps.map((step, i) => chip(step, i, short && i !== index))].join(arrow);
+	const current = chip(stage, index, false);
+	const ellipsis = [start, ...(index > 0 ? [theme.fg("dim", "…")] : []), current,
+		...(index < steps.length - 1 ? [theme.fg("dim", "…")] : [])].join(arrow);
+	for (const row of [joinRoute(false), joinRoute(true), ellipsis, current, chip(stage, index, true)]) {
+		if (visibleWidth(row) <= width) return row;
+	}
+	return truncateToWidth(`● ${HCD_STAGES[stage]}`, width, "…");
+}
+
+// Give each footer section room without costing rows in short panes.
+export function footerPadding(width: number, height: number) {
+	const tall = height >= 26;
+	return { inset: width >= 32 ? 1 : 0, sectionGap: width >= 64 && tall, metricsGap: tall };
+}
+
+export function layoutFooterRows(progress: string, metrics: string, project: string, hasUnit: boolean, padding: ReturnType<typeof footerPadding>): string[] {
+	const lines: string[] = [];
+	if (progress) {
+		lines.push(progress);
+		if (hasUnit && padding.sectionGap) lines.push("");
+	}
+	lines.push(metrics);
+	if (metrics && project && padding.metricsGap) lines.push("");
+	lines.push(project);
+	return padding.inset ? lines.map((line) => line ? ` ${line}` : line) : lines;
+}
+
+const ACTIVITY = {
+	running: ["En curso", "Curso", "E"], thinking: ["Razonando", "Raz.", "R"],
+	responding: ["Respondiendo", "Resp.", "T"], tool: ["Ejecutando herramienta", "Herr.", "H"],
+} as const;
+type ModelActivity = keyof typeof ACTIVITY;
+
+export function observeModelActivity(pi: Pick<ExtensionAPI, "on">, notify: (activity: ModelActivity | null) => void) {
+	let last: ModelActivity | null = null;
+	const tools = new Set<string>();
+	const publish = (next: ModelActivity | null) => {
+		if (last === next) return;
+		last = next;
+		notify(next);
+	};
+	const reset = () => { tools.clear(); publish(null); };
+	pi.on("turn_start", () => publish("running"));
+	pi.on("message_update", ({ assistantMessageEvent: event }) => {
+		if (tools.size) return;
+		switch (event.type) {
+			case "thinking_start": case "thinking_delta": publish("thinking"); break;
+			case "text_start": case "text_delta": publish("responding"); break;
+			case "thinking_end": case "text_end": case "toolcall_start": publish("running"); break;
+		}
+	});
+	pi.on("tool_execution_start", ({ toolCallId }) => {
+		tools.add(toolCallId);
+		publish("tool");
+	});
+	pi.on("tool_execution_end", ({ toolCallId }) => {
+		if (tools.delete(toolCallId) && tools.size === 0) publish("running");
+	});
+	pi.on("turn_end", reset);
+	pi.on("agent_settled", reset);
+	pi.on("session_shutdown", reset);
+}
+
+export function renderFooterProgress(unit: FooterHcdInfo | null, activity: ModelActivity | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): string {
+	if (!activity || width <= 0) return renderHcdRoute(unit, width, theme, glyphs);
+	const [long, short, tiny] = ACTIVITY[activity];
+	const label = (text: string) => footerCapsule(theme, glyphs, "plan", text) ?? styled(theme, text, "text", true);
+	const full = label(`Modelo: ${long}`);
+	const compact = label(`M: ${short}`);
+	const route = renderHcdRoute(unit, width, theme, glyphs);
+	if (!route) return fitFooter(width, [[full, ""], [compact, ""]], `M:${short}`);
+	const separator = theme.fg("dim", " · ");
+	for (const chip of [full, compact]) {
+		if (visibleWidth(route + separator + chip) <= width) return route + separator + chip;
+	}
+	const budget = width - visibleWidth(separator + compact);
+	const abbreviated = budget >= 6 ? renderHcdRoute(unit, budget, theme, glyphs) : "";
+	if (abbreviated) return abbreviated + separator + compact;
+	const minimal = ` · M:${tiny}`;
+	const left = renderHcdRoute(unit, width - visibleWidth(minimal), theme, glyphs);
+	return left ? left + minimal : renderHcdRoute(unit, width, theme, glyphs);
 }
 
 /**
@@ -924,6 +1035,11 @@ export default function (pi: ExtensionAPI) {
 	let customFooterEnabled = true;
 	let updatesAvailable = false;
 	let requestRender: (() => void) | null = null;
+	let modelActivity: ModelActivity | null = null;
+	observeModelActivity(pi, (next) => {
+		modelActivity = next;
+		requestRender?.();
+	});
 	let sessionTui: any = null;
 	let activeUi: any = null;
 	let activeTheme: ThinkingThemeLike | undefined;
@@ -1171,6 +1287,10 @@ export default function (pi: ExtensionAPI) {
 					}
 
 					const modelLabel = ctx.model?.id || "default";
+					const hcd = hcdState().unit;
+					const padding = footerPadding(width, tui?.terminal?.rows ?? 0);
+					const contentWidth = width - padding.inset * 2;
+					const progress = renderFooterProgress(hcd, modelActivity, contentWidth, theme, activeGlyphs);
 					const line1 = renderFooterLine1(
 						{
 							currentContextTokens,
@@ -1182,9 +1302,9 @@ export default function (pi: ExtensionAPI) {
 							usingSubscription,
 							modelLabel,
 							thinkingLevel: ctx.thinkingLevel || "off",
-							hcd: hcdState().unit,
+							hcd: progress && hcd && Object.hasOwn(HCD_STAGES, hcd.stage) ? { ...hcd, stage: "" } : hcd,
 						},
-						width,
+						contentWidth,
 						theme,
 						activeGlyphs,
 					);
@@ -1218,12 +1338,12 @@ export default function (pi: ExtensionAPI) {
 							updatesAvailable,
 							extraStatuses,
 						},
-						width,
+						contentWidth,
 						theme,
 						activeGlyphs,
 					);
 
-					return [line1, line2];
+					return layoutFooterRows(progress, line1, line2, Boolean(hcd), padding);
 				},
 			};
 		});

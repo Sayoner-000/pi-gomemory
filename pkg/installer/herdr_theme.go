@@ -19,8 +19,11 @@ var herdrThemeMap = map[string]string{
 	"dracula":    "dracula",
 }
 
-// HerdrConfigPath devuelve la ruta por defecto de la configuración de herdr.
+// HerdrConfigPath respeta la ruta explícita de Herdr o usa su ruta por defecto.
 func HerdrConfigPath(homeDir string) string {
+	if path := os.Getenv("HERDR_CONFIG_PATH"); path != "" {
+		return path
+	}
 	return filepath.Join(homeDir, ".config", "herdr", "config.toml")
 }
 
@@ -32,42 +35,69 @@ func HerdrThemeForPalette(piTheme string) (string, bool) {
 	return got, ok
 }
 
-// SyncHerdrTheme actualiza `[theme] name` en `~/.config/herdr/config.toml`
-// cuando el archivo existe y herdr tiene un tema equivalente para piTheme.
-// Devuelve el nombre del tema aplicado en herdr (o "" si no aplicaba cambio).
+// HerdrThemeUpdate describe el cambio en disco, no la apariencia del cliente.
+type HerdrThemeUpdate struct {
+	Path    string
+	Name    string
+	Changed bool
+	Skipped string
+}
+
+// SyncHerdrTheme conserva la sincronización por nombre de HCD-114.
 func SyncHerdrTheme(homeDir, piTheme string) (string, error) {
-	herdrTheme, ok := HerdrThemeForPalette(piTheme)
-	if !ok {
-		return "", nil
-	}
-	cfgPath := HerdrConfigPath(homeDir)
-	info, err := os.Stat(cfgPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("inspeccionar %s: %w", cfgPath, err)
-	}
-	target, err := configTarget(cfgPath)
-	if err != nil {
+	result, err := SyncHerdrThemeSelection(homeDir, piTheme, false)
+	if err != nil || result.Skipped != "" {
 		return "", err
+	}
+	return result.Name, nil
+}
+
+// SyncHerdrThemeSelection guarda una equivalencia nativa o, con permiso
+// explícito, los colores curados de la interfaz sin cambiar el tema base.
+func SyncHerdrThemeSelection(homeDir, piTheme string, custom bool) (HerdrThemeUpdate, error) {
+	result := HerdrThemeUpdate{Path: HerdrConfigPath(homeDir), Name: piTheme}
+	var palette Palette
+	if custom {
+		var err error
+		palette, err = ResolvePalette(piTheme)
+		if err != nil {
+			return result, err
+		}
+	} else {
+		var ok bool
+		result.Name, ok = HerdrThemeForPalette(piTheme)
+		if !ok {
+			result.Skipped = "no hay tema nativo equivalente; usa --sync-herdr para alinear la interfaz"
+			return result, nil
+		}
+	}
+
+	info, err := os.Stat(result.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		result.Skipped = "no existe la configuración de Herdr"
+		return result, nil
+	}
+	if err != nil {
+		return result, fmt.Errorf("inspeccionar %s: %w", result.Path, err)
+	}
+	target, err := configTarget(result.Path)
+	if err != nil {
+		return result, err
 	}
 	raw, err := os.ReadFile(target)
 	if err != nil {
-		return "", fmt.Errorf("leer %s: %w", target, err)
+		return result, fmt.Errorf("leer %s: %w", target, err)
 	}
-	updated := upsertHerdrThemeName(string(raw), herdrTheme)
-	if updated == string(raw) {
-		return herdrTheme, nil
+	updated, reason := updateHerdrTheme(string(raw), result.Name, palette, custom)
+	result.Skipped = reason
+	if reason != "" || updated == string(raw) {
+		return result, nil
 	}
-	mode := info.Mode().Perm()
-	if mode == 0 {
-		mode = 0644
+	if err := writeFileAtomic(target, []byte(updated), info.Mode().Perm()); err != nil {
+		return result, fmt.Errorf("escribir %s: %w", target, err)
 	}
-	if err := writeFileAtomic(target, []byte(updated), mode); err != nil {
-		return "", fmt.Errorf("escribir %s: %w", target, err)
-	}
-	return herdrTheme, nil
+	result.Changed = true
+	return result, nil
 }
 
 // upsertHerdrThemeName reemplaza o inserta `name = "<theme>"` dentro de la

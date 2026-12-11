@@ -11,6 +11,7 @@ import (
 )
 
 func TestCLIThemeAndFontsCommands(t *testing.T) {
+	t.Setenv("HERDR_CONFIG_PATH", "")
 	home := t.TempDir()
 	fontDir := filepath.Join(home, "fonts")
 	t.Setenv("PI_GOMEMORY_FONT_DIR", fontDir)
@@ -70,7 +71,104 @@ func TestInstallFlagsParsing(t *testing.T) {
 	}
 }
 
+func TestHCD115HerdrAutomaticReload(t *testing.T) {
+	if os.PathSeparator == '\\' {
+		t.Skip("la CLI de prueba usa /bin/sh")
+	}
+	home := t.TempDir()
+	cfg := filepath.Join(home, "herdr.toml")
+	log := filepath.Join(home, "reload.log")
+	t.Setenv("HERDR_CONFIG_PATH", cfg)
+	t.Setenv("HERDR_RELOAD_TEST_LOG", log)
+	t.Setenv("HERDR_RELOAD_TEST_MODE", "")
+	t.Setenv("PATH", home)
+	fake := "#!/bin/sh\n[ \"$*\" = 'server reload-config' ] || exit 2\n" +
+		"printf '%s\\n' \"$*\" >> \"$HERDR_RELOAD_TEST_LOG\"\n" +
+		"if [ \"$HERDR_RELOAD_TEST_MODE\" = offline ]; then printf '%s\\n' '{\"error\":{\"code\":\"server_not_running\"}}'; exit 1; fi\n" +
+		"printf '{\"result\":{\"type\":\"config_reload\",\"status\":\"%s\"}}\\n' \"${HERDR_RELOAD_TEST_MODE:-applied}\"\n"
+	if err := os.WriteFile(filepath.Join(home, "herdr"), []byte(fake), 0700); err != nil {
+		t.Fatal(err)
+	}
+	opts := &installer.Options{HomeDir: home, PiAgentDir: filepath.Join(home, "pi")}
+	apply := func() string {
+		t.Helper()
+		var out bytes.Buffer
+		if err := runThemeCmd(opts, []string{"gomemory"}, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	apply()
+	if _, err := os.Stat(log); !os.IsNotExist(err) {
+		t.Fatalf("no se debe recargar sin configuración de Herdr: %v", err)
+	}
+	if err := os.WriteFile(cfg, []byte("[theme]\nname = \"terminal\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		out := apply()
+		if !strings.Contains(out, "Herdr recargó") || strings.Contains(out, "Reload config") {
+			t.Fatalf("esperaba recarga transparente, salida: %s", out)
+		}
+	}
+	data, err := os.ReadFile(log)
+	if err != nil || string(data) != "server reload-config\nserver reload-config\n" {
+		t.Fatalf("esperaba una recarga por aplicación: %q, %v", data, err)
+	}
+	t.Setenv("HERDR_RELOAD_TEST_MODE", "offline")
+	if out := apply(); strings.Contains(out, "⚠") || strings.Contains(out, "Herdr recargó") {
+		t.Fatalf("sin sesión, no debía advertir ni afirmar que se recargó: %s", out)
+	}
+	t.Setenv("HERDR_RELOAD_TEST_MODE", "partial")
+	if out := apply(); !strings.Contains(out, "no se pudo confirmar la recarga") || strings.Contains(out, "Herdr recargó") {
+		t.Fatalf("una recarga parcial no equivale a éxito: %s", out)
+	}
+}
+
+func TestHCD115HerdrPaletteSync(t *testing.T) {
+	home := t.TempDir()
+	cfg := filepath.Join(home, "herdr-client.toml")
+	t.Setenv("HERDR_CONFIG_PATH", cfg)
+	t.Setenv("PATH", t.TempDir())
+	const initial = "[theme]\nname = \"terminal\"\nauto_switch = false\n[theme.custom]\n# Keep my colors\npanel_bg = \"reset\"\n'blue' = \"#123456\"\n[theme.custom.light]\ntext = \"#222222\"\n[ui]\n"
+	if err := os.WriteFile(cfg, []byte(initial), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts := &installer.Options{HomeDir: home, PiAgentDir: filepath.Join(home, ".pi", "agent")}
+	apply := func(palette string) (string, string) {
+		t.Helper()
+		var out bytes.Buffer
+		if err := runThemeCmd(opts, []string{palette}, &out); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data), out.String()
+	}
+	last := ""
+	for _, preset := range installer.PalettePresets() {
+		data, out := apply(preset.Name)
+		for _, want := range []string{`accent = "` + preset.Palette.Accent + `"`, `name = "terminal"`, `panel_bg = "reset"`, `'blue' = "#123456"`, "# Keep my colors", "[theme.custom.light]\ntext = \"#222222\"\n[ui]"} {
+			if !strings.Contains(data, want) {
+				t.Fatalf("%s: falta %q en %s", preset.Name, want, data)
+			}
+		}
+		if strings.Count(data, "accent = ") != 1 || strings.Contains(data, "\nblue =") || !strings.Contains(out, cfg) || !strings.Contains(out, "guardado para Herdr") {
+			t.Fatalf("%s: configuración o mensaje inesperado: %s\n%s", preset.Name, data, out)
+		}
+		last = preset.Name
+	}
+	_, out := apply(last)
+	if !strings.Contains(out, "sin cambios") {
+		t.Fatalf("esperaba un resultado idempotente: %s", out)
+	}
+}
+
 func TestRunThemeCmdSyncsHerdr(t *testing.T) {
+	t.Setenv("HERDR_CONFIG_PATH", "")
+	t.Setenv("PATH", t.TempDir())
 	home := t.TempDir()
 	cfgPath := filepath.Join(home, ".config", "herdr", "config.toml")
 	if err := os.MkdirAll(filepath.Dir(cfgPath), 0755); err != nil {
@@ -94,10 +192,10 @@ func TestRunThemeCmdSyncsHerdr(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(data), `name = "tokyo-night"`) {
-		t.Fatalf("esperaba tokyo-night en herdr config.toml:\n%s", string(data))
+	if !strings.Contains(string(data), `name = "dracula"`) || !strings.Contains(string(data), "[theme.custom]") {
+		t.Fatalf("esperaba conservar el tema base y guardar los colores de tokyo:\n%s", string(data))
 	}
-	if !strings.Contains(out.String(), "tokyo-night") {
+	if !strings.Contains(out.String(), "tokyo guardado para Herdr") {
 		t.Fatalf("esperaba aviso de sincronización con herdr en salida: %s", out.String())
 	}
 
@@ -106,7 +204,7 @@ func TestRunThemeCmdSyncsHerdr(t *testing.T) {
 		t.Fatalf("runThemeCmd(claude): %v", err)
 	}
 	data2, _ := os.ReadFile(cfgPath)
-	if string(data2) != string(data) {
-		t.Fatalf("claude no tiene equivalente en herdr y no debía tocar config.toml")
+	if string(data2) == string(data) || !strings.Contains(string(data2), `name = "dracula"`) {
+		t.Fatalf("claude debía actualizar los colores y conservar el tema base:\n%s", data2)
 	}
 }

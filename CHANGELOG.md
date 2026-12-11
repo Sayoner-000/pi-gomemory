@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.47.0] - 2026-12-11
+
+### Added
+- El pie de Pi muestra la ruta del carril HCD activo con una cápsula por etapa y un indicador separado para la actividad del modelo. Ambos siguen visibles aunque se oculte `/tasks`. El pie añade separación vertical cuando el panel tiene espacio (HCD-116).
+
+### Fixed
+- Las nueve paletas se sincronizan con la interfaz de Herdr al confirmarlas con `pi-gomemory-setup theme` o en `/settings` → **Theme**. La recarga es automática si Herdr está en ejecución y no cambia el fondo del panel ni las personalizaciones (HCD-115).
+- El lanzador respeta el tema guardado en Pi en lugar de forzar `gomemory` al arrancar (HCD-115).
+
 ## [v1.46.1] - 2026-12-11
 
 ### Fixed
