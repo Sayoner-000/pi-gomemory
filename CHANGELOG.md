@@ -6,6 +6,20 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.45.0] - 2026-12-11
+
+### Added
+- `codemode` muestra una fila por llamada interna con ✓ o × y su duración, y cierra con `Listo · N llamadas` y la última línea útil de la salida (HCD-112).
+- `tool_search` resume las herramientas cargadas, y las herramientas MCP usan la misma vista compacta (HCD-112).
+- `/toolview compact|native` cambia en vivo entre la vista compacta y la de Pi y guarda la elección en `~/.pi-gomemory/ui.json`; `PI_GOMEMORY_TOOL_VIEW` fija el valor inicial (HCD-112).
+- `pi-gomemory-setup thinking-default` deja `hideThinkingBlock: true` en `settings.json` sin tocar las demás claves (HCD-112).
+
+### Changed
+- La cabecera de cada herramienta usa la forma `Tool(argumento)`, con rango en `read` (`Read(ruta:1-120)`). Al terminar, la duración pasa al resumen: `Listo · 131 líneas · 6.4s` en `bash`, y los errores empiezan por `Error ·` (HCD-112).
+
+### Fixed
+- El razonamiento vuelve a arrancar plegado en cada sesión. Pi guardaba cada `Ctrl+T`, así que una sola expansión lo dejaba desplegado para siempre; el launcher lo restablece antes de abrir Pi y `PI_GOMEMORY_THINKING_DEFAULT=1` lo desactiva (HCD-112).
+
 ## [v1.44.0] - 2026-12-10
 
 ### Added

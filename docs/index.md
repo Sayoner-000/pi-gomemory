@@ -19,7 +19,7 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
-[Notas de v1.44.0](releases/v1.44.0.md)
+[Notas de v1.45.0](releases/v1.45.0.md)
 Cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas. Las herramientas terminadas y el razonamiento colapsado ocupan menos espacio (HCD-111).
 
 [Notas de v1.43.1](releases/v1.43.1.md)

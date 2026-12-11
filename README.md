@@ -199,16 +199,22 @@ Fonts embebidas.
   `sequenceDiagram`, `stateDiagram`, `classDiagram` y `erDiagram` en
   ASCII/Unicode, con un recuadro de código como respaldo.
 - Pi arranca con el razonamiento colapsado (`Ctrl+T` o un clic lo abre o lo
-  cierra). Colapsado ocupa una línea con el indicador, la duración y el titular
+  cierra). Pi guarda cada `Ctrl+T`, así que el launcher vuelve a plegarlo en
+  cada arranque; `PI_GOMEMORY_THINKING_DEFAULT=1` lo desactiva. Colapsado ocupa una línea con el indicador, la duración y el titular
   (`◆ Pensó · 1.4s · <titular>`). Si defines `PI_GOMEMORY_THINKING_LINES`, la
   vista en vivo añade las últimas líneas. Expandido se dibuja sin cursivas, con
   los colores del tema y una guía ` │ ` en la columna 1.
 - Cada llamada a una herramienta usa la misma columna 1 que el razonamiento
   (` │ ` en las líneas intermedias y ` ╰ ` en el cierre). Mientras corre muestra
   la duración y las últimas líneas de salida (`PI_GOMEMORY_TOOL_PREVIEW_LINES`, 3
-  por defecto). Al terminar queda en la llamada y una línea de resumen, como
-  `4 líneas` o `+3 −1`; los errores muestran su salida y `Ctrl+O` o un clic
-  expanden el resultado completo. `write` muestra el diff de `render-diff`
+  por defecto). La cabecera tiene la forma `Read(ruta:1-120)` o `Bash(npm test)`
+  y al terminar queda una línea de resumen, como `Listo · 131 líneas · 6.4s`,
+  `120 líneas` o `+3 −1`. `codemode` lista cada llamada interna con ✓ o × y
+  cierra con `Listo · N llamadas`; `tool_search` muestra las herramientas que
+  cargó, y las MCP usan la misma vista. Los errores empiezan por `Error ·` y
+  `Ctrl+O` o un clic expanden el resultado completo. `/toolview native` vuelve
+  a la vista de Pi y `/toolview compact` a la compacta (se guarda en
+  `~/.pi-gomemory/ui.json`; `PI_GOMEMORY_TOOL_VIEW` fija el valor inicial). `write` muestra el diff de `render-diff`
   (resumen `+N −M`, barras laterales y dos columnas desde 120 de ancho) y
   `edit`, el que calcula Pi. Las imágenes y las herramientas con presentación
   propia, como Socrática, conservan su render.
@@ -448,6 +454,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.45.0](docs/releases/v1.45.0.md): vista compacta de herramientas con cabecera `Tool(arg)`, árbol de `codemode`, `tool_search`, MCP y `/toolview`, y razonamiento plegado en cada arranque (HCD-112)
 - [v1.44.0](docs/releases/v1.44.0.md): cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas, y un progreso de herramientas y razonamiento más compacto (HCD-111)
 - [v1.43.1](docs/releases/v1.43.1.md): corrige el repintado en terminales estrechas, el solapamiento de `/context` con el panel lateral y ajustes de contraste, diffs y glifos (HCD-110).
 - [v1.43.0](docs/releases/v1.43.0.md): actualización automática al abrir `pi-gomemory` por el canal oficial, bloqueo de la vuelta atrás, `make install` solo con `DEV=1` y `update` que comprueba binario y manifiesto (HCD-109)
