@@ -340,6 +340,10 @@ elige uno con `on` u `off`.
 - En proyectos con `.memory/` que no eligieron nivel, el launcher fija la
   compresión de contexto en `max`. `PI_GOMEMORY_COMPRESSION_DEFAULT=1` lo
   desactiva.
+- Cuando el agente termina una tarea con más de 200k tokens de contexto, `gomemory-compact.ts`
+  compacta la sesión aunque el modelo tenga 1M de ventana (Pi solo lo haría
+  cerca de 984k). «Auto-compact» en `/settings` la apaga junto con la de Pi, y
+  `PI_GOMEMORY_COMPACT_DEFAULT=1` apaga solo esta.
 - Antes de `edit` o `write`, la extensión avisa si en la sesión no hubo una
   exploración de CodeGraph que cubra la ruta. Es solo un aviso.
 
@@ -454,6 +458,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.46.0](docs/releases/v1.46.0.md): autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113)
 - [v1.45.0](docs/releases/v1.45.0.md): vista compacta de herramientas con cabecera `Tool(arg)`, árbol de `codemode`, `tool_search`, MCP y `/toolview`, y razonamiento plegado en cada arranque (HCD-112)
 - [v1.44.0](docs/releases/v1.44.0.md): cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas, y un progreso de herramientas y razonamiento más compacto (HCD-111)
 - [v1.43.1](docs/releases/v1.43.1.md): corrige el repintado en terminales estrechas, el solapamiento de `/context` con el panel lateral y ajustes de contraste, diffs y glifos (HCD-110).

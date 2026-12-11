@@ -232,6 +232,13 @@ Lista pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y los paquetes fijados, con
 ### Ventana de contexto (`/context`)
 Muestra el desglose de espacio ocupado en la ventana de contexto del modelo para identificar qué archivos o mensajes consumen más memoria.
 
+### Autocompactación a 200k tokens
+Pi autocompacta cuando el contexto supera la ventana del modelo menos `reserveTokens` (16 384 por defecto). Con modelos de 1M eso ocurre cerca de 984k, y una sesión larga reenvía cientos de miles de tokens en cada turno. Desde HCD-113, la extensión `gomemory-compact.ts` llama a la compactación de Pi cuando el agente termina la tarea y queda inactivo, si el contexto supera 200k, en cualquier modelo cuya ventana sea mayor; con ventanas de 200k o menos actúa solo Pi. No compacta a mitad de una tarea, porque la compactación de Pi la cortaría; ahí sigue protegiendo el límite propio de Pi. Avisa con «Compactando el contexto: N tokens superan 200k» y, si falla, no reintenta hasta que el contexto vuelva a bajar del umbral.
+
+- «Auto-compact» en `/settings` (`compaction.enabled`) apaga la de Pi y también esta. Un `compaction.enabled` en `<proyecto>/.pi/settings.json` prevalece sobre el global.
+- `PI_GOMEMORY_COMPACT_DEFAULT=1` apaga solo la de pi-gomemory; vacía, `0` o `false` la dejan activa.
+- El umbral es fijo. `/settings` no permite cambiar `reserveTokens`; si lo necesitas, edítalo en `settings.json` (`compaction.reserveTokens` o `compaction.modelOverrides`).
+
 ### Caja de inferencia (razonamiento y herramientas)
 Desde v1.41.0 (HCD-104), el bloque de razonamiento y las tarjetas de herramientas comparten la misma rejilla en columna 1 con los colores del tema activo y sin cursivas forzadas:
 
