@@ -6,6 +6,11 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.46.0] - 2026-12-11
+
+### Added
+- `gomemory-compact.ts` compacta la sesión cuando el agente termina una tarea con más de 200k tokens de contexto, en cualquier modelo con ventana mayor. Respeta «Auto-compact» de `/settings` (`compaction.enabled`) y `PI_GOMEMORY_COMPACT_DEFAULT=1` la desactiva (HCD-113).
+
 ## [v1.45.0] - 2026-12-11
 
 ### Added
