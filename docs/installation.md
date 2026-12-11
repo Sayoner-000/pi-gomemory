@@ -66,10 +66,17 @@ Si tienes Go 1.27 o superior instalado:
 ```bash
 git clone https://github.com/Sayoner-000/pi-gomemory.git
 cd pi-gomemory
-make install
+make install DEV=1
 ```
 
-El comando compila `bin/pi-gomemory-setup` sin símbolos de depuración (`-ldflags="-s -w"`), lo copia a `~/.local/bin/` y ejecuta el instalador.
+Es solo para desarrollo (HCD-109). Sin `DEV=1`, `make install` se niega y recomienda `pi-gomemory-setup update`. Con `DEV=1`:
+
+1. Avisa si el clon no tiene la última etiqueta.
+2. Compila `bin/pi-gomemory-setup` sin símbolos de depuración y marcado como build local (`-ldflags="-s -w -X main.buildSource=local"`).
+3. Ejecuta `check-downgrade`, que se niega si ya hay instalada una versión más nueva (`ALLOW_DOWNGRADE=1` para forzarlo).
+4. Copia el binario a `~/.local/bin/` y ejecuta el instalador.
+
+La próxima vez que abras `pi-gomemory`, `auto-update` reemplaza el build local por la release oficial. Para conservarlo mientras desarrollas, exporta `PI_GOMEMORY_NO_UPDATE_CHECK=1`.
 
 ## Descarga manual de binarios
 

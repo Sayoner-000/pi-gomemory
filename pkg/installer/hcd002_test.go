@@ -96,17 +96,17 @@ func TestHarnessExportsRunningVersion(t *testing.T) {
 	}
 }
 
-// Las versiones del banner se leen después de deps-update: si la persona
-// acepta actualizar al arrancar, el banner no debe mostrar la versión anterior.
+// Las versiones del banner se leen después de actualizar al arrancar (desde
+// HCD-109, auto-update): el banner no debe mostrar la versión anterior.
 func TestHarnessVersionsReadAfterDepsUpdate(t *testing.T) {
 	s := GenerateHarnessScript()
-	update := strings.Index(s, "pi-gomemory-setup deps-update")
+	update := strings.Index(s, "pi-gomemory-setup auto-update")
 	if update < 0 {
-		t.Fatal("el launcher debe ofrecer deps-update")
+		t.Fatal("el launcher debe ejecutar auto-update")
 	}
 	for _, v := range []string{"export PI_GOMEMORY_RUNNING_VERSION=", "export GOMEMORY_INSTALLED_VERSION="} {
 		if i := strings.Index(s, v); i < update {
-			t.Fatalf("%s debe exportarse después de deps-update", v)
+			t.Fatalf("%s debe exportarse después de auto-update", v)
 		}
 	}
 }

@@ -230,17 +230,17 @@ func DefaultDepProbes(version, piAgentDir string) []DepProbe {
 // cachePath. Si la caché existe y tiene menos de depsCacheTTL (una hora), se
 // omite la consulta en red para no saturar en cada arranque.
 func RefreshDeps(probes []DepProbe, cachePath string, now time.Time) []DepState {
-	return refreshDeps(probes, cachePath, now, false)
+	return refreshDeps(probes, cachePath, now, false, depsProbeTimeout)
 }
 
 // ForceRefreshDeps consulta siempre la red y reescribe la caché, aunque sea
 // reciente o la comprobación esté desactivada: la usan las acciones
 // explícitas, como sync y components --json (HCD-076, como HCD-035).
 func ForceRefreshDeps(probes []DepProbe, cachePath string, now time.Time) []DepState {
-	return refreshDeps(probes, cachePath, now, true)
+	return refreshDeps(probes, cachePath, now, true, depsProbeTimeout)
 }
 
-func refreshDeps(probes []DepProbe, cachePath string, now time.Time, force bool) []DepState {
+func refreshDeps(probes []DepProbe, cachePath string, now time.Time, force bool, timeout time.Duration) []DepState {
 	if cachePath != "" && !force {
 		if data, err := os.ReadFile(cachePath); err == nil {
 			var c depsCache
@@ -264,7 +264,7 @@ func refreshDeps(probes []DepProbe, cachePath string, now time.Time, force bool)
 		wg.Add(1)
 		go func(i int, p DepProbe) {
 			defer wg.Done()
-			ctx, cancel := context.WithTimeout(context.Background(), depsProbeTimeout)
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
 			st := DepState{Name: p.Name, Update: p.Update, Manual: p.Manual}
 			// Se consulta aunque Current falle, para saber qué publica npm

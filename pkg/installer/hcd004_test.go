@@ -61,13 +61,10 @@ func TestHarnessDepsCheck(t *testing.T) {
 	t.Parallel()
 
 	s := GenerateHarnessScript()
+	// HCD-109: la consulta y la actualización van juntas en auto-update, sin preguntar.
 	for _, want := range []string{
-		"pi-gomemory-setup deps-refresh",
-		"pi-gomemory-setup deps-status; then",
-		"pi-gomemory-setup deps-update",
+		"pi-gomemory-setup auto-update",
 		"PI_GOMEMORY_NO_UPDATE_CHECK",
-		"read -r -t 10",
-		"[ -t 0 ]",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("el launcher no contiene %q", want)

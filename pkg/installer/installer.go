@@ -13,6 +13,13 @@ import (
 // Version es la versión del binario en curso; la fija main al arrancar.
 var Version = "dev"
 
+// BuildSource es "local" en un build de `make install DEV=1`; vacío en las
+// releases oficiales. Lo fija main al arrancar (HCD-109).
+var BuildSource = ""
+
+// IsLocalBuild indica si el binario en curso es un build local.
+func IsLocalBuild() bool { return BuildSource == "local" }
+
 // Options contiene los parámetros de instalación del harness.
 type Options struct {
 	HomeDir     string
@@ -28,6 +35,8 @@ type InstallFlags struct {
 	GlyphStyle   string
 	InstallFonts *bool
 	FromUpdate   bool
+	// AllowDowngrade permite instalar una versión más vieja que la instalada (HCD-109).
+	AllowDowngrade bool
 }
 
 // ParseInstallFlags interpreta las banderas comunes de `install` y `update`.
@@ -39,6 +48,8 @@ func ParseInstallFlags(args []string) (InstallFlags, error) {
 			f.Yes = true
 		case a == "--no-wizard":
 			f.NoWizard = true
+		case a == "--allow-downgrade":
+			f.AllowDowngrade = true
 		case a == "--fonts":
 			v := true
 			f.InstallFonts = &v
@@ -100,6 +111,10 @@ func InstallAll(assets fs.FS, opts *Options) error {
 // InstallAllWithFlags orquesta la instalación completa aplicando el asistente
 // visual cuando hay terminal interactiva y no se pidió --yes/--no-wizard.
 func InstallAllWithFlags(assets fs.FS, opts *Options, flags InstallFlags) error {
+	// HCD-109: antes de tocar nada, nunca dejar una versión más vieja.
+	if err := CheckDowngrade(opts, Version, flags.AllowDowngrade); err != nil {
+		return err
+	}
 	freshInstall := isFreshInstall(opts.HomeDir)
 
 	plan, err := DefaultInstallPlan(opts)

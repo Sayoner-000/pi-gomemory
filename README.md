@@ -94,13 +94,19 @@ conserva estas herramientas y te dice cómo quitar cada una.
 <details>
 <summary><b>Compilar desde el código fuente</b></summary>
 
-Requiere Go 1.27 o superior.
+Requiere Go 1.27 o superior. Es solo para desarrollo: la instalación normal
+llega por el canal oficial (`install.sh` o `pi-gomemory-setup update`).
 
 ```bash
 git clone https://github.com/Sayoner-000/pi-gomemory.git
 cd pi-gomemory
-make install
+make install DEV=1
 ```
+
+Sin `DEV=1`, `make install` se niega. El binario queda marcado como build
+local (`pi-gomemory-setup version --verbose`). Nunca sustituye una versión
+más nueva ya instalada, salvo con `ALLOW_DOWNGRADE=1`. La próxima vez que
+abras `pi-gomemory`, `auto-update` lo reemplaza por la release oficial.
 
 </details>
 
@@ -364,14 +370,19 @@ cambios de configuración.
 <details>
 <summary><b>Actualizaciones del meta-harness</b></summary>
 
-Cada vez que abres `pi-gomemory`, el launcher comprueba pi-gomemory, `pi`,
-`mem`, `codegraph` y `herdr` en segundo plano, sin retrasar Pi. Si hay algo
-desactualizado, lo lista y pregunta `¿Actualizar ahora? [s/N]` durante 10 s.
+Cada vez que abres `pi-gomemory`, el launcher ejecuta
+`pi-gomemory-setup auto-update` antes de abrir Pi. Comprueba pi-gomemory, `pi`,
+`mem`, `codegraph` y `herdr` (consulta la red como mucho una vez por hora, con
+un límite de 8 s) e instala sin preguntar lo que esté desactualizado, siempre
+por el canal oficial de cada componente. pi-gomemory sale de GitHub Releases con
+SHA256SUMS verificado. Si no hay red o algo falla, Pi se abre igualmente.
 
-Dentro de Pi, el pie muestra `↑ actualizaciones disponibles` mientras haya
-algo pendiente; una release se anuncia como mucho una hora después de
-publicarse. Para instalar, usa `/componentes`, `pi-gomemory-setup deps-update` o
-`sync`. `PI_GOMEMORY_NO_UPDATE_CHECK=1` desactiva el aviso y la pregunta.
+`pi-gomemory-setup update` termina comprobando que el binario y el manifiesto
+quedaron en la release nueva y muestra un resumen de los componentes. `install`
+nunca deja una versión más vieja que la instalada (`--allow-downgrade` para
+forzarlo), y `doctor` muestra la versión del binario, la del manifiesto y la
+última release. `PI_GOMEMORY_NO_UPDATE_CHECK=1` desactiva la actualización
+automática.
 
 </details>
 
