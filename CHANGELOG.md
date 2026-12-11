@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.46.1] - 2026-12-11
+
+### Fixed
+- Los roles `thinkingOff..thinkingMax` y `bashMode` alcanzan al menos 3:1 de contraste sobre la superficie del input en los 9 temas (`PiThemeJSON` y `themes/gomemory.json`): `thinkingMinimal` pasa de `indigo` (`p.LilaBg`) a `muted` y `thinkingMedium` de `violeta` a `lila` (HCD-114).
+- `pi-gomemory-setup theme` sincroniza `[theme] name` en `~/.config/herdr/config.toml` cuando el archivo existe y herdr tiene un tema equivalente (`tokyo`→`tokyo-night`, `nord`, `catppuccin`, `rosepine`→`rose-pine`, `dracula`), preservando comentarios y demás secciones (HCD-114).
+- La vista compacta de `codemode` (`extensions/gomemory-diff.ts`) muestra las llamadas internas en vivo durante `isPartial`, conserva la pista cuando Pi trunca `call.args` a 200 caracteres y distingue los estados `running` (`…`) y `cancelled` (`○`) (HCD-114).
+
 ## [v1.46.0] - 2026-12-11
 
 ### Added

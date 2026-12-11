@@ -776,6 +776,11 @@ func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
 	prefs.Theme = name
 	_ = installer.WriteUIPrefs(opts.HomeDir, prefs)
 	fmt.Fprintf(out, "✓ Tema %s instalado y activado en Pi.\n", name)
+	if herdrTheme, err := installer.SyncHerdrTheme(opts.HomeDir, name); err != nil {
+		fmt.Fprintf(out, "⚠ No se pudo sincronizar el tema de herdr: %v\n", err)
+	} else if herdrTheme != "" {
+		fmt.Fprintf(out, "✓ Tema de herdr sincronizado a %s (%s).\n", herdrTheme, installer.HerdrConfigPath(opts.HomeDir))
+	}
 	return nil
 }
 

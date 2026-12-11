@@ -283,6 +283,56 @@ function extractResultText(result: ToolProgressInput["result"]): string {
 	return parts.join("\n").replace(/\r\n/g, "\n").trimEnd();
 }
 
+function extractCodemodeCallHint(toolName: string, rawArgs: unknown): string {
+	if (rawArgs && typeof rawArgs === "object") {
+		return toolTargetHint(toolName, rawArgs as Record<string, any>);
+	}
+	if (typeof rawArgs !== "string") return "";
+	const trimmed = rawArgs.trim();
+	if (!trimmed) return "";
+	try {
+		const parsed = JSON.parse(trimmed);
+		if (parsed && typeof parsed === "object") {
+			const hint = toolTargetHint(toolName, parsed as Record<string, any>);
+			if (hint) return hint;
+		}
+	} catch {
+		// Pi trunca call.args a 200 caracteres con "..." al final; extrae la clave principal si existe.
+		const m = /"(?:command|path|file_path|pattern|query|url)"\s*:\s*"((?:\\.|[^"\\])*)/.exec(trimmed);
+		if (m && m[1]) {
+			const unescaped = m[1]
+				.replace(/\\n/g, " ")
+				.replace(/\\t/g, " ")
+				.replace(/\\"/g, '"')
+				.replace(/\\\\/g, "\\");
+			const firstLine = unescaped.split(/\r?\n/)[0]?.replace(/\s+/g, " ").trim() ?? "";
+			if (firstLine) return firstLine;
+		}
+		return trimmed.replace(/\s+/g, " ");
+	}
+	return "";
+}
+
+function formatCodemodeCallRow(call: any, p: Painter, sep: string): string {
+	const name = String(call?.name ?? "");
+	const status = String(call?.status ?? "");
+	const icon =
+		status === "ok"
+			? p.fg("success", "✓")
+			: status === "running"
+				? p.fg("warning", "…")
+				: status === "cancelled"
+					? p.fg("muted", "○")
+					: p.fg("error", "×");
+	const innerHint = extractCodemodeCallHint(name, call?.args);
+	const innerDur = formatDuration(call?.durationMs);
+	return (
+		`${icon} ${p.fg("toolTitle", capitalizeToolName(name))}` +
+		(innerHint ? p.fg("muted", `(${innerHint})`) : "") +
+		(innerDur ? `${sep}${p.fg("muted", innerDur)}` : "")
+	);
+}
+
 /**
  * Renderiza una llamada de herramienta en estilo compacto tipo Claude Code
  * (sin cajas de fondo), alineada en columna 1 (` <glifo> ` / ` │ ` / ` ╰ `, HCD-104),
@@ -321,8 +371,28 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	if (hint && budget > 0) header += `${p.fg("muted", "(")}${clipLine(p.fg("muted", hint), budget)}${p.fg("muted", ")")}`;
 	if (showDuration) header += suffix;
 
+	const lowName = String(input.toolName || "").toLowerCase();
+	const details = input.result?.details;
+	const calls: any[] = lowName === "codemode" && Array.isArray(details?.calls) ? details.calls : [];
+
 	const out: string[] = [clipLine(header, width)];
 	if (isRunning) {
+		if (calls.length > 0) {
+			const cap = input.expanded ? 200 : 8;
+			const visibleCalls = calls.length > cap ? calls.slice(-cap) : calls;
+			const rows: string[] = [];
+			if (calls.length > cap) {
+				rows.push(p.fg("muted", `… +${plural(calls.length - cap, "llamada anterior", "llamadas anteriores")} (clic o Ctrl+O para expandir)`));
+			}
+			for (const call of visibleCalls) {
+				rows.push(formatCodemodeCallRow(call, p, sep));
+			}
+			for (let i = 0; i < rows.length; i++) {
+				const prefix = i === rows.length - 1 ? endRail : midRail;
+				out.push(clipLine(`${prefix}${rows[i]}`, width));
+			}
+			return out;
+		}
 		const liveMax = input.livePreviewLines ?? resolveToolPreviewLines();
 		const partialText = extractResultText(input.result);
 		if (liveMax > 0 && partialText) {
@@ -336,7 +406,6 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 		return out;
 	}
 
-	const lowName = String(input.toolName || "").toLowerCase();
 	const cachedDiff = input.toolCallId ? getCachedDiff(input.toolCallId) : undefined;
 	if (!isError && cachedDiff && (lowName === "edit" || lowName === "write")) {
 		const diffLines = cachedDiff.split("\n");
@@ -354,33 +423,15 @@ export function formatToolProgressLines(input: ToolProgressInput): string[] {
 	}
 
 	const rawText = extractResultText(input.result);
-	const details = input.result?.details;
 	// Debajo del cierre, sangrado y sin conector: última línea útil o nombres cargados.
 	const trailer = (text: string) => out.push(clipLine(`   ${p.fg("toolOutput", text)}`, width));
 
 	// codemode: una fila por llamada interna y cierre «Listo · N llamadas · dur».
-	const calls: any[] = lowName === "codemode" && Array.isArray(details?.calls) ? details.calls : [];
 	if (calls.length > 0) {
 		const cap = input.expanded ? 200 : 8;
 		const rows: string[] = [];
 		for (const call of calls.slice(0, cap)) {
-			let args: any = call?.args;
-			if (typeof args === "string") {
-				try {
-					args = JSON.parse(args);
-				} catch {
-					args = {};
-				}
-			}
-			const name = String(call?.name ?? "");
-			const ok = call?.status === "ok";
-			const innerHint = toolTargetHint(name, args);
-			const innerDur = formatDuration(call?.durationMs);
-			rows.push(
-				`${ok ? p.fg("success", "✓") : p.fg("error", "×")} ${p.fg("toolTitle", capitalizeToolName(name))}` +
-					(innerHint ? p.fg("muted", `(${innerHint})`) : "") +
-					(innerDur ? `${sep}${p.fg("muted", innerDur)}` : ""),
-			);
+			rows.push(formatCodemodeCallRow(call, p, sep));
 		}
 		if (calls.length > cap) {
 			rows.push(p.fg("muted", `… +${plural(calls.length - cap, "llamada más", "llamadas más")} (clic o Ctrl+O para expandir)`));

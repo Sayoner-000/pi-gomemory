@@ -458,6 +458,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.46.1](docs/releases/v1.46.1.md): contraste ≥ 3:1 en la barra del input en los 9 temas, sincronización del tema de herdr y vista compacta en vivo de `codemode` (HCD-114)
 - [v1.46.0](docs/releases/v1.46.0.md): autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113)
 - [v1.45.0](docs/releases/v1.45.0.md): vista compacta de herramientas con cabecera `Tool(arg)`, árbol de `codemode`, `tool_search`, MCP y `/toolview`, y razonamiento plegado en cada arranque (HCD-112)
 - [v1.44.0](docs/releases/v1.44.0.md): cápsulas para `mem`, HCD y PLAN en el pie y en la vista previa de temas, y un progreso de herramientas y razonamiento más compacto (HCD-111)
