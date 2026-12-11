@@ -6,6 +6,17 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.44.0] - 2026-12-10
+
+### Added
+- `mem`, la unidad HCD activa y `PLAN` se dibujan como cápsulas en el pie de Pi, con el fondo del tema, remates redondeados solo si hay Nerd Font y texto ajustado a 4.5:1 de contraste. `NO_COLOR` las desactiva (HCD-111).
+
+### Changed
+- La vista previa del selector de temas dibuja las mismas dos filas y roles de color que el pie real (HCD-111).
+- En terminales estrechas, el pie quita primero la caché y el coste, los tokens, los servidores MCP y la versión. Conserva la unidad HCD y `PLAN`, y no parte una cápsula (HCD-111).
+- Una herramienta terminada y colapsada muestra la llamada y una línea de resumen, y los errores siguen mostrando su salida. Mientras corre, la cabecera reserva la duración y recorta el destino de la llamada (HCD-111).
+- El razonamiento colapsado ocupa una línea. `PI_GOMEMORY_THINKING_LINES` añade las últimas líneas en vivo, y la pista `clic · Ctrl+T` aparece solo al expandir (HCD-111).
+
 ## [v1.43.1] - 2026-12-10
 
 ### Fixed

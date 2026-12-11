@@ -1,5 +1,13 @@
 # Problemas conocidos
 
+## El launcher abre Pi con el tema `gomemory`
+
+`pi-gomemory-setup theme` y el asistente guardan la paleta en `~/.pi-gomemory/ui.json` y la activan en `~/.pi/agent/settings.json`. El launcher, sin embargo, ejecuta `pi --use-theme gomemory`, y esa opción tiene prioridad sobre `settings.json` durante la sesión. Con el launcher, las otras ocho paletas solo se ven si cambias de tema dentro de Pi (`/settings`) o si abres `pi` directamente. Está pendiente de decidir cómo debe resolver el launcher esta preferencia (v1.44.0).
+
+## Glifos y fuente del emulador
+
+El modo `auto` de glifos busca archivos de Nerd Font en las carpetas de fuentes del sistema. No puede saber qué fuente usa tu emulador de terminal: si instalaste una Nerd Font pero el emulador usa otra, las cápsulas del pie mostrarán cuadros en lugar de los remates. Fija `PI_GOMEMORY_GLYPHS=unicode` o elige la fuente en la configuración del emulador. Las pruebas con tmux comprueban que se emiten los glifos, no cómo los dibuja tu fuente (v1.44.0).
+
 ## Imágenes del chat bajo `/sidebar`
 
 En el modo `fullscreen` de Pi, el sidebar es un overlay y pi-tui (`hideImagesUnderOverlay`) borra las imágenes Kitty o iTerm2 del chat que quedan debajo. Desde v1.42.0 el panel se abre al iniciar la sesión, así que puede tapar imágenes que antes se veían. Ocúltalo con `/sidebar` mientras las necesites.
