@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.47.2](releases/v1.47.2.md)
+Herdr sigue cada cambio de tema en `settings.json` aunque Pi se abra con `pi`. La respuesta usa los colores `text` y `accent` del tema, y abortar una consulta a git ya no puede cerrar Pi.
+
 [Notas de v1.47.1](releases/v1.47.1.md)
 Input centrado con media línea de aire, niveles de esfuerzo con los tonos de cada paleta y actividad del modelo separada en el pie.
 

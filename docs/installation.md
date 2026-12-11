@@ -83,22 +83,22 @@ La próxima vez que abras `pi-gomemory`, `auto-update` reemplaza el build local 
 Los binarios de cada versión se publican en [GitHub Releases](https://github.com/Sayoner-000/pi-gomemory/releases):
 
 1. Descarga el archivo `.tar.gz` para tu sistema y `SHA256SUMS`:
-   * `pi-gomemory-setup_v1.47.1_darwin_arm64.tar.gz` (Apple Silicon)
-   * `pi-gomemory-setup_v1.47.1_darwin_amd64.tar.gz` (Intel Mac)
-   * `pi-gomemory-setup_v1.47.1_linux_amd64.tar.gz` (Linux x86_64)
-   * `pi-gomemory-setup_v1.47.1_linux_arm64.tar.gz` (Linux ARM64)
+   * `pi-gomemory-setup_v1.47.2_darwin_arm64.tar.gz` (Apple Silicon)
+   * `pi-gomemory-setup_v1.47.2_darwin_amd64.tar.gz` (Intel Mac)
+   * `pi-gomemory-setup_v1.47.2_linux_amd64.tar.gz` (Linux x86_64)
+   * `pi-gomemory-setup_v1.47.2_linux_arm64.tar.gz` (Linux ARM64)
 
 2. Verifica la suma, extrae el binario y muévelo a tu carpeta de ejecutables:
 
 ```bash
 shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf pi-gomemory-setup_v1.47.1_darwin_arm64.tar.gz
+tar -xzf pi-gomemory-setup_v1.47.2_darwin_arm64.tar.gz
 mkdir -p ~/.local/bin
 mv pi-gomemory-setup ~/.local/bin/
 pi-gomemory-setup install
 ```
 
-Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.47.1` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
+Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.47.2` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
 
 Desde `v1.39.0`, `install` y `update` abren un asistente visual interactivo en terminal para elegir paleta de tema con vista previa en vivo, estilo de glifos (`auto`, `nerd`, `unicode`), Nerd Fonts embebidas, herramientas y servidores MCP. En ejecuciones desatendidas puedes pasar `--yes` o `--no-wizard`, junto con `--theme=<paleta>`, `--glyphs=<auto|nerd|unicode>`, `--fonts` o `--no-fonts`.
 
