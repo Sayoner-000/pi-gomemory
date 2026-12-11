@@ -5,38 +5,30 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { createThemeSync } from '../extensions/gomemory-herdr-theme.ts';
 
-test('sincroniza solo elecciones guardadas que esta sesión aplicó', async (t) => {
+test('sincroniza Herdr con cada cambio de theme en settings.json', async (t) => {
 	const dir = mkdtempSync(join(tmpdir(), 'hcd115-theme-'));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const settings = join(dir, 'settings.json');
 	const save = (theme) => writeFileSync(settings, JSON.stringify({ theme }));
-	let active = 'gomemory';
 	const applied = [];
-	save(active);
-	const sync = createThemeSync(settings, () => active, async (name) => { applied.push(name); });
+	save('gomemory');
+	const sync = createThemeSync(settings, async (name) => { applied.push(name); });
 	t.after(() => sync.stop());
-	await sync.check();
-	active = 'dracula'; // Vista previa: Pi todavía no guardó la elección.
-	await sync.check();
-	assert.deepEqual(applied, []);
+	await sync.check(); // Al arrancar se aplica el tema guardado.
+	await sync.check(); // Sin cambios no se repite.
+	assert.deepEqual(applied, ['gomemory']);
 	save('dracula');
 	await sync.check();
-	await sync.check();
-	assert.deepEqual(applied, ['dracula']);
+	assert.deepEqual(applied, ['gomemory', 'dracula']);
 	for (const name of ['light/dracula', 'system', 'third-party']) {
-		active = name;
 		save(name);
 		await sync.check();
 	}
-	save('nord'); // La elección de otro proceso no se aplicó en este Pi.
+	save('rosepine'); // Edición a mano u otro proceso: también se aplica.
 	await sync.check();
-	active = 'claude';
-	save(active);
-	await sync.check();
-	assert.deepEqual(applied, ['dracula', 'claude']);
+	assert.deepEqual(applied, ['gomemory', 'dracula', 'rosepine']);
 	sync.stop();
-	active = 'tokyo';
-	save(active);
+	save('tokyo');
 	await sync.check();
-	assert.deepEqual(applied, ['dracula', 'claude']);
+	assert.deepEqual(applied, ['gomemory', 'dracula', 'rosepine']);
 });

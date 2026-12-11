@@ -158,6 +158,44 @@ test('HCD-097 git stats: parsea numstat, estado porcelain y ejecuta --no-optiona
  assert.equal(failed, undefined);
 });
 
+// Si git no llega a arrancar (cwd inexistente), el hijo queda sin pid: abortar no
+// debe señalizar nada, porque kill() sobre pid 0 alcanza a todo el grupo de procesos.
+test('git stats: abortar un spawn fallido (sin pid) no señaliza; con pid sí', async () => {
+ assert.equal(typeof statusMod.runGit, 'function');
+ const fakeSpawn = (pid) => {
+  const child = { pid, kills: 0, kill() { this.kills += 1; return true; } };
+  let done;
+  const spawn = (_file, _args, _opts, cb) => { done = cb; return child; };
+  return { child, spawn, finish: (err) => done(err, '') };
+ };
+
+ // Spawn fallido: Node aún no emitió el ENOENT y el hijo no tiene pid.
+ const failed = fakeSpawn(undefined);
+ const c1 = new AbortController();
+ const p1 = statusMod.runGit('/tmp/no-existe', ['status'], c1.signal, failed.spawn);
+ c1.abort();
+ failed.finish(Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }));
+ await assert.rejects(p1, /ENOENT/);
+ assert.equal(failed.child.kills, 0, 'kill() sin pid acaba en kill(0) y alcanza al grupo de procesos');
+
+ // Hijo vivo: abortar sí lo termina.
+ const alive = fakeSpawn(4242);
+ const c2 = new AbortController();
+ const p2 = statusMod.runGit('/repo', ['status'], c2.signal, alive.spawn);
+ c2.abort();
+ alive.finish(Object.assign(new Error('aborted'), { code: 'ABORT_ERR' }));
+ await assert.rejects(p2);
+ assert.equal(alive.child.kills, 1);
+
+ // Ya abortado: ni siquiera arranca git.
+ const never = fakeSpawn(1);
+ let spawned = false;
+ const c3 = new AbortController();
+ c3.abort();
+ await assert.rejects(statusMod.runGit('/repo', ['status'], c3.signal, (...a) => { spawned = true; return never.spawn(...a); }));
+ assert.equal(spawned, false);
+});
+
 test('HCD-111 capsulas selectivas: roles, contraste y variantes Nerd/Unicode', () => {
  const ansi = (n, rgb) => `\x1b[${n};2;${rgb.join(';')}m`;
  const lum = (rgb) => rgb.map((n) => n / 255).map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
@@ -454,6 +492,41 @@ test('HCD-099 thinking live: extrae titular, renderiza avances con glifos en viv
  inst.hiddenThinkingLabel = '(thinking...)';
  inst.updateContent({ content: [{ type: 'thinking', thinking: 'otra cosa' }] }, false);
  assert.equal(inst.hiddenThinkingLabel, '(thinking...)');
+});
+
+// Pi pinta el texto de la respuesta sin color propio: tras cada negrita (\x1b[22m) o
+// código (\x1b[39m) vuelve al fg por defecto de la terminal/herdr y quedan franjas de
+// otro color. El parche fija `text` del tema como estilo base de los bloques de texto.
+test('respuesta del asistente: el texto base usa `text` del tema, no el fg de la terminal', () => {
+ class FakeAssistant {
+  constructor() { this.markdownSlots = []; this.contentContainer = { children: [] }; }
+  updateContent(msg) {
+   this.markdownSlots = msg.content.map((c) => ({ kind: c.type, markdown: this.markdownSlots.find((s) => s.kind === c.type)?.markdown ?? { defaultTextStyle: undefined, theme: { bold: (t) => `<b>${t}</b>` } } }));
+  }
+ }
+ let theme = { fg: (role, text) => `<${role}>${text}</${role}>`, getFgAnsi: (role) => `{${role}}` };
+ const restore = statusMod.installThinkingProgressPatch(FakeAssistant, { getTheme: () => theme });
+ try {
+  const inst = new FakeAssistant();
+  inst.updateContent({ content: [{ type: 'thinking', thinking: 'x' }, { type: 'text', text: 'Hola' }] }, false);
+  const [thinking, text] = inst.markdownSlots;
+  assert.equal(thinking.markdown.defaultTextStyle, undefined, 'el razonamiento conserva su estilo propio');
+  assert.equal(typeof text.markdown.defaultTextStyle?.color, 'function');
+  assert.equal(text.markdown.defaultTextStyle.color('Hola'), '<text>Hola</text>');
+  // Negrita resaltada con el accent; el color base interior pasa a accent.
+  assert.equal(text.markdown.theme.bold('{text}Código:'), '<b><accent>{accent}Código:</accent></b>');
+  assert.equal(thinking.markdown.theme.bold('x'), '<b>x</b>', 'el razonamiento conserva su negrita');
+  // Cambiar de tema se refleja sin recrear el bloque (se resuelve en cada render).
+  theme = { fg: (role, t) => `[${role}]${t}` };
+  assert.equal(text.markdown.defaultTextStyle.color('Hola'), '[text]Hola');
+  // Un estilo que ya trae el bloque no se pisa.
+  const own = { color: (t) => t };
+  text.markdown.defaultTextStyle = own;
+  inst.updateContent({ content: [{ type: 'text', text: 'Otra' }] }, false);
+  assert.equal(inst.markdownSlots[0].markdown.defaultTextStyle, own);
+ } finally {
+  restore();
+ }
 });
 
 test('HCD-104 thinking render: sin cursiva, jerarquía por tema, guía │ col 1, ancho dinámico y modo documento', () => {

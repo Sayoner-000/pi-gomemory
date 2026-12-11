@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.47.2] - 2026-12-11
+
+### Fixed
+- Herdr sigue cada cambio de `theme` en `~/.pi/agent/settings.json`, hecho desde el selector de Pi, a mano o desde otro proceso, y recibe el tema guardado al iniciar la sesión. También funciona al abrir Pi con `pi`: antes la sincronización solo arrancaba con el lanzador `pi-gomemory`, que exporta `GOMEMORY_CLIENT=pi`.
+- El texto de la respuesta usa el color `text` del tema y la negrita el `accent`, sin franjas con el color por defecto de la terminal o de Herdr.
+- El pie de estado ya no puede terminar Pi al abortar una consulta a git que falló al arrancar. Sin `pid`, el aviso de parada acababa en `kill(0, SIGTERM)` y alcanzaba a todo el grupo de procesos.
+
 ## [v1.47.1] - 2026-12-11
 
 ### Fixed

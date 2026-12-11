@@ -2,7 +2,7 @@
 
 ## Sincronización de temas entre Pi y Herdr
 
-Desde [v1.47.0](releases/v1.47.0.md), el lanzador respeta el tema guardado en Pi. La sincronización con Herdr solo se aplica a las nueve paletas incluidas y se omite si el archivo de configuración no existe, si `auto_switch` está activo o si el TOML no se puede editar con seguridad. Una sesión por SSH no copia la configuración al cliente local. Consulta cómo [aplicar una paleta](usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
+Desde [v1.47.0](releases/v1.47.0.md), el lanzador respeta el tema guardado en Pi. La sincronización con Herdr solo se aplica a las nueve paletas incluidas y se omite si el archivo de configuración no existe, si `auto_switch` está activo o si el TOML no se puede editar con seguridad. Una sesión por SSH no copia la configuración al cliente local. Pi vigila `settings.json` solo mientras está abierto: si cambias el tema con Pi cerrado, Herdr lo recibe al abrir la siguiente sesión (v1.47.2). Consulta cómo [aplicar una paleta](usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
 
 ## Glifos y fuente del emulador
 
