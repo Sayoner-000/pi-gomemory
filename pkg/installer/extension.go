@@ -14,6 +14,7 @@ var tuiResources = []struct{ source, destination string }{
 	{"extensions/gomemory-status.ts", "gomemory-status.ts"},
 	{"extensions/gomemory-splash.ts", "gomemory-splash.ts"},
 	{"extensions/gomemory-banner.ts", "gomemory-banner.ts"},
+	{"extensions/gomemory-herdr-theme.ts", "gomemory-herdr-theme.ts"},
 	{"extensions/gomemory-plan.ts", "gomemory-plan.ts"},
 	{"extensions/gomemory-plan-patterns.json", "gomemory-plan-patterns.json"},
 	{"extensions/gomemory-tasks.ts", "gomemory-tasks.ts"},

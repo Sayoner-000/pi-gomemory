@@ -132,11 +132,11 @@ if [ -f ".gomemory/memories.db" ] && command -v mem &>/dev/null; then
   fi
 fi
 
-# 5. Ejecutar Pi con el tema gomemory
+# 5. Ejecutar Pi respetando el tema guardado por su selector.
 if [ ${#GOMEMORY_ARGS[@]} -gt 0 ]; then
-  exec pi --use-theme "gomemory" "${GOMEMORY_ARGS[@]}" "$@"
+  exec pi "${GOMEMORY_ARGS[@]}" "$@"
 else
-  exec pi --use-theme "gomemory" "$@"
+  exec pi "$@"
 fi
 `
 }

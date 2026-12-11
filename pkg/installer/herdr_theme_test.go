@@ -7,7 +7,37 @@ import (
 	"testing"
 )
 
+func TestHCD115HerdrCustomPreservesUserConfig(t *testing.T) {
+	t.Setenv("HERDR_CONFIG_PATH", "")
+	home := t.TempDir()
+	path := HerdrConfigPath(home)
+	result, err := SyncHerdrThemeSelection(home, "gomemory", true)
+	if err != nil || result.Changed || result.Skipped == "" {
+		t.Fatalf("config ausente: %+v, %v", result, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("no debe crear el archivo: %v", err)
+	}
+	for _, config := range []string{
+		"[theme]\n\"auto_switch\" = true\nlight_name = \"catppuccin-latte\"\n",
+		"[\"theme\".\"custom\"]\naccent = \"#112233\"\n",
+		"values = [\n  [1],\n]\ntheme.custom.accent = \"#112233\"\n",
+		"[theme]\ncustom = { accent = \"#112233\" }\n",
+		"[[theme.custom]]\naccent = \"#112233\"\n",
+	} {
+		if changed, skipped := updateHerdrTheme(config, "gomemory", PalettePresets()[0].Palette, true); changed != config || skipped == "" {
+			t.Fatalf("no debe escribir %q, obtuvo %q (%s)", config, changed, skipped)
+		}
+	}
+	const config = "[theme]\r\nname = \"terminal\"\r\n[theme.custom]\r\naccent = \"#123456\" # pi-gomemory: #abcdef\r\n[theme.custom.dark]\r\ntext = \"#abcdef\"\r\n"
+	data, reason := updateHerdrTheme(config, "gomemory", PalettePresets()[0].Palette, true)
+	if reason != "" || !strings.Contains(data, "accent = \"#123456\"") || !strings.HasSuffix(data, "[theme.custom.dark]\r\ntext = \"#abcdef\"\r\n") || strings.Contains(strings.ReplaceAll(data, "\r\n", ""), "\n") || strings.Contains(data, "panel_bg") {
+		t.Fatalf("edición inesperada: %q (%s)", data, reason)
+	}
+}
+
 func TestHCD114HerdrThemeSync(t *testing.T) {
+	t.Setenv("HERDR_CONFIG_PATH", "")
 	// 1. Mapa de equivalencias entre paletas de Pi y temas integrados de herdr.
 	cases := []struct {
 		piTheme string
