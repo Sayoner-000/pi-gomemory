@@ -273,7 +273,7 @@ Desde v1.47.2, Herdr sigue el campo `theme` de `~/.pi/agent/settings.json` mient
 
 ## Catálogo de skills instaladas
 
-Desde v1.35.0 hay 22 skills embebidas: 21 de gomemory y `gitlab-release`, propia de Pi. `data-intensive-design` añade un método para revisar modelos de datos, compatibilidad entre versiones, concurrencia y copias derivadas.
+Pi embebe 21 skills de gomemory. `gitlab-release` se sincroniza desde `mem skill gitlab-release`, incluso si no se usa otro agente. Con un `mem` anterior que no admita el comando, Pi usa una copia con marca íntegra de gomemory si existe. Si ambas fuentes faltan, no instala un homónimo sin procedencia; `doctor` indica que hay que actualizar `mem`. Una copia ya instalada se conserva hasta que haya una fuente válida.
 
 El instalador copia y sanitiza las skills embebidas en `~/.pi-gomemory/skills/`, junto con enlaces a las skills de los demás agentes. Para los nombres embebidos acepta una copia de `mem` solo si su marca `.gomemory-skill.json`, en la carpeta nominal, es un objeto JSON de hasta 4 KiB: `schema` numérico exactamente 1, `skill` igual al nombre de carpeta y `sha256` de 64 hexadecimales minúsculos coincidente con los bytes actuales de `SKILL.md`. Los campos desconocidos se ignoran. Un `SKILL.md` enlazado se admite; una carpeta de skill enlazada no. Una marca ausente, inválida o de esquema desconocido no acredita procedencia.
 

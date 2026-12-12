@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # HCD-084: instalación real en un HOME temporal. Comprueba que install deja
 # impeccable, frontend-design y playwright-cli (skills.sh, npx real) y
-# gitlab-release (embebida) en ~/.pi-gomemory/skills, y que skills-update
+# gitlab-release desde mem en ~/.pi-gomemory/skills, y que skills-update
 # --if-due no repite dentro de las 24 h. Requiere red, Node.js y npx.
 set -euo pipefail
 
@@ -20,6 +20,14 @@ for t in pi mem codegraph herdr; do
   printf '#!/bin/sh\necho 99.0.0\n' >"$WORK/bin/$t"
   chmod +x "$WORK/bin/$t"
 done
+cat >"$WORK/bin/mem" <<'MEM'
+#!/bin/sh
+if [ "$#" = 2 ] && [ "$1" = skill ] && [ "$2" = gitlab-release ]; then
+  printf '%s\n' '---' 'name: gitlab-release' 'description: Protocolo de prueba' '---' '# Skill de mem'
+else
+  echo 99.0.0
+fi
+MEM
 
 run() {
   env -i HOME="$WORK/home" PATH="$WORK/bin:/usr/bin:/bin" \
@@ -40,10 +48,10 @@ for s in impeccable frontend-design playwright-cli; do
     echo "✓ $s instalada desde skills.sh y enlazada"
   fi
 done
-if [ -f "$REPO/gitlab-release/SKILL.md" ] && [ ! -L "$REPO/gitlab-release" ]; then
-  echo "✓ gitlab-release embebida"
+if run "$WORK/bin/mem" skill gitlab-release | cmp -s - "$REPO/gitlab-release/SKILL.md" && [ ! -L "$REPO/gitlab-release" ]; then
+  echo "✓ gitlab-release sincronizada desde mem"
 else
-  echo "✗ gitlab-release no está embebida"; fail=1
+  echo "✗ gitlab-release difiere de la salida de mem"; fail=1
 fi
 # Sin -a, skills enlazaría en decenas de agentes: solo debe existir ~/.agents.
 extra="$(cd "$WORK/home" && ls -A | grep -v -E '^\.(agents|pi|pi-gomemory|local|npm|gomemory|config|cache)$' || true)"

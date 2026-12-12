@@ -84,7 +84,8 @@ func planHostLinks(home string, owner map[string]string) (map[string]string, []S
 	for _, src := range hostSkillSources {
 		abs := expandHome(src, home)
 		for _, n := range skillNames(abs) {
-			if !externalSkillAllowed(home, n, filepath.Join(abs, n)) {
+			// gitlab-release se carga por su canal verificado, no por nombre.
+			if n == releaseSkillName || !externalSkillAllowed(home, n, filepath.Join(abs, n)) {
 				continue
 			}
 			if w, ok := owner[n]; ok {
@@ -276,7 +277,13 @@ func pruneLegacyPiSkills(dir, home string) error {
 	for _, e := range entries {
 		p := filepath.Join(dir, e.Name())
 		remove := false
-		if e.Type()&os.ModeSymlink != 0 {
+		if e.Name() == releaseSkillName {
+			// La migración no reclama una copia sin marca, aunque coincida.
+			central := filepath.Join(repoDir, releaseSkillName)
+			info, err := os.Lstat(central)
+			remove = err == nil && info.IsDir() && isPristineEmbeddedCopy(central) &&
+				e.IsDir() && isPristineEmbeddedCopy(p) && onlySkillFile(p)
+		} else if e.Type()&os.ModeSymlink != 0 {
 			if target, err := os.Readlink(p); err == nil {
 				for _, src := range hostSkillSources {
 					if isUnder(target, expandHome(src, home)) {

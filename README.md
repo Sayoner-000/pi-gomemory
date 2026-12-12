@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.47.2"><img src="https://img.shields.io/badge/version-1.47.2-blue" alt="Versión 1.47.2"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.47.3"><img src="https://img.shields.io/badge/version-1.47.3-blue" alt="Versión 1.47.3"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -156,7 +156,7 @@ disponibles y pasan a Unicode si faltan; puedes forzarlo con
 |---|---|---|
 | **Memoria persistente** | `gomemory` guarda decisiones, bugs y convenciones y las devuelve en cada sesión | `~/.pi/agent/mcp.json` |
 | **Grafo de código** | `codegraph` responde quién llama a qué y qué rompe un cambio | `~/.pi/agent/mcp.json` |
-| **22 skills embebidas** | Ciclo HCD (`hcd` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva, diseño de datos y `gitlab-release` | `~/.pi-gomemory/skills/` |
+| **21 skills embebidas y `gitlab-release` desde gomemory** | Ciclo HCD (`hcd` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva, diseño de datos y protocolo de publicación | `~/.pi-gomemory/skills/` |
 | **Skills de skills.sh** | `impeccable`, `frontend-design` y `playwright-cli`, instaladas con `npx skills` desde un commit fijado y enlazadas solo si coinciden con esa revisión | `~/.agents/skills/` → `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Carga `mem context` por sesión y exige medir impacto con `codegraph` antes de editar o abrir un HCD | `~/.pi/agent/extensions/gomemory-context.ts` |
 | **Interfaz** | Pie con ruta HCD y actividad del modelo, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
@@ -371,6 +371,8 @@ cambios de configuración.
   `.gomemory-skill.json` válido y hash coincidente; gana la de mayor
   `mem_version` y, sin copia íntegra, la embebida. Ver
   [procedencia embebida](docs/usage.md#procedencia-de-las-skills-embebidas).
+  `gitlab-release` no va embebida: Pi la obtiene de `mem skill gitlab-release`
+  y actualiza solo las copias gestionadas que no se hayan editado.
 - `~/.pi-gomemory/skills` reúne las embebidas, las de
   skills.sh y enlaces a las de otros agentes (`~/.agents/skills`,
   `~/.config/opencode/skills`, `~/.claude/skills`, `~/.codex/skills`,
@@ -459,6 +461,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.47.3](docs/releases/v1.47.3.md): Pi sincroniza `gitlab-release` desde gomemory y conserva las ediciones personales.
 - [v1.47.2](docs/releases/v1.47.2.md): Herdr sigue cada cambio de tema en `settings.json` aunque Pi se abra con `pi`, la respuesta usa `text` y `accent` del tema, y abortar git ya no puede cerrar Pi
 - [v1.47.1](docs/releases/v1.47.1.md): input centrado con media línea de aire, niveles de esfuerzo con los tonos de cada paleta y actividad del modelo separada en el pie
 - [v1.47.0](docs/releases/v1.47.0.md): sincronización de las nueve paletas con Herdr y ruta HCD con actividad del modelo en el pie

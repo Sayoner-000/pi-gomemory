@@ -28,8 +28,7 @@ func TestInstallAllHostSkillsIdempotent(t *testing.T) {
 	opts := sandbox(t)
 	assets := repoAssets(t)
 	t.Chdir(t.TempDir())
-	// gitlab-release es embebida desde HCD-084: se usa una skill que solo
-	// tiene el anfitrión.
+	// Skill propia del anfitrión, fuera del catálogo gestionado.
 	host := filepath.Join(opts.HomeDir, ".claude", "skills", "skill-propia", "SKILL.md")
 	writeFile(t, host, "original")
 	old := time.Now().Add(-time.Hour).Truncate(time.Second)
