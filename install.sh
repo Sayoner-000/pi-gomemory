@@ -62,7 +62,9 @@ if [ -f "./go.mod" ] && grep -q '^module pi-gomemory$' ./go.mod && command -v go
   LOCAL_VERSION="$(git describe --tags --always --dirty 2>/dev/null || echo dev)"
   BUILD_TMP="$(mktemp "${INSTALL_DIR}/.pi-gomemory-setup.XXXXXX")"
   trap 'rm -f "${BUILD_TMP}"' EXIT
-  go build -trimpath -ldflags="-s -w -X main.version=${LOCAL_VERSION}" -o "${BUILD_TMP}" .
+  # buildSource=local, como make build: update y la autoactualización lo
+  # sustituyen por la release oficial (HCD-109, HCD-122).
+  go build -trimpath -ldflags="-s -w -X main.version=${LOCAL_VERSION} -X main.buildSource=local" -o "${BUILD_TMP}" .
   chmod +x "${BUILD_TMP}"
   mv -f "${BUILD_TMP}" "${SETUP_BIN}"
   echo -e "${C_SUCCESS}✓ Binario ${LOCAL_VERSION} compilado en: ${SETUP_BIN}${C_RESET}"
