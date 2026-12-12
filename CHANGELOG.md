@@ -6,6 +6,24 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.48.2] - 2026-12-12
+
+Cierra los siete hallazgos de la auditoría ACR + ADM del 2026-12-12 ([`docs/audits/2026-12-12-acr-adm.md`](docs/audits/2026-12-12-acr-adm.md)).
+
+### Security
+- `render-diff`, `render-context` y `render-mermaid` dejan de enviar a la terminal los caracteres de control que llegan con los datos, como OSC 52 (que escribe en el portapapeles), el borrado de pantalla, CSI en C1 o un `\r` suelto. Ahora se muestran como símbolos visibles (`␛`, `␇`, `␍`, `␡`, y `�` para C1). Solo se conservan los colores que genera la paleta (H-04, HCD-123).
+- `go.mod` fija `toolchain go1.27.5`. Con `go1.27.4`, `govulncheck` encontraba cuatro vulnerabilidades alcanzables de la biblioteca estándar: GO-2026-7052, GO-2026-7051 y GO-2026-7049 en `net/http`, y GO-2026-7038 en `encoding/json` (HCD-126).
+
+### Fixed
+- `pi-gomemory-setup theme` falla si no puede leer `~/.pi-gomemory/ui.json`, en vez de sobrescribirlo. También informa del error si no puede guardar la preferencia, en lugar de mostrar ✓ (H-01, HCD-120).
+- `sync` solo da una herramienta por actualizada si su versión avanzó de verdad. Si no avanzó, la marca como fallida con ⚠ e indica el comando manual (H-02, HCD-121).
+- `install.sh` marca su compilación como `(build local)`, de modo que la autoactualización la sustituye por la release oficial (H-03, HCD-122).
+- `install` y `update` ya no sobrescriben en silencio un `manifest.json` ilegible. Lo mueven a `manifest.json.corrupt-<fecha>`, avisan con ⚠ y escriben uno nuevo. Si no pueden hacer la copia, se detienen (H-05, HCD-124).
+- `doctor` muestra la causa real cuando no puede leer `~/.pi-gomemory/skills` («no se pudo leer <ruta>: <error>»), en lugar de decir que no hay skills instaladas (H-06, HCD-125).
+
+### Added
+- CI en GitHub Actions (`.github/workflows/ci.yml`) en cada PR y en cada push a `main`. Ejecuta `go vet` y `go test -race` en Ubuntu y macOS, y además `govulncheck` y `gitleaks` sobre todo el historial. Las acciones están fijadas por SHA y los permisos son de solo lectura (H-07, HCD-126).
+
 ## [v1.48.1] - 2026-12-12
 
 ### Fixed
