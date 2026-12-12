@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.48.2](releases/v1.48.2.md)
+Cierra los siete hallazgos de la auditoría del 2026-12-12: neutraliza las secuencias de control en diff, `/context` y Mermaid, hace visibles errores que antes se ocultaban, sube el toolchain a `go1.27.5` y añade el primer CI.
+
 [Notas de v1.48.1](releases/v1.48.1.md)
 El wordmark de `mascot` y `block` se traza a partir del logotipo oficial en lugar de Nunito 900, con bordes suavizados según el tema y el texto centrado junto a la mascota.
 
