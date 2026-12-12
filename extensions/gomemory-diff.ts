@@ -8,9 +8,9 @@
 
 import fs from "node:fs";
 import os from "node:os";
-import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { renderWithSetup, themeFingerprint, themePalette } from "./lib/gomemory-render.ts";
+import { uiPrefsPath, writeUiPref } from "./lib/gomemory-ui-prefs.ts";
 
 export { themePalette };
 
@@ -191,10 +191,6 @@ function normalizeToolView(raw: unknown): ToolView | undefined {
 	return v === "compact" || v === "native" ? v : undefined;
 }
 
-function uiPrefsPath(homeDir: string): string {
-	return path.join(homeDir, ".pi-gomemory", "ui.json");
-}
-
 function readUiPrefs(homeDir: string): Record<string, unknown> {
 	try {
 		const parsed = JSON.parse(fs.readFileSync(uiPrefsPath(homeDir), "utf8"));
@@ -213,12 +209,7 @@ export function resolveToolView(opts: { homeDir?: string; env?: NodeJS.ProcessEn
 
 /** Persiste `tool_view` en ~/.pi-gomemory/ui.json conservando las demás claves. */
 export function saveToolView(view: ToolView, homeDir: string = os.homedir()): void {
-	const target = uiPrefsPath(homeDir);
-	const prefs = { ...readUiPrefs(homeDir), tool_view: view };
-	fs.mkdirSync(path.dirname(target), { recursive: true });
-	const tmp = `${target}.${process.pid}.tmp`;
-	fs.writeFileSync(tmp, `${JSON.stringify(prefs, null, 2)}\n`, "utf8");
-	fs.renameSync(tmp, target);
+	writeUiPref(homeDir, "tool_view", view);
 }
 
 let toolViewState: ToolView | undefined;

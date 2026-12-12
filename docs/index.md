@@ -5,7 +5,7 @@ Esta carpeta contiene la documentación técnica de pi-gomemory, el instalador y
 ## Contenido
 
 [Guía del harness pi-gomemory (HTML)](Guia-PI-GOMEMORY-v1.48.html)
-Guía de uso con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher y actualización automática, memoria y grafos, skills, temas y glifos, la interfaz en Pi (incluida la cabecera adaptable con mascota y el wordmark del logotipo), HCD, revisión con Splash, ACR y ADM, una sesión completa y mantenimiento. Se puede imprimir o guardar como PDF. Las ediciones v1.11 a v1.15 y v1.44 se conservan como referencia histórica.
+Guía de uso con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher y actualización automática, memoria y grafos, skills, temas y glifos, la interfaz en Pi (incluida la cabecera adaptable con mascota y el wordmark del logotipo), HCD, revisión con Splash, ACR y ADM, una sesión completa y mantenimiento. Se puede imprimir o guardar como PDF.
 
 [Arquitectura del sistema](architecture.md)
 Detalla el binario autocontenido con `embed.FS`, la integración de los servidores MCP, la retirada de Antigravity y de `/tdd` (HCD-085), la interfaz TUI y la selección, procedencia y sanitización de skills.
@@ -18,6 +18,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
+
+[Notas de v1.48.4](releases/v1.48.4.md)
+Reanuda actualizaciones desatendidas que quedaron incompletas y protege `ui.json` al cambiar la cabecera o la vista de herramientas (HCD-128).
 
 [Notas de v1.48.3](releases/v1.48.3.md)
 Mantenimiento sin cambios de comportamiento: retira código sin usar y evita fallos falsos en los scripts de prueba (HCD-127).

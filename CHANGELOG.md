@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.48.4] - 2026-12-12
+
+### Removed
+- Las seis guías HTML anteriores se retiran de la documentación vigente. Solo queda la [guía actual](docs/Guia-PI-GOMEMORY-v1.48.html).
+
+### Fixed
+- `update --yes` reanuda la instalación sin repetir la descarga cuando el binario oficial ya está actualizado y falta el manifiesto o conserva otra versión (HCD-128).
+- `/header` y `/toolview` conservan las demás preferencias, los permisos y el destino de los enlaces válidos de `ui.json`. Si el archivo no se puede leer o el enlace está roto, lo dejan intacto (HCD-128).
+
 ## [v1.48.3] - 2026-12-12
 
 No cambia ningún comportamiento del instalador ni de Pi. Corrige los avisos de `staticcheck` y `shellcheck` registrados en la adenda de la auditoría del 2026-12-12 ([`docs/audits/2026-12-12-acr-adm.md`](docs/audits/2026-12-12-acr-adm.md)).
