@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, relative, isAbsolute, sep } from "node:path";
+import { join, relative, isAbsolute, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { uiPrefsPath, writeUiPref } from "./lib/gomemory-ui-prefs.ts";
 
 export type HeaderStyle = "mascot" | "block" | "signal" | "minimal";
 export const HEADER_STYLES: readonly HeaderStyle[] = ["mascot", "block", "signal", "minimal"];
@@ -17,10 +18,6 @@ const HEADER_STYLE_META: Record<HeaderStyle, { label: string; description: strin
 export function normalizeHeaderStyle(raw: unknown): HeaderStyle {
 	const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
 	return (HEADER_STYLES as readonly string[]).includes(value) ? (value as HeaderStyle) : "mascot";
-}
-
-function uiPrefsPath(homeDir: string = homedir()): string {
-	return join(homeDir, ".pi-gomemory", "ui.json");
 }
 
 export function readHeaderStyle(
@@ -42,21 +39,7 @@ export function readHeaderStyle(
 
 export function writeHeaderStyle(style: HeaderStyle, homeDir: string = homedir()): HeaderStyle {
 	const normalized = normalizeHeaderStyle(style);
-	const target = uiPrefsPath(homeDir);
-	let current: Record<string, unknown> = {};
-	try {
-		const parsed = JSON.parse(readFileSync(target, "utf8"));
-		if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-			current = { ...parsed };
-		}
-	} catch {
-		// Archivo ausente o vacío: se crea con header_style.
-	}
-	current.header_style = normalized;
-	mkdirSync(dirname(target), { recursive: true });
-	const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-	writeFileSync(tmp, `${JSON.stringify(current, null, 2)}\n`, "utf8");
-	renameSync(tmp, target);
+	writeUiPref(homeDir, "header_style", normalized);
 	return normalized;
 }
 
@@ -692,9 +675,15 @@ export default function (pi: ExtensionAPI) {
   let requestHeaderRender: (() => void) | undefined;
   let restoreSettingsPatch: (() => void) | undefined;
 
-  const applyHeaderStyle = (style: HeaderStyle, persist: boolean) => {
-    activeHeaderStyle = persist ? writeHeaderStyle(style) : normalizeHeaderStyle(style);
+  const applyHeaderStyle = (style: HeaderStyle, ui: ExtensionContext["ui"]) => {
+    try {
+      activeHeaderStyle = writeHeaderStyle(style);
+    } catch {
+      ui?.notify?.("No se pudo guardar la cabecera en ~/.pi-gomemory/ui.json.", "warning");
+      return;
+    }
     requestHeaderRender?.();
+    ui?.notify?.(`Cabecera cambiada a ${style}.`, "info");
   };
 
   pi.registerCommand?.("header", {
@@ -706,8 +695,7 @@ export default function (pi: ExtensionAPI) {
           ctx.ui?.notify?.(`Estilo de cabecera no válido: "${arg}". Usa: ${HEADER_STYLES.join(", ")}.`, "warning");
           return;
         }
-        applyHeaderStyle(arg as HeaderStyle, true);
-        ctx.ui?.notify?.(`Cabecera cambiada a ${arg}.`, "info");
+        applyHeaderStyle(arg as HeaderStyle, ctx.ui);
         return;
       }
       if (typeof ctx.ui?.select !== "function") {
@@ -718,8 +706,7 @@ export default function (pi: ExtensionAPI) {
       const picked = await ctx.ui.select("Estilo de cabecera (pi-gomemory)", choices);
       if (!picked) return;
       const chosen = normalizeHeaderStyle(String(picked).split(" ")[0]);
-      applyHeaderStyle(chosen, true);
-      ctx.ui?.notify?.(`Cabecera cambiada a ${chosen}.`, "info");
+      applyHeaderStyle(chosen, ctx.ui);
     },
   });
 

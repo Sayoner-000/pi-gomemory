@@ -693,18 +693,29 @@ func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d
 	if res.Err != nil {
 		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
 	}
-	if !needsRelease(res) {
+	download := needsRelease(res)
+	if !download {
 		if interactive {
 			fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Abriendo asistente para revisar preferencias y reconciliar...\n", version)
 			flags.FromUpdate = true
 			return installer.InstallAllWithFlags(EmbeddedAssets, opts, flags)
 		}
-		fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Reconciliando herramientas...\n", version)
-		if err := d.sync(); err != nil {
-			return err
+		resume := false
+		if !installer.IsLocalBuild() && res.Latest != "" && version == res.Latest {
+			m, err := installer.ReadManifest(opts.HomeDir)
+			if err != nil {
+				return fmt.Errorf("comprobar el manifiesto antes de reintentar la instalación: %w", err)
+			}
+			resume = m == nil || m.Version != version
 		}
-		fmt.Fprintln(d.out, "==> Revisando las skills externas (skills.sh)...")
-		return d.skills()
+		if !resume {
+			fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Reconciliando herramientas...\n", version)
+			if err := d.sync(); err != nil {
+				return err
+			}
+			fmt.Fprintln(d.out, "==> Revisando las skills externas (skills.sh)...")
+			return d.skills()
+		}
 	}
 	env, err := childInstallEnv(opts.HomeDir)
 	if err != nil {
@@ -720,15 +731,19 @@ func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
 	}
-	from := version
-	if installer.IsLocalBuild() {
-		from += " (build local)"
+	if download {
+		from := version
+		if installer.IsLocalBuild() {
+			from += " (build local)"
+		}
+		fmt.Fprintf(d.out, "==> Actualizando %s → %s (release oficial)...\n", from, res.Latest)
+		if err := d.download(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
+			return err
+		}
+		_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
+	} else {
+		fmt.Fprintf(d.out, "==> Completando la instalación de %s sin volver a descargar...\n", res.Latest)
 	}
-	fmt.Fprintf(d.out, "==> Actualizando %s → %s (release oficial)...\n", from, res.Latest)
-	if err := d.download(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
-		return err
-	}
-	_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
 
 	if err := d.run(exe, installFlagsToArgs(flags), env); err != nil {
 		return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
