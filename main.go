@@ -570,11 +570,6 @@ func installChildCmd(exe string, env []string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// runUpdate reemplaza el binario por la última release verificada y relanza la instalación con él.
-func runUpdate(opts *installer.Options) error {
-	return runUpdateWith(opts, defaultUpdateDeps(opts))
-}
-
 // runUpdateWith es el update desatendido (sin asistente).
 func runUpdateWith(opts *installer.Options, d updateDeps) error {
 	return runUpdateWithFlags(opts, installer.InstallFlags{Yes: true}, d)

@@ -21,7 +21,7 @@ check() {
   local target=$1 expected=$2 buf i
   for ((i=0; i<85; i++)); do
     buf=$(frame "$target") || return 1
-    if printf '%s\n' "$buf" | grep -Eq "$expected"; then return 0; fi
+    if grep -Eq "$expected" <<<"$buf"; then return 0; fi
     sleep 0.1
   done
   printf 'No apareció %s en %s:\n%s\n' "$expected" "$target" "$buf" >&2

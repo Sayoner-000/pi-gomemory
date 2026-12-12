@@ -214,13 +214,6 @@ func childEnv(extra []string) []string {
 	return append(out, extra...)
 }
 
-// runQuiet ejecuta un comando auxiliar y devuelve su salida combinada.
-func runQuiet(timeout time.Duration, name string, args ...string) (string, error) {
-	var buf strings.Builder
-	err := runInstaller(name, args, nil, "", &buf, timeout)
-	return buf.String(), err
-}
-
 // killProcessTree mata al proceso pid y a sus descendientes (HCD-064 / H-05).
 // Se usa cuando el hijo comparte grupo con la terminal (TTY activo) y no se
 // puede aplicar Setpgid.

@@ -181,10 +181,6 @@ func reconcileMCPServers(piAgentDir string, codemodeEnabled, liteEnabled bool) e
 	return applyMCPServers(piAgentDir, present, absent)
 }
 
-func writeMCPServers(piAgentDir string, targetServers map[string]MCPServerDef) error {
-	return applyMCPServers(piAgentDir, targetServers, nil)
-}
-
 func applyMCPServers(piAgentDir string, present map[string]MCPServerDef, absent []string) error {
 	mcpPath, err := configTarget(filepath.Join(piAgentDir, "mcp.json"))
 	if err != nil {

@@ -65,15 +65,6 @@ func isHistoricPin(name, source string) bool {
 	return false
 }
 
-// historicPinnedSources devuelve las fuentes de historicPins.
-func historicPinnedSources() []string {
-	out := make([]string, 0, len(historicPins))
-	for _, h := range historicPins {
-		out = append(out, h.source)
-	}
-	return out
-}
-
 // managedCCKeys son las claves de pi-cc-extensions.json que pi-gomemory
 // impone en cada instalación, no solo cuando faltan: showStartupHeader cede
 // setHeader a gomemory-banner.ts y enableCustomFooter cede setFooter a

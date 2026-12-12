@@ -57,7 +57,12 @@ fi
 extra="$(cd "$WORK/home" && ls -A | grep -v -E '^\.(agents|pi|pi-gomemory|local|npm|gomemory|config|cache)$' || true)"
 if [ -n "$extra" ]; then echo "✗ directorios ajenos creados en HOME: $extra"; fail=1; else echo "✓ sin directorios de otros agentes"; fi
 
-run "$WORK/pi-gomemory-setup" doctor 2>&1 | grep -q "Skills externas.*desde skills.sh" && echo "✓ doctor: Skills externas OK" || { echo "✗ doctor no informa Skills externas OK"; fail=1; }
+# Sin tubería: con pipefail, grep -q podría cortar a doctor (SIGPIPE) y dar un ✗ falso.
+if doctor_out="$(run "$WORK/pi-gomemory-setup" doctor 2>&1)" && grep -q "Skills externas.*desde skills.sh" <<<"$doctor_out"; then
+  echo "✓ doctor: Skills externas OK"
+else
+  echo "✗ doctor no informa Skills externas OK"; fail=1
+fi
 
 # --if-due no repite dentro de las 24 h (la marca la dejó install).
 start=$(date +%s)

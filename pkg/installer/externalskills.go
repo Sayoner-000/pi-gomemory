@@ -85,28 +85,6 @@ func ExternalSkillPresent(home, name string) bool {
 	return err == nil
 }
 
-type skillLockEntry struct {
-	Source          string `json:"source"`
-	SkillFolderHash string `json:"skillFolderHash"`
-}
-
-// skillLockEntries lee fuente y hash de ~/.agents/.skill-lock.json, para saber
-// qué gestiona skills desde la fuente oficial y qué cambió con `skills update`.
-func skillLockEntries(home string) map[string]skillLockEntry {
-	out := map[string]skillLockEntry{}
-	data, err := os.ReadFile(filepath.Join(home, ".agents", ".skill-lock.json"))
-	if err != nil {
-		return out
-	}
-	var lock struct {
-		Skills map[string]skillLockEntry `json:"skills"`
-	}
-	if json.Unmarshal(data, &lock) != nil || lock.Skills == nil {
-		return out
-	}
-	return lock.Skills
-}
-
 // ExternalSkillsResult resume una pasada de UpdateExternalSkills.
 type ExternalSkillsResult struct {
 	Installed []string
