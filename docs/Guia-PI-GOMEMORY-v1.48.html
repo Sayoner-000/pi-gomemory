@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2322e3f7'/%3E%3Cstop offset='.55' stop-color='%232c8ff0'/%3E%3Cstop offset='1' stop-color='%236b56d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M20 1C24 9 38 21 38 31a18 16.5 0 0 1-36 0C2 21 16 9 20 1Z'/%3E%3C/svg%3E">
-<title>Guía del harness pi-gomemory v1.48.0</title>
+<title>Guía del harness pi-gomemory v1.48.1</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -448,12 +448,12 @@
     <h1>Pi, con memoria <span>desde el primer mensaje</span></h1>
     <p class="cover-voice">Guía de uso del harness pi-gomemory. <i>Qué instala, qué cambia en tu máquina y cómo se trabaja con él cada día.</i></p>
     <div class="cover-accent" aria-hidden="true"></div>
-    <p class="subtitle">pi-gomemory es un binario en Go que deja a Pi listo para trabajar: registra la memoria de gomemory y CodeGraph como servidores MCP, reúne 21 skills embebidas y sincroniza <code>gitlab-release</code> desde gomemory, instala 9 paletas sincronizadas con Herdr, las Nerd Fonts y las extensiones de interfaz (con cabecera adaptable de mascota + wordmark Nunito 900), y genera el launcher <code>pi-gomemory</code>, que abre Pi con el contexto del proyecto ya cargado.</p>
+    <p class="subtitle">pi-gomemory es un binario en Go que deja a Pi listo para trabajar: registra la memoria de gomemory y CodeGraph como servidores MCP, reúne 21 skills embebidas y sincroniza <code>gitlab-release</code> desde gomemory, instala 9 paletas sincronizadas con Herdr, las Nerd Fonts y las extensiones de interfaz (con cabecera adaptable de mascota + wordmark del logotipo), y genera el launcher <code>pi-gomemory</code>, que abre Pi con el contexto del proyecto ya cargado.</p>
 
     <div class="cover-route">
       <div class="eco-block"><div class="eco-label">Agente</div><div class="eco-title">Pi</div><div class="eco-ver">pi 1.10.0 · dentro de Herdr</div></div>
       <div class="eco-link" aria-hidden="true"></div>
-      <div class="eco-block main"><div class="eco-label">Harness</div><div class="eco-title">pi-gomemory</div><div class="eco-ver">v1.48.0 · instalador autocontenido</div></div>
+      <div class="eco-block main"><div class="eco-label">Harness</div><div class="eco-title">pi-gomemory</div><div class="eco-ver">v1.48.1 · instalador autocontenido</div></div>
       <div class="eco-link" aria-hidden="true"></div>
       <div class="eco-block"><div class="eco-label">Memoria</div><div class="eco-title">gomemory</div><div class="eco-ver">mem 2.71.2 · HCD</div></div>
       <div class="eco-link" aria-hidden="true"></div>
@@ -466,7 +466,7 @@
       <p><strong>Propósito</strong>Que Pi recuerde decisiones entre sesiones, consulte el grafo antes de leer archivos a ciegas y siga el protocolo HCD sin que lo montes a mano</p>
       <p><strong>Versiones comprobadas</strong>pi-gomemory 1.48.0 · Pi 1.10.0 · gomemory 2.71.2 · CodeGraph 1.6.7</p>
       <p><strong>Plataformas</strong>macOS y Linux, amd64 y arm64</p>
-      <p><strong>Estado</strong>La v1.48.0 incorpora la cabecera adaptable al tema con mascota pixel-art y wordmark Nunito 900 (<code>/header</code> y <code>/settings</code> → <strong>Header style</strong>), sincroniza los 18 tokens de UI de Herdr v0.9.5 y armoniza las paletas <code>claude</code> y <code>emerald</code> sin tonos violetas. Consulta los <a href="known-issues.md">problemas conocidos</a> y las <a href="releases/v1.48.0.md">notas de la entrega</a>.</p>
+      <p><strong>Estado</strong>La v1.48 incorpora la cabecera adaptable al tema con mascota pixel-art y el wordmark trazado del logotipo oficial, con bordes suavizados desde v1.48.1 (<code>/header</code> y <code>/settings</code> → <strong>Header style</strong>), sincroniza los 18 tokens de UI de Herdr v0.9.5 y armoniza las paletas <code>claude</code> y <code>emerald</code> sin tonos violetas. Consulta los <a href="known-issues.md">problemas conocidos</a> y las notas de <a href="releases/v1.48.0.md">v1.48.0</a> y <a href="releases/v1.48.1.md">v1.48.1</a>.</p>
     </div>
   </div>
 </div>
@@ -498,9 +498,9 @@
 
   <section class="edition" aria-label="Esta edición">
     <div><h3>Sobre esta <span>edición</span></h3>
-    <p>Guía de pi-gomemory v1.48.0. Las ediciones v1.11 a v1.15 y v1.44 se conservan como referencia histórica.</p></div>
+    <p>Guía de pi-gomemory v1.48.1. Las ediciones v1.11 a v1.15 y v1.44 se conservan como referencia histórica.</p></div>
     <ul>
-      <li><strong>Cabecera adaptable y Nunito 900.</strong> Mascota pixel-art remapeada al tema + wordmark oficial en medios bloques, con 4 estilos en <code>/settings</code> → <strong>Header style</strong> y <code>/header</code>. Capítulo 9.</li>
+      <li><strong>Cabecera adaptable con el logotipo.</strong> Mascota pixel-art remapeada al tema + wordmark trazado del logotipo oficial en sextantes, con 4 estilos en <code>/settings</code> → <strong>Header style</strong> y <code>/header</code>. Capítulo 9.</li>
       <li><strong>Herdr sincronizado (18 tokens).</strong> Las 9 paletas sincronizan todos los tokens de UI de Herdr v0.9.5 y <code>claude</code>/<code>emerald</code> prescinden de tonos violetas. Capítulo 8.</li>
       <li><strong>Ruta HCD y actividad del modelo.</strong> El pie separa la ruta del carril HCD y el estado del turno; el input queda centrado con bordes de media fila. Capítulo 9.</li>
       <li><strong>Compactación a 200k y <code>/toolview</code>.</strong> Autocompactación tras cada tarea en modelos de 1M, vista compacta para <code>codemode</code>/MCP y razonamiento plegado al arrancar. Capítulo 9.</li>
@@ -523,7 +523,7 @@
     <div class="card"><div class="card-title">Memoria</div><div class="card-body">gomemory guarda decisiones, bugs con su causa raíz y convenciones, y las devuelve al empezar cada sesión.</div></div>
     <div class="card azure"><div class="card-title">Grafo de código</div><div class="card-body">CodeGraph responde quién llama a qué y qué se rompe si cambias algo, sin recorrer carpetas.</div></div>
     <div class="card violet"><div class="card-title">Método</div><div class="card-body">El protocolo HCD, 21 skills embebidas y <code>gitlab-release</code> desde gomemory llevan un cambio de la intención al cierre, con la prueba en rojo antes que en verde.</div></div>
-    <div class="card mint"><div class="card-title">Interfaz</div><div class="card-body">Cabecera adaptable con mascota y Nunito 900, pie con ruta HCD, progreso compacto, autocompactación a 200k y 9 paletas sincronizadas con Herdr.</div></div>
+    <div class="card mint"><div class="card-title">Interfaz</div><div class="card-body">Cabecera adaptable con mascota y el wordmark del logotipo, pie con ruta HCD, progreso compacto, autocompactación a 200k y 9 paletas sincronizadas con Herdr.</div></div>
   </div>
 
   <div class="section-header"><h3>Cómo encaja todo</h3></div>
@@ -595,7 +595,7 @@ make install DEV=1</pre></div>
       <h4>O descarga el binario a mano</h4>
       <p class="why">Para máquinas sin acceso directo a GitHub o cuando prefieres verificar cada paso. Elige el tarball de tu sistema: <code>darwin_arm64</code>, <code>darwin_amd64</code>, <code>linux_amd64</code> o <code>linux_arm64</code>.</p>
       <div class="code"><div class="code-head"><span>bash</span><button class="copy" type="button">Copiar</button></div><pre>shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf pi-gomemory-setup_v1.48.0_darwin_arm64.tar.gz
+tar -xzf pi-gomemory-setup_v1.48.1_darwin_arm64.tar.gz
 mkdir -p ~/.local/bin
 mv pi-gomemory-setup ~/.local/bin/
 pi-gomemory-setup install</pre></div>
@@ -607,7 +607,7 @@ pi-gomemory-setup install</pre></div>
 
   <span class="ok">✓</span> Binario pi                       /Users/usuario/.local/bin/pi
   <span class="ok">✓</span> Binario mem                      /Users/usuario/.local/bin/mem
-  <span class="ok">✓</span> Versión pi-gomemory              v1.48.0 (release oficial) · manifiesto v1.48.0
+  <span class="ok">✓</span> Versión pi-gomemory              v1.48.1 (release oficial) · manifiesto v1.48.1
   <span class="ok">✓</span> Tema gomemory en Pi              ~/.pi/agent/themes/gomemory.json
   <span class="ok">✓</span> Nerd Fonts y glifos              4 fuentes detectadas · glifos=auto
   <span class="ok">✓</span> Modo codemode                    híbrido (codemode on)
@@ -621,7 +621,7 @@ pi-gomemory-setup install</pre></div>
       <p class="why">Desde la carpeta de tu proyecto. Si ahí hay una memoria de gomemory (<code>.gomemory/memories.db</code>), Pi empieza con el contexto del proyecto. Si es la primera vez, ejecuta antes <code>mem init</code>.</p>
       <div class="code"><div class="code-head"><span>bash</span><button class="copy" type="button">Copiar</button></div><pre>cd ~/mi-proyecto
 pi-gomemory</pre></div>
-      <p class="check">el banner muestra la mascota pixel-art adaptada al tema junto al wordmark oficial <code>pi-gomemory</code> en Nunito 900, y el pie muestra la cápsula <code>mem</code>.</p>
+      <p class="check">el banner muestra la mascota pixel-art adaptada al tema junto al wordmark <code>pi-gomemory</code> trazado del logotipo, y el pie muestra la cápsula <code>mem</code>.</p>
     </li>
   </ol>
 
@@ -820,11 +820,11 @@ pi-gomemory-setup fonts status   <span class="c"># muestra las fuentes detectada
 
   <p class="lead">Las extensiones de <code>~/.pi/agent/extensions/</code> pasan los datos a <code>pi-gomemory-setup</code> y reciben texto ya maquetado. Si el binario no responde, cada pieza muestra una versión de texto plano.</p>
 
-  <div class="section-header"><h3>Cabecera adaptable y selector de estilo</h3><p>Mascota pixel-art orgánica y wordmark oficial en Nunito 900</p></div>
-  <p>Desde v1.48.0, la portada de Pi reemplaza la gota ASCII fija por cuatro estilos que se adaptan automáticamente a los colores del tema activo. El estilo predeterminado (<code>mascot</code>) muestra la mascota pixel-art oficial en medios bloques (<code>▀ ▄ █</code>, fondo transparente) con sus 7 colores remapeados al tema y, desde 104 columnas, el wordmark oficial <code>pi-gomemory</code> rasterizado desde <strong>Nunito 900</strong> (<code>pi-</code> en <code>muted</code>, <code>go</code> en degradado <code>accent</code>→<code>border</code> y <code>memory</code> en <code>text</code>).</p>
+  <div class="section-header"><h3>Cabecera adaptable y selector de estilo</h3><p>Mascota pixel-art orgánica y wordmark trazado del logotipo oficial</p></div>
+  <p>Desde v1.48.0, la portada de Pi reemplaza la gota ASCII fija por cuatro estilos que se adaptan automáticamente a los colores del tema activo. El estilo predeterminado (<code>mascot</code>) muestra la mascota pixel-art oficial en medios bloques (<code>▀ ▄ █</code>, fondo transparente) con sus 7 colores remapeados al tema y, desde 107 columnas, el wordmark <code>pi-gomemory</code> centrado en vertical respecto a la mascota (<code>pi-</code> en <code>muted</code>, <code>go</code> en <code>accent</code> y <code>memory</code> en <code>text</code>). Desde v1.48.1 ese wordmark se traza a partir del logotipo oficial, que es una imagen y no Nunito, en sextantes de 79×6, con los bordes fundidos hacia el fondo del tema. Para verlo bien hace falta una terminal que dibuje los sextantes de forma nativa, como Ghostty, kitty o WezTerm.</p>
   <div class="grid g4">
-    <div class="card"><div class="card-title"><code>mascot</code></div><div class="card-body">Mascota pixel-art adaptada al tema + wordmark Nunito 900 (predeterminado).</div></div>
-    <div class="card azure"><div class="card-title"><code>block</code></div><div class="card-body">Wordmark oficial <code>pi-gomemory</code> en Nunito 900 centrado.</div></div>
+    <div class="card"><div class="card-title"><code>mascot</code></div><div class="card-body">Mascota pixel-art adaptada al tema + wordmark del logotipo (predeterminado).</div></div>
+    <div class="card azure"><div class="card-title"><code>block</code></div><div class="card-body">Wordmark <code>pi-gomemory</code> del logotipo oficial, centrado.</div></div>
     <div class="card violet"><div class="card-title"><code>signal</code></div><div class="card-body">Emblema <code>PI ◆ GOMEMORY</code> con barra <code>━┃─</code> y subtítulo.</div></div>
     <div class="card mint"><div class="card-title"><code>minimal</code></div><div class="card-body">Solo la tarjeta compacta de detalles, sin arte superior.</div></div>
   </div>

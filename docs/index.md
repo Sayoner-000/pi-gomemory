@@ -5,7 +5,7 @@ Esta carpeta contiene la documentación técnica de pi-gomemory, el instalador y
 ## Contenido
 
 [Guía del harness pi-gomemory (HTML)](Guia-PI-GOMEMORY-v1.48.html)
-Guía de uso con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher y actualización automática, memoria y grafos, skills, temas y glifos, la interfaz en Pi (incluida la cabecera adaptable con mascota y Nunito 900), HCD, revisión con Splash, ACR y ADM, una sesión completa y mantenimiento. Se puede imprimir o guardar como PDF. Las ediciones v1.11 a v1.15 y v1.44 se conservan como referencia histórica.
+Guía de uso con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher y actualización automática, memoria y grafos, skills, temas y glifos, la interfaz en Pi (incluida la cabecera adaptable con mascota y el wordmark del logotipo), HCD, revisión con Splash, ACR y ADM, una sesión completa y mantenimiento. Se puede imprimir o guardar como PDF. Las ediciones v1.11 a v1.15 y v1.44 se conservan como referencia histórica.
 
 [Arquitectura del sistema](architecture.md)
 Detalla el binario autocontenido con `embed.FS`, la integración de los servidores MCP, la retirada de Antigravity y de `/tdd` (HCD-085), la interfaz TUI y la selección, procedencia y sanitización de skills.
@@ -18,6 +18,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
+
+[Notas de v1.48.1](releases/v1.48.1.md)
+El wordmark de `mascot` y `block` se traza a partir del logotipo oficial en lugar de Nunito 900, con bordes suavizados según el tema y el texto centrado junto a la mascota.
 
 [Notas de v1.48.0](releases/v1.48.0.md)
 Selector de cabecera en `/settings` y `/header` (`mascot`, `block`, `signal`, `minimal`) con la mascota pixel-art orgánica y el wordmark oficial `pi-gomemory` en Nunito 900 (HCD-119), sincronización de los 18 tokens de UI de Herdr v0.9.5 y paletas `claude`/`emerald` sin tonos violetas (HCD-118).

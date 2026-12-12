@@ -262,8 +262,8 @@ Desde v1.38.0, `gomemory-socratica.ts` abre un overlay centrado cuando hace falt
 ### Cabecera y selector de estilo (`/header`, `/settings`)
 Desde v1.48.0 (HCD-119), la portada de Pi reemplaza la gota ASCII fija por cuatro estilos seleccionables que se adaptan automáticamente a los colores del tema activo:
 
-- `mascot` *(predeterminado)*: mascota pixel-art oficial de gomemory en medios bloques (`▀ ▄ █`, 15 filas, fondo transparente) con remapeo dinámico de sus 7 colores RGB al tema activo; desde 104 columnas añade a su derecha el wordmark oficial `pi-gomemory` rasterizado desde **Nunito 900** (`pi-` en `muted`, `go` en degradado `accent`→`border`, `memory` en `text`) y el subtítulo `Harness Continual Development`.
-- `block`: wordmark oficial `pi-gomemory` en Nunito 900 centrado (6 filas × 76 columnas).
+- `mascot` *(predeterminado)*: mascota pixel-art oficial de gomemory en medios bloques (`▀ ▄ █`, 15 filas, fondo transparente) con remapeo dinámico de sus 7 colores RGB al tema activo; desde 107 columnas añade a su derecha, centrados en vertical respecto a la mascota, el wordmark `pi-gomemory` trazado del logotipo oficial (`pi-` en `muted`, `go` en `accent` con degradado hacia un tono más profundo, `memory` en `text`) y el subtítulo `Harness Continual Development`. Desde v1.48.1 el wordmark usa sextantes (U+1FB00–U+1FB3B) con los bordes fundidos hacia el fondo del tema; para verlo bien hace falta una terminal que los dibuje de forma nativa, como Ghostty, kitty o WezTerm.
+- `block`: el mismo wordmark del logotipo, centrado (6 filas × 79 columnas).
 - `signal`: emblema `PI ◆ GOMEMORY` con barra `━┃─` y subtítulo.
 - `minimal`: solo la tarjeta compacta de detalles, sin arte superior.
 
