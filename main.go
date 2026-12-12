@@ -763,6 +763,12 @@ func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
 		}
 		name = strings.ToLower(strings.TrimSpace(arg))
 	}
+	// Leer las preferencias antes de tocar nada: si ui.json es ilegible, se
+	// aborta sin instalar el tema ni sobrescribir el archivo (H-01, HCD-120).
+	prefs, err := installer.ReadUIPrefs(opts.HomeDir)
+	if err != nil {
+		return fmt.Errorf("leer preferencias visuales: %w", err)
+	}
 	if name == "" {
 		if tty := installer.OpenInteractiveTTY(); tty != nil {
 			chosen, err := installer.RunThemePicker(opts, tty, out)
@@ -775,21 +781,19 @@ func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
 				return err
 			}
 			name = chosen
+		} else if prefs.Theme != "" {
+			name = prefs.Theme
 		} else {
-			prefs, err := installer.ReadUIPrefs(opts.HomeDir)
-			if err == nil && prefs.Theme != "" {
-				name = prefs.Theme
-			} else {
-				name = installer.DefaultThemeName
-			}
+			name = installer.DefaultThemeName
 		}
 	}
 	if err := installer.InstallThemeByName(EmbeddedAssets, opts.PiAgentDir, name); err != nil {
 		return err
 	}
-	prefs, _ := installer.ReadUIPrefs(opts.HomeDir)
 	prefs.Theme = name
-	_ = installer.WriteUIPrefs(opts.HomeDir, prefs)
+	if err := installer.WriteUIPrefs(opts.HomeDir, prefs); err != nil {
+		return fmt.Errorf("tema %s instalado en Pi, pero no se guardaron las preferencias visuales: %w", name, err)
+	}
 	fmt.Fprintf(out, "✓ Tema %s instalado y activado en Pi.\n", name)
 	if err := syncThemeToHerdr(opts.HomeDir, name, out); err != nil {
 		fmt.Fprintf(out, "⚠ %v\n", err)
