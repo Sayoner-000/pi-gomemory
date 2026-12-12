@@ -12,6 +12,7 @@ import registerBanner, {
 	normalizeHeaderStyle,
 	readHeaderStyle,
 	renderHeaderArt,
+	sextantChar,
 	renderHeaderDetails,
 	writeHeaderStyle,
 } from "../extensions/gomemory-banner.ts";
@@ -136,7 +137,7 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	const cleanTokens = (line) => strip(line.replace(/<\/?(?:muted|accent|dim|text|b)>/g, ""));
 
 	// Mascota en modo noColor a 60 cols (sin lockup lateral) usa solo medios bloques y espacios;
-	// desde 104 cols incluye el wordmark oficial `pi-gomemory` en Nunito 900 (6 filas) y el subtítulo al lado derecho.
+	// desde 107 cols incluye el wordmark `pi-gomemory` trazado del logotipo oficial en sextantes (79×6) y el subtítulo al lado derecho.
 	const mascotPlain = renderHeaderArt("mascot", 60, true);
 	assert.equal(mascotPlain.length, 15);
 	for (const row of mascotPlain) {
@@ -145,10 +146,22 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	}
 	const mascotWide = renderHeaderArt("mascot", 110, true);
 	assert.equal(mascotWide.length, 15);
-	assert.ok(mascotWide.every(row => row.length <= 110));
-	assert.match(mascotWide[10], /━━━━━━━━━━━━━━\s+Harness Continual Development/);
-	assert.ok(mascotWide[3].trimEnd().endsWith("██"), "fila superior del wordmark Nunito 900 incluye el punto de la i");
-	assert.ok(mascotWide[5].includes("██▀▀██"), "incluye trazos redondeados del wordmark Nunito 900 al lado de la mascota");
+	assert.match(mascotWide[9], /━━━━━━━━━━━━━━\s+Harness Continual Development/);
+	const sextantRe = /[\u{1FB00}-\u{1FB3B}]/u;
+	assert.ok(mascotWide.slice(2, 8).every(row => sextantRe.test(row)), "el wordmark del lockup ocupa las filas 2–7 en sextantes");
+	const lockupWide = renderHeaderArt("mascot", 140, true);
+	const leftGap = Math.min(...lockupWide.filter(r => r.trim()).map(r => r.search(/\S/)));
+	const rightGap = 140 - Math.max(...lockupWide.map(r => Array.from(r).length));
+	assert.ok(Math.abs(leftGap - rightGap) <= 1, "el lockup queda centrado en horizontal");
+	assert.ok(!renderHeaderArt("mascot", 106, true).some(row => sextantRe.test(row)), "por debajo de 107 cols la mascota va sola");
+	assert.ok(mascotWide.every(row => /^[\s▀▄█▌▐━\u{1FB00}-\u{1FB3B}A-Za-z]*$/u.test(row)), "el lockup solo usa bloques, sextantes y el subtítulo");
+	assert.ok(mascotWide.every(row => Array.from(row.trimEnd()).length <= 110));
+	assert.equal(sextantChar(0), " ");
+	assert.equal(sextantChar(63), "█");
+	assert.equal(sextantChar(21), "▌");
+	assert.equal(sextantChar(42), "▐");
+	assert.equal(sextantChar(1), "\u{1FB00}");
+	assert.equal(sextantChar(62), "\u{1FB3B}");
 
 	// Mascota con tema `claude` estricto (como Pi Proxy: lanza si se pide un token en el plano equivocado).
 	const fgTokens = {
@@ -181,7 +194,9 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	assert.equal(mascotClaude.length, 15);
 	const joinedClaude = mascotClaude.join("\n");
 	assert.ok(joinedClaude.includes("38;2;224;122;95m"), "cuerpo y 'go' usan accent de claude");
-	assert.ok(joinedClaude.includes("38;2;217;119;87m"), "contorno usa border de claude");
+	// En claude `border` (#d97757) es tan claro como `accent`: el contorno se deriva oscureciendo accent
+	// para conservar la silueta de mascota-dark.ans.
+	assert.ok(joinedClaude.includes("38;2;134;73;57m"), "contorno de claude es accent oscurecido");
 	assert.ok(joinedClaude.includes("38;2;245;239;230m"), "destello y 'memory' usan text de claude");
 	assert.ok(joinedClaude.includes("38;2;184;173;163m"), "prefijo 'pi-' usa muted de claude");
 	assert.ok(joinedClaude.includes("38;2;26;23;21m"), "ojos usan scrollbarTrack/abismo de claude");
@@ -193,7 +208,7 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	const block = renderHeaderArt("block", 80, false, fakeTheme);
 	assert.equal(block.length, 6);
 	assert.ok(block.some(line => line.includes("<muted>") && line.includes("<accent>") && line.includes("<text>")));
-	assert.ok(block.every(line => cleanTokens(line).length <= 80));
+	assert.ok(block.every(line => Array.from(cleanTokens(line)).length <= 80));
 	const blockClaude = renderHeaderArt("block", 80, false, claudeTheme);
 	assert.equal(blockClaude.length, 6);
 	assert.ok(blockClaude.join("\n").includes("38;2;184;173;163m"), "block usa muted de claude en pi-");
@@ -201,7 +216,9 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	assert.ok(blockClaude.join("\n").includes("38;2;245;239;230m"), "block usa text de claude en memory");
 	const blockPlain = renderHeaderArt("block", 80, true);
 	assert.equal(blockPlain.length, 6);
-	assert.ok(blockPlain.every(row => row.length <= 80 && !/[^\s▀▄█]/.test(row)));
+	assert.ok(blockPlain.every(row => Array.from(row).length <= 80 && /^[\s█▌▐\u{1FB00}-\u{1FB3B}]*$/u.test(row)));
+	assert.ok(blockPlain.some(row => sextantRe.test(row)), "block usa el mismo trazo en sextantes que mascot");
+	assert.deepEqual(renderHeaderArt("block", 78, true).length, 1, "por debajo de 79 cols block cae al wordmark compacto");
 
 	const signal = renderHeaderArt("signal", 80, false, fakeTheme);
 	assert.equal(signal.length, 5);

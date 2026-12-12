@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.48.0"><img src="https://img.shields.io/badge/version-1.48.0-blue" alt="Versión 1.48.0"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.48.1"><img src="https://img.shields.io/badge/version-1.48.1-blue" alt="Versión 1.48.1"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -161,7 +161,7 @@ Unicode si faltan; puedes forzarlo con `PI_GOMEMORY_GLYPHS=nerd` o
 | **21 skills embebidas y `gitlab-release` desde gomemory** | Ciclo HCD (`hcd` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva, diseño de datos y protocolo de publicación | `~/.pi-gomemory/skills/` |
 | **Skills de skills.sh** | `impeccable`, `frontend-design` y `playwright-cli`, instaladas con `npx skills` desde un commit fijado y enlazadas solo si coinciden con esa revisión | `~/.agents/skills/` → `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Carga `mem context` por sesión y exige medir impacto con `codegraph` antes de editar o abrir un HCD | `~/.pi/agent/extensions/gomemory-context.ts` |
-| **Interfaz** | Cabecera adaptable al tema (mascota pixel-art + wordmark Nunito 900, `/header` y `/settings` → **Header style**), pie con ruta HCD y actividad del modelo, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
+| **Interfaz** | Cabecera adaptable al tema (mascota pixel-art + wordmark del logotipo, `/header` y `/settings` → **Header style**), pie con ruta HCD y actividad del modelo, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
 | **Motores TUI en Go** | `render-context`, `render-diff` y `render-mermaid`: las extensiones les pasan JSON por stdin y reciben texto listo para la terminal | binario `pi-gomemory-setup` |
 | **Revisión Splash** | `splash_review` ejecuta una revisión independiente con herramientas de solo lectura; ver [Splash](docs/SPLASH.md) | `~/.pi/agent/extensions/` |
 | **Launcher** | `pi-gomemory` prepara el entorno de Herdr y carga el contexto del proyecto | `~/.local/bin/` |
@@ -361,7 +361,7 @@ cambios de configuración.
 
 - La portada muestra por defecto (`mascot`) la mascota pixel-art oficial de
   gomemory adaptada a los colores del tema activo junto al wordmark oficial
-  `pi-gomemory` en Nunito 900, y debajo la tarjeta con versión, rama Git, ruta
+  `pi-gomemory` trazado del logotipo, y debajo la tarjeta con versión, rama Git, ruta
   y conteos de skills, extensiones y servidores MCP. Puedes cambiar entre
   `mascot`, `block`, `signal` y `minimal` en `/settings` → **Header style** (con
   vista previa en vivo) o con `/header`. `PI_GOMEMORY_HEADER` sobreescribe la
@@ -469,6 +469,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.48.1](docs/releases/v1.48.1.md): wordmark de `mascot` y `block` trazado del logotipo oficial en lugar de Nunito 900, con bordes suavizados según el tema y el texto centrado junto a la mascota.
 - [v1.48.0](docs/releases/v1.48.0.md): selector de cabecera en `/settings` y `/header` con mascota pixel-art orgánica y wordmark oficial Nunito 900 (`HCD-119`), sincronización de los 18 tokens de UI de Herdr v0.9.5 y paletas `claude`/`emerald` sin tonos violetas (`HCD-118`).
 - [v1.47.3](docs/releases/v1.47.3.md): Pi sincroniza `gitlab-release` desde gomemory y conserva las ediciones personales.
 - [v1.47.2](docs/releases/v1.47.2.md): Herdr sigue cada cambio de tema en `settings.json` aunque Pi se abra con `pi`, la respuesta usa `text` y `accent` del tema, y abortar git ya no puede cerrar Pi

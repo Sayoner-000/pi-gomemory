@@ -6,6 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.48.1] - 2026-12-12
+
+### Fixed
+- El wordmark `pi-gomemory` de los estilos `mascot` y `block` ya no usa Nunito 900. Se traza a partir del logotipo oficial (`logo-gomemory_v2.png` del manual de marca), que es una imagen y no corresponde a ninguna fuente. Se rasteriza en sextantes (79 columnas × 6 filas), con `o` circulares, trazo uniforme y `go` algo mayor que `memory`.
+- Los bordes del wordmark se funden con el fondo del tema según la cobertura real del trazo, de modo que las curvas ya no se ven escalonadas y los trazos rectos quedan sólidos.
+- En el estilo `mascot`, el texto queda centrado en vertical respecto al cuerpo de la mascota (aparece desde 107 columnas). El contorno de la mascota se deriva del tema cuando `border` no sirve para marcar la silueta (`claude`, `tokyo`, `catppuccin`, `nord`, `rosepine`).
+
 ## [v1.48.0] - 2026-12-12
 
 ### Added
