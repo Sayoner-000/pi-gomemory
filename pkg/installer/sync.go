@@ -250,7 +250,24 @@ func Sync(opts *Options, so SyncOptions, in io.Reader, out io.Writer) ([]SyncRes
 				r.Action, r.Error = "failed", err.Error()
 				break
 			}
-			r.Action, r.To = "updated", liveVersion(p)
+			// Un actualizador que termina con 0 no prueba nada: la versión
+			// instalada debe haber avanzado respecto a From (H-02, HCD-121).
+			after := liveVersion(p)
+			if !versionAdvanced(r.From, after) {
+				shown := after
+				if shown == "" {
+					shown = "una versión ilegible"
+				}
+				r.Action = "failed"
+				r.Error = fmt.Sprintf("el actualizador terminó pero %s sigue en %s (antes %s)", t.Name, shown, r.From)
+				fmt.Fprintf(out, "%s    ⚠ no se pudo actualizar %s (%s). Actualízalo a mano con: %s, o reinstálalo con: %s%s\n",
+					ColorWarning, t.Name, r.Error, strings.Join(p.Update, " "), t.Manual, ColorReset)
+				if i, ok := byState[t.Name]; ok && after != "" {
+					states[i].Current = after
+				}
+				break
+			}
+			r.Action, r.To = "updated", after
 			fmt.Fprintf(out, "%s    ✓ %s actualizado a %s%s\n", ColorMuted, t.Name, r.To, ColorReset)
 		}
 		results = append(results, r)
@@ -265,6 +282,21 @@ func Sync(opts *Options, so SyncOptions, in io.Reader, out io.Writer) ([]SyncRes
 		fmt.Fprintf(out, "%s    · Los instaladores oficiales pueden añadir su directorio al PATH en el archivo de arranque de tu shell (~/.zshrc, ~/.bashrc).%s\n", ColorMuted, ColorReset)
 	}
 	return results, nil
+}
+
+// versionAdvanced indica si la versión leída tras actualizar avanzó respecto a
+// from: con semver estable debe ser mayor; si no es comparable, basta con que
+// no esté vacía y sea distinta.
+func versionAdvanced(from, after string) bool {
+	if after == "" {
+		return false
+	}
+	_, fromOK := parseSemver(from)
+	_, afterOK := parseSemver(after)
+	if fromOK && afterOK {
+		return IsNewer(after, from)
+	}
+	return after != from
 }
 
 // openTTY abre la terminal para el selector o asistente, o nil si no hay.

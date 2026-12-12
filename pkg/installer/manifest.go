@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 // Manifest registra lo que escribió install para que uninstall pueda
@@ -67,10 +68,26 @@ func WriteManifest(opts *Options, version string) error {
 // las fuentes Nerd instaladas (acumulando las ya registradas en el mismo
 // directorio) y el SHA256 de cada archivo instalado.
 func WriteManifestWithMeta(opts *Options, version, themeName, fontsDir string, installedFonts []string) error {
+	return writeManifestWithMeta(opts, os.Stdout, version, themeName, fontsDir, installedFonts)
+}
+
+// writeManifestWithMeta es WriteManifestWithMeta con la salida de los avisos inyectable.
+func writeManifestWithMeta(opts *Options, out io.Writer, version, themeName, fontsDir string, installedFonts []string) error {
 	if themeName == "" {
 		themeName = DefaultThemeName
 	}
-	prev, _ := ReadManifest(opts.HomeDir)
+	prev, err := ReadManifest(opts.HomeDir)
+	if err != nil {
+		// Un manifiesto ilegible no se sobrescribe en silencio (H-05, HCD-124):
+		// se respalda junto al original y se avisa; si no se puede respaldar,
+		// se aborta para no perder la huella de temas y fuentes anteriores.
+		backup, berr := backupUnreadableManifest(opts.HomeDir)
+		if berr != nil {
+			return fmt.Errorf("manifiesto ilegible (%v) y no se pudo respaldar: %w", err, berr)
+		}
+		fmt.Fprintf(out, "%s    ⚠ manifiesto ilegible (%v); copia en %s y se escribe uno nuevo. Los temas y fuentes que registraba ya no constan como propios.%s\n", ColorWarning, err, backup, ColorReset)
+		prev = nil
+	}
 	m := Manifest{
 		Version: version,
 		BinDir:  opts.LocalBinDir,
@@ -125,6 +142,21 @@ func WriteManifestWithMeta(opts *Options, version, themeName, fontsDir string, i
 		return fmt.Errorf("crear %s: %w", filepath.Dir(path), err)
 	}
 	return writeJSONObject(path, m)
+}
+
+// backupUnreadableManifest mueve manifest.json a manifest.json.corrupt-<marca
+// UTC> en el mismo directorio y devuelve la ruta de la copia. Mueve la entrada
+// tal cual (sin seguir enlaces) y no pisa una copia que ya exista.
+func backupUnreadableManifest(home string) (string, error) {
+	path := ManifestPath(home)
+	backup := path + ".corrupt-" + time.Now().UTC().Format("20060102T150405.000000000Z")
+	if _, err := os.Lstat(backup); err == nil {
+		return "", fmt.Errorf("ya existe %s", backup)
+	}
+	if err := os.Rename(path, backup); err != nil {
+		return "", err
+	}
+	return backup, nil
 }
 
 // ReadManifest lee el manifiesto; devuelve nil sin error si no existe.

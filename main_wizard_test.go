@@ -55,6 +55,66 @@ func TestCLIThemeAndFontsCommands(t *testing.T) {
 	}
 }
 
+// TestThemeCmdRespectsUIPrefsErrors cubre H-01 (HCD-120): `theme` no puede
+// sobrescribir un ui.json ilegible ni anunciar éxito si no guarda las preferencias.
+func TestThemeCmdRespectsUIPrefsErrors(t *testing.T) {
+	t.Setenv("HERDR_CONFIG_PATH", "")
+
+	t.Run("ui.json ilegible no se sobrescribe ni se instala el tema", func(t *testing.T) {
+		home := t.TempDir()
+		opts := &installer.Options{HomeDir: home, PiAgentDir: filepath.Join(home, ".pi", "agent")}
+		prefsPath := installer.UIPrefsPath(home)
+		if err := os.MkdirAll(filepath.Dir(prefsPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		corrupt := []byte("{no es json")
+		if err := os.WriteFile(prefsPath, corrupt, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		var out bytes.Buffer
+		err := runThemeCmd(opts, []string{"nord"}, &out)
+		if err == nil {
+			t.Fatalf("esperaba error con ui.json ilegible; salida: %s", out.String())
+		}
+		if strings.Contains(out.String(), "✓") {
+			t.Fatalf("no debe anunciar éxito: %s", out.String())
+		}
+		got, rerr := os.ReadFile(prefsPath)
+		if rerr != nil || !bytes.Equal(got, corrupt) {
+			t.Fatalf("ui.json debía quedar inalterado; got %q (%v)", got, rerr)
+		}
+		if _, serr := os.Stat(filepath.Join(opts.PiAgentDir, "themes", "nord.json")); serr == nil {
+			t.Fatal("no debía instalar el tema si las preferencias son ilegibles")
+		}
+	})
+
+	t.Run("fallo al guardar ui.json se propaga", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root ignora los permisos de solo lectura")
+		}
+		home := t.TempDir()
+		opts := &installer.Options{HomeDir: home, PiAgentDir: filepath.Join(home, ".pi", "agent")}
+		prefsDir := filepath.Dir(installer.UIPrefsPath(home))
+		if err := os.MkdirAll(prefsDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(prefsDir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(prefsDir, 0o755) })
+
+		var out bytes.Buffer
+		err := runThemeCmd(opts, []string{"nord"}, &out)
+		if err == nil {
+			t.Fatalf("esperaba error al no poder guardar ui.json; salida: %s", out.String())
+		}
+		if strings.Contains(out.String(), "✓") {
+			t.Fatalf("no debe anunciar éxito: %s", out.String())
+		}
+	})
+}
+
 func TestInstallFlagsParsing(t *testing.T) {
 	f, err := installer.ParseInstallFlags([]string{"--yes", "--theme=dracula", "--glyphs=nerd", "--no-fonts"})
 	if err != nil {

@@ -32,6 +32,8 @@ func RenderContext(req ContextRequest, width int, noColor bool) string {
 	if width < 28 {
 		width = 28
 	}
+	// Modelo y categorías llegan del payload: sin caracteres de control (HCD-123).
+	req.Model = sanitizeLine(req.Model)
 	innerW := width - 4
 	window := req.Window
 	if window <= 0 {
@@ -94,7 +96,7 @@ func RenderContext(req ContextRequest, width int, noColor bool) string {
 		}
 		right := fmt.Sprintf("%7s  %5.1f%%", formatCompact(cat.Tokens), catPct)
 		nameMax := maxInt(6, innerW-len(right)-2)
-		left := paint(truncatePlain(cat.Name, nameMax), st.text, noColor)
+		left := paint(truncatePlain(sanitizeLine(cat.Name), nameMax), st.text, noColor)
 		gap := maxInt(1, innerW-visibleWidth(left)-len(right))
 		row(left + strings.Repeat(" ", gap) + paint(right, st.muted, noColor))
 	}

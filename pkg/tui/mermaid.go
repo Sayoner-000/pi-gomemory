@@ -32,6 +32,8 @@ func RenderMermaidWithPalette(src string, width int, noColor bool, pal *Palette)
 	if width < 24 {
 		width = 24
 	}
+	// El código Mermaid no es confiable: sin caracteres de control (HCD-123).
+	src = sanitizeText(src)
 	rawLines := strings.Split(strings.ReplaceAll(strings.TrimSpace(src), "\r\n", "\n"), "\n")
 	if len(rawLines) == 0 || strings.TrimSpace(rawLines[0]) == "" {
 		return framedMermaidSource("mermaid", src, width, st, noColor)
