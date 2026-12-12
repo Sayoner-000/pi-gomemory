@@ -8,8 +8,8 @@ export type HeaderStyle = "mascot" | "block" | "signal" | "minimal";
 export const HEADER_STYLES: readonly HeaderStyle[] = ["mascot", "block", "signal", "minimal"];
 
 const HEADER_STYLE_META: Record<HeaderStyle, { label: string; description: string }> = {
-	mascot: { label: "mascot", description: "Mascota pixel-art oficial + wordmark Nunito 900 adaptados al tema" },
-	block: { label: "block", description: "Wordmark oficial pi-gomemory en Nunito 900 (pi- + go + memory)" },
+	mascot: { label: "mascot", description: "Mascota pixel-art oficial + wordmark del logotipo adaptados al tema" },
+	block: { label: "block", description: "Wordmark pi-gomemory trazado del logotipo oficial (pi- + go + memory)" },
 	signal: { label: "signal", description: "Emblema Operate PI ◆ GOMEMORY con barra ━┃─ de DESIGN.md" },
 	minimal: { label: "minimal", description: "Solo tarjeta compacta sin arte superior" },
 };
@@ -131,12 +131,48 @@ function mixRgb(a: RGBTuple, b: RGBTuple, weightA: number): RGBTuple {
 	];
 }
 
+function relLuminance(rgb: RGBTuple): number {
+	const lin = (v: number) => {
+		const c = v / 255;
+		return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+}
+
+function hueOf(rgb: RGBTuple): number {
+	const [r, g, b] = rgb.map(v => v / 255);
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const d = max - min;
+	if (d === 0) return 0;
+	const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+	return (h * 60 + 360) % 360;
+}
+
+function shadeRgb(rgb: RGBTuple, factor: number): RGBTuple {
+	return [Math.round(rgb[0] * factor), Math.round(rgb[1] * factor), Math.round(rgb[2] * factor)];
+}
+
+// En `mascota-dark.ans` el contorno (`5;111;224`) es un tono del cuerpo con ~1/3 de su
+// luminancia. `border` solo sirve de contorno si conserva esa relación (más oscuro y del
+// mismo matiz); si no (claude, tokyo, catppuccin… tienen `border` tan claro como `accent`),
+// el contorno desaparece y se deriva oscureciendo `accent`.
+function mascotOutline(body: RGBTuple, border: RGBTuple | undefined): RGBTuple {
+	if (border) {
+		const hueGap = Math.abs(hueOf(border) - hueOf(body));
+		const sameHue = Math.min(hueGap, 360 - hueGap) <= 45;
+		if (sameHue && relLuminance(border) <= relLuminance(body) * 0.55) return border;
+	}
+	return shadeRgb(body, 0.6);
+}
+
 function buildMascotColorMap(theme?: HeaderTheme): Record<string, string> | undefined {
 	if (!theme) return undefined;
 	const body = resolveThemeRgb(theme, "accent");
 	if (!body) return undefined;
-	const outline = resolveThemeRgb(theme, "border") ?? body;
-	const gleam = resolveThemeRgb(theme, "text") ?? [234, 253, 254];
+	const outline = mascotOutline(body, resolveThemeRgb(theme, "border"));
+	// Destello: tinte muy claro del cuerpo, como `234;253;254` sobre `109;207;252`.
+	const gleam = mixRgb(resolveThemeRgb(theme, "text") ?? [234, 253, 254], body, 0.8);
 	const eyes = resolveThemeRgb(theme, "scrollbarTrack") ?? [9, 17, 35];
 	const shadow = resolveThemeRgb(theme, "selectedBg", true) ?? [16, 28, 52];
 	const tongue = resolveThemeRgb(theme, "error") ?? [240, 96, 140];
@@ -153,139 +189,141 @@ function buildMascotColorMap(theme?: HeaderTheme): Record<string, string> | unde
 	};
 }
 
-// Wordmark oficial `pi-gomemory` rasterizado desde `Nunito` peso 900 (minúsculas,
-// trazos geométricos redondeados y gruesos, gomemory-manual-de-marca.html) a matriz
-// de 12×76 píxeles (6 filas de medios bloques `▀ ▄ █` con fondo transparente).
-// Roles: `p` = pi- (muted), `g` = go (degradado vertical accent → border), `m` = memory (text).
-const NUNITO_WORDMARK_GRID: readonly string[] = [
-	".......pp...................................................................",
-	".......pp...................................................................",
-	"............................................................................",
-	"ppppp..pp.......ggggg..gggg..mmmm..mmm...mmmm..mmmm..mmm...mmmm..mmmm.mm..mm",
-	"pppppp.pp......gggggg.gggggg.mmmmmmmmmm.mmmmmm.mmmmmmmmmm.mmmmmm.mmmm.mm..mm",
-	"pp..pp.pp.pppp.gg..gg.gg..gg.mm..mm..mm.mm..mm.mm..mm..mm.mm..mm.mm...mmmmmm",
-	"pp..pp.pp.pppp.gg..gg.gg..gg.mm..mm..mm.mmmmmm.mm..mm..mm.mm..mm.mm....mmmm.",
-	"pp..pp.pp......gggggg.gg..gg.mm..mm..mm.mm.....mm..mm..mm.mm..mm.mm....mmmm.",
-	"pppppp.pp.......ggggg..gggg..mm..mm..mm..mmmmm.mm..mm..mm..mmmm..mm.....mm..",
-	"pp.................gg...gg................mmm...............mm..........mm..",
-	"pp.............gggggg..................................................mm...",
-	"pp..............gggg..................................................mm....",
+// Wordmark `pi-gomemory` de `mascot` y `block`, trazado del logotipo real
+// (`logo-gomemory_v2.png` del manual de marca, sección 02). El logotipo es una imagen, no
+// Nunito: sans geométrica monolínea de peso medio, `o` circulares y `go` algo mayor que
+// `memory`. `gomemory` se muestrea tal cual; `p`, `i` y `-` no existen en el logo y se
+// construyen con sus piezas (cuenco de la `o`, trazo de la `r`, remates redondos). Matriz de
+// 18×158 píxeles de sextante (2×3 por celda, U+1FB00–U+1FB3B): 79 columnas × 6 filas.
+// Roles: `p` = pi- (muted), `g` = go (accent → tono profundo), `m` = memory (text).
+const LOGO_WORDMARK_GRID: readonly string[] = [
+	"...............ppp............................................................................................................................................",
+	"...............ppp............................................................................................................................................",
+	"..............................................................................................................................................................",
+	"................................ggggggg.ggg......gggggggg.....................................................................................................",
+	"pppppppppp.....ppp.............gggggggggggg.....ggggggggggg.....mmm.mmmmm..mmmmmm.......mmmmmmm.....mmmmmmmmm..mmmmmm.......mmmmmmm.....mmm.mmmm.mmm.......mm.",
+	"pppppppppppp...ppp............gggg....ggggg....gggg....ggggg....mmmmmmmmmmmmmmmmmmm...mmmmmmmmmm....mmmmmmmmmmmmmmmmmm....mmmmmmmmmmm...mmmmmmmm.mmmm.....mmm.",
+	"pppp.....pppp..ppp...........gggg.......ggg...gggg.......ggg....mmmm...mmmmm...mmmm...mmm.....mmm...mmm....mmmm....mmmm..mmmm.....mmm...mmmm......mmm....mmmm.",
+	"ppp.......ppp..ppp...........ggg........ggg...ggg........ggg....mmm.....mmm.....mmm..mmmm.....mmm...mmm.....mmm.....mmm..mmm.......mmm..mmm........mmm...mmm..",
+	"ppp.......ppp..ppp...pppppp..ggg........ggg...ggg........ggg....mmm.....mmm.....mmm..mmmmmmmmmmmm...mmm.....mmm.....mmm..mmm.......mmm..mmm........mmm..mmm...",
+	"ppp.......ppp..ppp...pppppp..gggg.......ggg...gggg.......ggg....mmm.....mmm.....mmm..mmmm...........mmm.....mmm.....mmm..mmm.......mmm..mmm.........mmm.mmm...",
+	"pppp.....pppp..ppp............gggg....ggggg....gggg....ggggg....mmm.....mmm.....mmm...mmm......m....mmm.....mmm.....mmm..mmmm.....mmm...mmm.........mmmmmm....",
+	"pppppppppppp...ppp.............gggggggggggg.....ggggggggggg.....mmm.....mmm.....mmm...mmmmmmmmmmm...mmm.....mmm.....mmm...mmmmmmmmmmm...mmm..........mmmmm....",
+	"pppppppppp......pp..............ggggggg.ggg......gggggggg.......mmm.....mmm.....mmm.....mmmmmmmm....mmm.....mmm.....mmm.....mmmmmmm.....mmm..........mmmm.....",
+	"ppp.....................................ggg..........................................................................................................mmm......",
+	"ppp...........................ggg......gggg..........................................................................................................mmm......",
+	"ppp...........................gggggggggggg..........................................................................................................mmm.......",
+	"ppp............................gggggggggg..........................................................................................................mmm........",
+	"..............................................................................................................................................................",
 ];
-const NUNITO_WORDMARK_WIDTH = NUNITO_WORDMARK_GRID[0].length;
+const LOGO_WORDMARK_WIDTH = LOGO_WORDMARK_GRID[0].length / 2;
 
-function renderNunitoWordmark(noColor: boolean, theme?: HeaderTheme): string[] {
-	if (noColor) {
-		const plainLines: string[] = [];
-		for (let y = 0; y < NUNITO_WORDMARK_GRID.length; y += 2) {
-			const top = NUNITO_WORDMARK_GRID[y];
-			const bot = NUNITO_WORDMARK_GRID[y + 1] ?? ".".repeat(top.length);
-			let row = "";
-			for (let x = 0; x < top.length; x++) {
-				const t = top[x] !== ".";
-				const b = bot[x] !== ".";
-				row += !t && !b ? " " : t && !b ? "▀" : !t && b ? "▄" : "█";
-			}
-			plainLines.push(row.trimEnd());
-		}
-		return plainLines;
-	}
+// Suavizado: cobertura media del logotipo (0–9) en los subpíxeles encendidos de cada celda,
+// medida sobre la imagen original. Las celdas de borde, donde el trazo solo roza los
+// subpíxeles, se pintan con el color mezclado hacia el fondo del tema, así los escalones de
+// las curvas se funden en lugar de cortar. `.` = celda vacía.
+const LOGO_WORDMARK_ALPHA: readonly string[] = [
+	".......99......................................................................",
+	"879887.99......9799789.9789784..8889878980.58687..968988898..788970.7887195..98",
+	"99..79699.9999895...89.88...99..97.297.2995989989.97.596.695797..98.89...88.691",
+	"999788499.999959899799.8879696..99..99..994876772.96..95..966887996.89....8986.",
+	"98998...9......6699688..39995...87..87..87..7995..93..92..93..8995..68....589..",
+	"99.............698896....................................................499...",
+];
+// Nivel desde el que una celda se considera trazo sólido (cobertura ≥ ~85%) y opacidad mínima
+// de un borde: así los trazos rectos no se rayan y solo se funden los roces de las curvas.
+const LOGO_ALPHA_SOLID = 6;
+const LOGO_ALPHA_FLOOR = 0.5;
 
-	const accentRgb = resolveThemeRgb(theme, "accent");
-	if (theme?.fg && !accentRgb) {
-		const tokenFor = (role: string) => (role === "p" ? "muted" : role === "g" ? "accent" : "text");
-		const mockLines: string[] = [];
-		for (let y = 0; y < NUNITO_WORDMARK_GRID.length; y += 2) {
-			const top = NUNITO_WORDMARK_GRID[y];
-			const bot = NUNITO_WORDMARK_GRID[y + 1] ?? ".".repeat(top.length);
-			let end = top.length;
-			while (end > 0 && top[end - 1] === "." && bot[end - 1] === ".") end--;
-			let row = "";
-			let runToken = "";
-			let runText = "";
-			const flush = () => {
-				if (!runText) return;
-				row += runToken ? theme.fg(runToken, runText) : runText;
-				runText = "";
-			};
-			for (let x = 0; x < end; x++) {
-				const tr = top[x];
-				const br = bot[x];
-				const t = tr !== ".";
-				const b = br !== ".";
-				const ch = !t && !b ? " " : t && !b ? "▀" : !t && b ? "▄" : "█";
-				const tok = t ? tokenFor(tr) : b ? tokenFor(br) : "";
-				if (tok !== runToken) {
-					flush();
-					runToken = tok;
-				}
-				runText += ch;
-			}
-			flush();
-			mockLines.push(row);
-		}
-		return mockLines;
-	}
+// Bits del sextante: 1 sup-izq, 2 sup-der, 4 med-izq, 8 med-der, 16 inf-izq, 32 inf-der.
+// Unicode omite los patrones que ya existen como bloques clásicos (vacío, ▌, ▐, █).
+export function sextantChar(bits: number): string {
+	if (bits <= 0) return " ";
+	if (bits >= 63) return "█";
+	if (bits === 21) return "▌";
+	if (bits === 42) return "▐";
+	const offset = bits < 21 ? 1 : bits < 42 ? 2 : 3;
+	return String.fromCodePoint(0x1fb00 + bits - offset);
+}
 
+function renderSextantWordmark(noColor: boolean, theme?: HeaderTheme): string[] {
+	const grid = LOGO_WORDMARK_GRID;
+	const accentRgb = noColor ? undefined : resolveThemeRgb(theme, "accent");
+	const useTokens = !noColor && !!theme?.fg && !accentRgb;
 	const muted = resolveThemeRgb(theme, "muted") ?? [145, 169, 197];
 	const accent = accentRgb ?? [34, 227, 247];
-	const border = resolveThemeRgb(theme, "border") ?? [44, 143, 240];
 	const text = resolveThemeRgb(theme, "text") ?? [229, 244, 255];
+	// El degradado de `go` baja hacia un tono más profundo del mismo matiz: `border` si lo es
+	// (gomemory), o `accent` oscurecido si `border` es de otro matiz (rosepine) o igual de claro.
+	const rawBorder = resolveThemeRgb(theme, "border") ?? (accentRgb ? undefined : [44, 143, 240]);
+	const deep = mascotOutline(accent, rawBorder);
+	const border = deep === rawBorder ? deep : mixRgb(accent, deep, 0.35);
 	const goMid = mixRgb(accent, border, 0.58);
 	const goBot = mixRgb(accent, border, 0.22);
-	const rgbFor = (role: string, rowY: number): RGBTuple => {
+	// Fondo aproximado del tema (abismo), hacia el que se funden los bordes.
+	const backdrop = resolveThemeRgb(theme, "scrollbarTrack") ?? [9, 17, 35];
+	const lineCount = Math.ceil(grid.length / 3);
+	// Degradado de `go` por línea, proporcional al del grid completo (accent → border).
+	const rgbFor = (role: string, line: number): RGBTuple => {
 		if (role === "p") return muted;
 		if (role === "m") return text;
-		if (rowY <= 4) return accent;
-		if (rowY <= 7) return goMid;
+		if (line * 12 < lineCount * 5) return accent;
+		if (line * 12 < lineCount * 8) return goMid;
 		return goBot;
 	};
-	const fmt = (rgb: RGBTuple) => `${rgb[0]};${rgb[1]};${rgb[2]}`;
+	const tokenFor = (role: string) => (role === "p" ? "muted" : role === "g" ? "accent" : "text");
 
 	const lines: string[] = [];
-	for (let y = 0; y < NUNITO_WORDMARK_GRID.length; y += 2) {
-		const top = NUNITO_WORDMARK_GRID[y];
-		const bot = NUNITO_WORDMARK_GRID[y + 1] ?? ".".repeat(top.length);
-		let end = top.length;
-		while (end > 0 && top[end - 1] === "." && bot[end - 1] === ".") end--;
-		let row = "";
-		let activeSgr = "";
-		for (let x = 0; x < end; x++) {
-			const tr = top[x];
-			const br = bot[x];
-			let ch = " ";
-			let sgr = "";
-			if (tr !== "." && br === ".") {
-				ch = "▀";
-				sgr = `\x1b[38;2;${fmt(rgbFor(tr, y))}m`;
-			} else if (tr === "." && br !== ".") {
-				ch = "▄";
-				sgr = `\x1b[38;2;${fmt(rgbFor(br, y + 1))}m`;
-			} else if (tr !== "." && br !== ".") {
-				const ct = fmt(rgbFor(tr, y));
-				const cb = fmt(rgbFor(br, y + 1));
-				if (ct === cb) {
-					ch = "█";
-					sgr = `\x1b[38;2;${ct}m`;
-				} else {
-					ch = "▀";
-					sgr = `\x1b[38;2;${ct}m\x1b[48;2;${cb}m`;
+	for (let line = 0; line < lineCount; line++) {
+		const cells: Array<{ ch: string; role: string; alpha: string }> = [];
+		for (let cx = 0; cx < LOGO_WORDMARK_WIDTH; cx++) {
+			let bits = 0;
+			const votes: Record<string, number> = {};
+			for (let sy = 0; sy < 3; sy++) {
+				const row = grid[line * 3 + sy] ?? "";
+				for (let sx = 0; sx < 2; sx++) {
+					const role = row[cx * 2 + sx] ?? ".";
+					if (role === ".") continue;
+					bits |= 1 << (sy * 2 + sx);
+					votes[role] = (votes[role] ?? 0) + 1;
 				}
 			}
-			if (sgr !== activeSgr) {
-				if (activeSgr) row += "\x1b[0m";
-				row += sgr;
-				activeSgr = sgr;
-			}
-			row += ch;
+			const role = Object.keys(votes).sort((a, b) => votes[b] - votes[a])[0] ?? "";
+			const level = LOGO_WORDMARK_ALPHA[line]?.[cx] ?? "9";
+			cells.push({ ch: sextantChar(bits), role, alpha: level === "." ? "9" : level });
 		}
-		if (activeSgr) row += "\x1b[0m";
-		lines.push(row);
+		while (cells.length && cells[cells.length - 1].ch === " ") cells.pop();
+		let out = "";
+		let runKey = "";
+		let runText = "";
+		const flush = () => {
+			if (!runText) return;
+			if (noColor || !runKey) out += runText;
+			else if (useTokens) out += theme!.fg(tokenFor(runKey), runText);
+			else {
+				const [role, level] = runKey.split(":");
+				const weight = LOGO_ALPHA_FLOOR + ((1 - LOGO_ALPHA_FLOOR) * Math.min(Number(level), LOGO_ALPHA_SOLID)) / LOGO_ALPHA_SOLID;
+				const rgb = mixRgb(rgbFor(role, line), backdrop, weight);
+				out += `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${runText}\x1b[0m`;
+			}
+			runText = "";
+		};
+		for (const cell of cells) {
+			const key = cell.ch === " " ? "" : useTokens || noColor ? cell.role : `${cell.role}:${cell.alpha}`;
+			if (key !== runKey && cell.ch !== " ") {
+				flush();
+				runKey = key;
+			}
+			runText += cell.ch;
+		}
+		flush();
+		lines.push(out);
 	}
 	return lines;
 }
 
 const MASCOT_LOCKUP_GAP = 3;
-const MASCOT_LOCKUP_WIDTH = MASCOT_WIDTH + MASCOT_LOCKUP_GAP + NUNITO_WORDMARK_WIDTH;
+const MASCOT_LOCKUP_WIDTH = MASCOT_WIDTH + MASCOT_LOCKUP_GAP + LOGO_WORDMARK_WIDTH;
 
 export function renderBanner(width: number, noColor = false, theme?: HeaderTheme): string[] {
 	if (width < 1) return [];
@@ -301,11 +339,13 @@ export function renderBanner(width: number, noColor = false, theme?: HeaderTheme
 	};
 	const rightRows = new Map<number, string>();
 	if (sideBySide) {
-		renderNunitoWordmark(noColor, theme).forEach((row, i) => {
-			rightRows.set(3 + i, row);
+		// Wordmark (filas 2–7) y subtítulo (fila 9) forman un bloque cuyo centro coincide con el
+		// del cuerpo de la mascota (filas 0–11), sin contar la sombra.
+		renderSextantWordmark(noColor, theme).forEach((row, i) => {
+			rightRows.set(2 + i, row);
 		});
 		rightRows.set(
-			10,
+			9,
 			noColor
 				? `━━━━━━━━━━━━━━   ${HCD_TAGLINE}`
 				: fg("accent", "━━━━━━━━━━━━━━", CYAN) + "   " + fg("muted", HCD_TAGLINE, SLATE),
@@ -366,9 +406,9 @@ export function renderHeaderArt(
 	};
 
 	if (normalized === "block") {
-		if (width < NUNITO_WORDMARK_WIDTH) return paintCompactWordmark(width, noColor, theme);
-		const margin = " ".repeat(Math.floor((width - NUNITO_WORDMARK_WIDTH) / 2));
-		return renderNunitoWordmark(noColor, theme).map(row => (margin + row).trimEnd());
+		if (width < LOGO_WORDMARK_WIDTH) return paintCompactWordmark(width, noColor, theme);
+		const margin = " ".repeat(Math.floor((width - LOGO_WORDMARK_WIDTH) / 2));
+		return renderSextantWordmark(noColor, theme).map(row => (margin + row).trimEnd());
 	}
 
 	// signal
