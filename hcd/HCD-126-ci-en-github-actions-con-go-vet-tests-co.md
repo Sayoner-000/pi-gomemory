@@ -57,7 +57,7 @@ Solo `go vet` y `go test` en Ubuntu. Es más rápido, pero no cierra H-07 (falta
 ## Checklist
 - [x] 1. `.github/workflows/ci.yml` cumple la estructura pedida (SHA, permisos, disparadores, matriz y comandos), según el test de `main_hcd126_ci_test.go` → `go test -count=1 -run TestHCD126CIWorkflow .`
 - [x] 2. La versión de gitleaks fijada en `.github/workflows/ci.yml` detecta un token sintético, según `scripts/ci-gitleaks-probe.sh` → `scripts/ci-gitleaks-probe.sh`
-- [ ] 3. El workflow `.github/workflows/ci.yml` corre en verde en GitHub sobre el PR de esta rama → `gh pr checks --watch` del PR
+- [x] 3. El workflow `.github/workflows/ci.yml` corre en verde en GitHub sobre el PR de esta rama → `gh pr checks --watch` del PR
 - [x] 4. `govulncheck` no encuentra vulnerabilidades con el toolchain que fija `go.mod` → `GOTOOLCHAIN=<toolchain de go.mod> govulncheck ./...`
 
 ## Evidencia
@@ -103,6 +103,14 @@ Solo `go vet` y `go test` en Ubuntu. Es más rápido, pero no cierra H-07 (falta
       Use '-show verbose' for more details.
 - 2026-12-12 13:34 -05:00 · tarea 4 · verde · vigente · `GOTOOLCHAIN=$(awk "/^toolchain/{print \$2}" go.mod) /tmp/h07bin/govulncheck ./...` (salida 0)
       No vulnerabilities found.
+- 2026-12-12 13:38 -05:00 · tarea 3 · verde · vigente · `gh pr checks 36` (salida 0)
+      go vet + go test -race (macos-latest)	pass	2m42s	https://github.com/Sayoner-000/pi-gomemory/actions/runs/49010851570/job/150749477112	
+      go vet + go test -race (ubuntu-latest)	pass	2m24s	https://github.com/Sayoner-000/pi-gomemory/actions/runs/49010851570/job/150749477168	
+      govulncheck + gitleaks	pass	53s	https://github.com/Sayoner-000/pi-gomemory/actions/runs/49010851570/job/150749476822	
+- 2026-12-12 13:38 -05:00 · tarea 1 · verde · vigente · `go test -count=1 -run TestHCD126CIWorkflow .` (salida 0)
+      ok  	pi-gomemory	0.374s
+- 2026-12-12 13:38 -05:00 · tarea 2 · verde · vigente · `scripts/ci-gitleaks-probe.sh` (salida 0)
+      ok: github.com/zricethezav/gitleaks/v8@v8.30.1 detecta el token sintético y no marca el repositorio limpio
 
 ## Siguiente
-Escribir el test de estructura y la sonda, ver el rojo, crear el workflow y verificarlo en local y en GitHub.
+Cerrada con aprobación sobre la revisión cd6611665e61.
