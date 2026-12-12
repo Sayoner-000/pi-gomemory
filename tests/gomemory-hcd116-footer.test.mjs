@@ -10,9 +10,11 @@ import test from 'node:test';
 // installed library when testing the renderer outside Pi with Node 22.
 const install = join(homedir(), '.pi', 'agent', 'install');
 const modules = process.env.PI_TEST_NODE_MODULES || join(install, 'releases', readFileSync(join(install, 'current-version'), 'utf8').trim(), 'node_modules');
-const resolvePi = createRequire(join(modules, '..', 'package.json'));
+// Resolve pi-tui once, before registering the hook: since Node 26, require.resolve
+// also goes through registerHooks, so calling it inside the hook recursed forever.
+const piTuiUrl = pathToFileURL(createRequire(join(modules, '..', 'package.json')).resolve('@earendil-works/pi-tui')).href;
 const hooks = registerHooks({ resolve(specifier, context, next) {
-	if (specifier === '@earendil-works/pi-tui') return next(pathToFileURL(resolvePi.resolve(specifier)).href, context);
+	if (specifier === '@earendil-works/pi-tui') return next(piTuiUrl, context);
 	return next(specifier, context);
 }});
 const status = await import('../extensions/gomemory-status.ts');
