@@ -6,6 +6,16 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.48.0] - 2026-12-12
+
+### Added
+- Selector `Header style` integrado en `/settings` (junto a **Theme**, con vista previa en vivo y `Esc` para revertir) y comando `/header [mascot|block|signal|minimal]`, persistido en `~/.pi-gomemory/ui.json` (`header_style`) y sobreescribible con `PI_GOMEMORY_HEADER` (HCD-119).
+- Nueva cabecera por defecto (`mascot`) con la mascota pixel-art oficial de gomemory en medios bloques (`▀ ▄ █`, 15 filas, fondo transparente) cuyos 7 colores RGB se remapean dinámicamente al tema activo, acompañada del wordmark oficial `pi-gomemory` rasterizado desde **Nunito 900** (partición bicolor `pi-` en `muted`, `go` en degradado `accent`→`border` y `memory` en `text`), reutilizado también en el estilo `block` (HCD-119).
+
+### Fixed
+- Sincronización completa de los 18 tokens de UI de Herdr v0.9.5 bajo `[theme.custom]` (`subtext0`, `overlay1`, `overlay0`, `surface0`, `surface1`, `peach` y `surface_dim = Abismo`), sin modificar `panel_bg` ni `[theme].name = "terminal"` (HCD-118).
+- Eliminados los tonos violetas fuera de paleta (`Lila`, `Violeta` y `LilaBg`) en `claude` y `emerald`, reemplazados por tonos cálidos y esmeralda coherentes con contraste WCAG ≥ 4.5:1 (HCD-118).
+
 ## [v1.47.3] - 2026-12-12
 
 ### Fixed
