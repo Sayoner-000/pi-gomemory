@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,14 +15,34 @@ import (
 	"syscall"
 	"time"
 
+	"golang.org/x/term"
+
 	"pi-gomemory/pkg/installer"
+	"pi-gomemory/pkg/tui"
 )
 
 // version se inyecta al compilar con -ldflags "-X main.version=vX.Y.Z".
 var version = "dev"
 
+// buildSource vale "local" en los builds de `make install DEV=1`
+// (-X main.buildSource=local); vacío en las releases oficiales (HCD-109).
+var buildSource = ""
+
+// versionLine es la salida de `version`; con verbose añade el origen del build.
+// Sin opciones no cambia: la leen el banner y el launcher.
+func versionLine(verbose bool) string {
+	if !verbose {
+		return version
+	}
+	if buildSource == "local" {
+		return version + " (build local)"
+	}
+	return version + " (release oficial)"
+}
+
 func main() {
 	installer.Version = version
+	installer.BuildSource = buildSource
 	opts, err := installer.DefaultOptions()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error obteniendo rutas base: %v\n", err)
@@ -29,7 +50,17 @@ func main() {
 	}
 
 	if len(os.Args) < 2 || os.Args[1] == "install" {
-		if err := installer.InstallAll(EmbeddedAssets, opts); err != nil {
+		var installArgs []string
+		if len(os.Args) > 2 {
+			installArgs = os.Args[2:]
+		}
+		flags, err := installer.ParseInstallFlags(installArgs)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s✗ %v%s\n", installer.ColorError, err, installer.ColorReset)
+			os.Exit(2)
+		}
+		flags.FromUpdate = os.Getenv(installer.InstallFromUpdateEnv) == "1"
+		if err := installer.InstallAllWithFlags(EmbeddedAssets, opts, flags); err != nil {
 			fmt.Fprintf(os.Stderr, "\n%s✗ Falló la instalación: %v%s\n", installer.ColorError, err, installer.ColorReset)
 			os.Exit(1)
 		}
@@ -67,12 +98,26 @@ func main() {
 		data, _ := json.MarshalIndent(usage, "", "  ")
 		fmt.Println(string(data))
 		return
-	case "theme":
-		if err := installer.InstallTheme(EmbeddedAssets, opts.PiAgentDir); err != nil {
-			fmt.Fprintf(os.Stderr, "Error instalando tema: %v\n", err)
+	case "theme-sync-herdr":
+		// Internal bridge for the native Pi selector. Pi owns its settings.
+		if len(os.Args) != 3 || !installer.ValidPalette(os.Args[2]) {
+			fmt.Fprintln(os.Stderr, "Paleta no válida para Herdr")
 			os.Exit(1)
 		}
-		fmt.Println("✓ Tema gomemory instalado y activado en Pi.")
+		if err := syncThemeToHerdr(opts.HomeDir, os.Args[2], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	case "theme":
+		if err := runThemeCmd(opts, os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error en theme: %v\n", err)
+			os.Exit(1)
+		}
+	case "fonts":
+		if err := runFontsCmd(opts, os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error en fonts: %v\n", err)
+			os.Exit(1)
+		}
 	case "mcp":
 		if err := installer.InstallMCPServersForOptions(opts); err != nil {
 			fmt.Fprintf(os.Stderr, "Error configurando MCP: %v\n", err)
@@ -122,11 +167,11 @@ func main() {
 			os.Exit(2)
 		}
 	case "plugin":
-		if err := installer.InstallCCExtensions(EmbeddedAssets, opts.PiAgentDir); err != nil {
-			fmt.Fprintf(os.Stderr, "Error configurando pi-cc-extensions: %v\n", err)
+		if err := installer.RetireCCExtensionsPackage(opts.PiAgentDir, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "Error retirando pi-cc-extensions: %v\n", err)
 			os.Exit(1)
 		}
-		fmt.Println("✓ Plugin pi-cc-extensions configurado en Pi.")
+		fmt.Println("✓ Paquete externo pi-cc-extensions retirado (pi-gomemory usa su pie propio).")
 	case "skills", "skills-sync":
 		if code := runSkillsSync(opts, cmd, os.Args[2:], os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
@@ -139,14 +184,32 @@ func main() {
 		if code := installer.RunProfile(opts, os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
 		}
+	case "thinking-default":
+		// HCD-112: el lanzador lo ejecuta antes de abrir Pi para arrancar con Ctrl+T plegado.
+		if err := installer.ApplyThinkingDefault(opts.PiAgentDir); err != nil {
+			fmt.Fprintf(os.Stderr, "Error fijando el razonamiento compacto: %v\n", err)
+			os.Exit(1)
+		}
 	case "harness":
 		if err := installer.InstallHarness(opts.LocalBinDir); err != nil {
 			fmt.Fprintf(os.Stderr, "Error generando harness launcher: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Println("✓ Launcher pi-gomemory instalado.")
+	case "render-context":
+		if code := tui.RunRenderContext(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
+	case "render-diff":
+		if code := tui.RunRenderDiff(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
+	case "render-mermaid":
+		if code := tui.RunRenderMermaid(os.Args[2:], os.Stdin, os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
 	case "version", "-v", "--version":
-		fmt.Println(version)
+		fmt.Println(versionLine(len(os.Args) > 2 && (os.Args[2] == "--verbose" || os.Args[2] == "-V")))
 	case "deps-refresh":
 		installer.RefreshDeps(installer.DefaultDepProbes(version, opts.PiAgentDir),
 			installer.DefaultDepsCachePath(opts.PiAgentDir), time.Now())
@@ -173,6 +236,17 @@ func main() {
 		if code := installer.RunDepsInstall(opts, os.Args[2:], os.Stdout, os.Stderr); code != 0 {
 			os.Exit(code)
 		}
+	case "auto-update":
+		// HCD-109: el launcher lo ejecuta antes de abrir Pi.
+		os.Exit(installer.RunAutoUpdate(installer.DefaultDepProbes(version, opts.PiAgentDir),
+			installer.DefaultDepsCachePath(opts.PiAgentDir), time.Now(), os.Stdout, os.Stderr))
+	case "check-downgrade":
+		// HCD-109: make install lo ejecuta antes de copiar el binario.
+		allow := len(os.Args) > 2 && os.Args[2] == "--allow-downgrade"
+		if err := installer.CheckDowngrade(opts, version, allow); err != nil {
+			fmt.Fprintf(os.Stderr, "%s✗ %v%s\n", installer.ColorError, err, installer.ColorReset)
+			os.Exit(1)
+		}
 	case "check-update":
 		res := installer.CheckUpdate(version, installer.UpdateCheckConfig{
 			CachePath: installer.DefaultUpdateCachePath(opts.PiAgentDir),
@@ -181,7 +255,13 @@ func main() {
 			fmt.Fprintln(os.Stderr, n)
 		}
 	case "update":
-		if err := runUpdate(opts); err != nil {
+		flags, err := installer.ParseInstallFlags(os.Args[2:])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s✗ %v%s\n", installer.ColorError, err, installer.ColorReset)
+			os.Exit(2)
+		}
+		flags.FromUpdate = true
+		if err := runUpdateWithFlags(opts, flags, defaultUpdateDeps(opts)); err != nil {
 			fmt.Fprintf(os.Stderr, "%s✗ Falló la actualización: %v%s\n", installer.ColorError, err, installer.ColorReset)
 			os.Exit(1)
 		}
@@ -318,14 +398,17 @@ func runComponents(opts *installer.Options, args []string, stdout, stderr io.Wri
 func printHelp() {
 	fmt.Printf("%spi-gomemory-setup%s — Instalador de pi-gomemory para Pi Coding Agent\n\n", installer.ColorBrillo, installer.ColorReset)
 	fmt.Println("Uso:")
-	fmt.Println("  pi-gomemory-setup [install]   Instalación completa desde los recursos embebidos")
+	fmt.Println("  pi-gomemory-setup [install] [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]")
+	fmt.Println("                                Instalación completa con asistente visual interactivo (o desatendida con --yes)")
 	fmt.Println("  pi-gomemory-setup anthropic-usage  Límites del plan de Anthropic (sesión y semana) en JSON")
 	fmt.Println("  pi-gomemory-setup codex-usage      Límites del plan de OpenAI Codex (5 horas y semana) en JSON")
-	fmt.Println("  pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, plugins, launcher y otros agentes")
+	fmt.Println("  pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, temas, Nerd Fonts, plugins, launcher y otros agentes")
 	fmt.Println("  pi-gomemory-setup mcp         Registra los servidores MCP (gomemory y codegraph)")
 	fmt.Println("  pi-gomemory-setup codemode <on|off|status>  Activa/desactiva el modo codemode híbrido en Pi y MCP")
-	fmt.Println("  pi-gomemory-setup theme       Instala y activa el tema gomemory en Pi")
-	fmt.Println("  pi-gomemory-setup plugin      Configura pi-cc-extensions")
+	fmt.Println("  pi-gomemory-setup theme [nombre]                      Aplica una paleta en Pi y recarga Herdr si está activo")
+	fmt.Println("  pi-gomemory-setup theme --list                       Lista las nueve paletas de Pi")
+	fmt.Println("  pi-gomemory-setup fonts [install|status] Instala las 4 Nerd Fonts embebidas (JetBrainsMono, FiraCode, MesloLGS, Symbols)")
+	fmt.Println("  pi-gomemory-setup plugin      Retira pi-cc-extensions si lo instaló pi-gomemory (Pi usa el pie y las extensiones propias)")
 	fmt.Println("  pi-gomemory-setup skills      Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills")
 	fmt.Println("  pi-gomemory-setup skills-sync Sincroniza el repositorio central y purga copias legadas")
 	fmt.Println("  pi-gomemory-setup skills-sync --check  Solo comprueba: sale con 10 si hay skills desfasadas (p. ej. tras mem update)")
@@ -338,9 +421,16 @@ func printHelp() {
 	fmt.Println("  pi-gomemory-setup harness     Instala el launcher pi-gomemory en ~/.local/bin")
 	fmt.Println("                                Al arrancar deja la compresión de contexto de mem en max si el proyecto no eligió")
 	fmt.Println("                                otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva")
-	fmt.Println("  pi-gomemory-setup version     Muestra la versión instalada")
+	fmt.Println("  pi-gomemory-setup render-context [--width=N] [--no-color]  Panel de /context a partir de JSON por stdin")
+	fmt.Println("  pi-gomemory-setup render-diff [--mode=auto|split|unified] [--width=N] [--max-lines=N]  Diff de edit/write a partir de JSON por stdin")
+	fmt.Println("  pi-gomemory-setup render-mermaid [--width=N] [--palette=JSON]  Diagrama Mermaid en texto a partir de stdin")
+	fmt.Println("                                Motores de la TUI: los usan las extensiones; aceptan los colores del tema (palette)")
+	fmt.Println("  pi-gomemory-setup version [--verbose]  Muestra la versión instalada (--verbose: release oficial o build local)")
 	fmt.Println("  pi-gomemory-setup check-update  Avisa si hay una release nueva (caché de 24 h)")
-	fmt.Println("  pi-gomemory-setup update      Descarga la última release, verifica SHA256SUMS y reinstala (con sync)")
+	fmt.Println("  pi-gomemory-setup update [--yes] [--no-wizard] [--allow-downgrade] [--theme=<paleta>] [--glyphs=<auto|nerd|unicode>] [--fonts|--no-fonts]")
+	fmt.Println("                                Descarga la última release, verifica SHA256SUMS, reinstala y comprueba binario y manifiesto (--yes para desatendido)")
+	fmt.Println("  pi-gomemory-setup auto-update  Lo ejecuta el launcher: instala sin preguntar las versiones nuevas por su canal oficial")
+	fmt.Println("  pi-gomemory-setup check-downgrade [--allow-downgrade]  Falla si ya hay instalada una versión más nueva (lo usa make install)")
 	fmt.Println("  pi-gomemory-setup sync [--yes] [--json] [--only=a,b | --skip=c]")
 	fmt.Println("                                Instala lo que falta y actualiza lo desactualizado de " + installer.ToolNamesText())
 	fmt.Println("  pi-gomemory-setup components --names | --json  Lista los componentes del meta-harness y su estado")
@@ -416,7 +506,14 @@ type updateDeps struct {
 	executable func() (string, error)
 	apiURL     string
 	baseURL    string
-	run        func(exe string, env []string) error
+	// download sustituye el binario por la release verificada (SHA256SUMS).
+	download func(cfg installer.UpdateConfig) error
+	// run relanza `install` con el binario nuevo y los argumentos dados.
+	run func(exe string, args, env []string) error
+	// installedVersion lee `<exe> version` para comprobar el resultado (HCD-109).
+	installedVersion func(exe string) (string, error)
+	// outdated lista los componentes que siguen desactualizados tras el update.
+	outdated func(latest string) []installer.DepState
 	// sync reconcilia los tool cuando pi-gomemory ya está al día (HCD-076).
 	sync func() error
 	// skills instala o actualiza las skills externas tras sync (HCD-084).
@@ -429,8 +526,24 @@ func defaultUpdateDeps(opts *installer.Options) updateDeps {
 		executable: os.Executable,
 		apiURL:     installer.DefaultReleasesAPI,
 		baseURL:    installer.DefaultReleasesBaseURL,
-		run: func(exe string, env []string) error {
-			return installChildCmd(exe, env).Run()
+		download:   installer.DownloadAndReplace,
+		run: func(exe string, args, env []string) error {
+			return installChildCmd(exe, env, args...).Run()
+		},
+		installedVersion: func(exe string) (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, exe, "version").Output()
+			return strings.TrimSpace(string(out)), err
+		},
+		outdated: func(latest string) []installer.DepState {
+			var out []installer.DepState
+			for _, s := range installer.DepsStatusFor(installer.DefaultDepsCachePath(opts.PiAgentDir), installer.DefaultDepProbes(latest, opts.PiAgentDir)) {
+				if s.Name != "pi-gomemory" {
+					out = append(out, s)
+				}
+			}
+			return out
 		},
 		sync: func() error {
 			if code := installer.RunSync(opts, []string{"--yes"}, os.Stdout, os.Stderr); code != 0 {
@@ -450,8 +563,8 @@ func defaultUpdateDeps(opts *installer.Options) updateDeps {
 
 // installChildCmd es el `install` que relanza update. No hereda la entrada
 // estándar: con `curl | bash` sería el resto del script (HCD-062, C-10).
-func installChildCmd(exe string, env []string) *exec.Cmd {
-	cmd := exec.Command(exe, "install")
+func installChildCmd(exe string, env []string, args ...string) *exec.Cmd {
+	cmd := exec.Command(exe, append([]string{"install"}, args...)...)
 	cmd.Env = append(env, installer.InstallFromUpdateEnv+"=1")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	return cmd
@@ -462,43 +575,58 @@ func runUpdate(opts *installer.Options) error {
 	return runUpdateWith(opts, defaultUpdateDeps(opts))
 }
 
+// runUpdateWith es el update desatendido (sin asistente).
 func runUpdateWith(opts *installer.Options, d updateDeps) error {
-	res := installer.CheckUpdate(version, installer.UpdateCheckConfig{APIURL: d.apiURL, Timeout: 10 * time.Second, Force: true})
-	if res.Err != nil {
-		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
+	return runUpdateWithFlags(opts, installer.InstallFlags{Yes: true}, d)
+}
+
+// needsRelease indica si hay que instalar la release: es más nueva, o el
+// binario en curso es un build local y la release no es más vieja que su
+// versión base (HCD-109: lo instalado viene siempre del canal oficial).
+func needsRelease(res installer.UpdateCheckResult) bool {
+	if res.Newer {
+		return true
 	}
-	if !res.Newer {
-		fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Reconciliando herramientas...\n", version)
-		if err := d.sync(); err != nil {
-			return err
+	if !installer.IsLocalBuild() {
+		return false
+	}
+	base, ok := installer.BaseSemver(version)
+	if !ok {
+		return res.Latest != ""
+	}
+	_, latestOK := installer.BaseSemver(res.Latest)
+	return latestOK && !installer.IsNewer(base, res.Latest)
+}
+
+// verifyUpdate comprueba que el binario y el manifiesto quedaron en latest y
+// muestra el resumen del update (HCD-109).
+func verifyUpdate(opts *installer.Options, d updateDeps, exe, latest string) error {
+	got, err := d.installedVersion(exe)
+	if err != nil || got != latest {
+		return fmt.Errorf("el binario %s quedó en %q y debía ser %s (%v); vuelve a ejecutar pi-gomemory-setup update", exe, got, latest, err)
+	}
+	m, err := installer.ReadManifest(opts.HomeDir)
+	if err != nil || m == nil || m.Version != latest {
+		mv := ""
+		if m != nil {
+			mv = m.Version
 		}
-		// HCD-084: las skills externas se revisan siempre; con una release
-		// nueva lo hace el install relanzado en su paso [6/9].
-		fmt.Fprintln(d.out, "==> Revisando las skills externas (skills.sh)...")
-		return d.skills()
+		return fmt.Errorf("el manifiesto quedó en %q y debía ser %s (%v); vuelve a ejecutar pi-gomemory-setup update", mv, latest, err)
 	}
-	env, err := childInstallEnv(opts.HomeDir)
-	if err != nil {
-		return err
+	fmt.Fprintln(d.out, "\nResumen del update:")
+	fmt.Fprintf(d.out, "  ✓ binario     %s (release oficial) · %s\n", got, exe)
+	fmt.Fprintf(d.out, "  ✓ manifiesto  %s · %s\n", m.Version, installer.ManifestPath(opts.HomeDir))
+	pending := d.outdated(latest)
+	if len(pending) == 0 {
+		fmt.Fprintln(d.out, "  ✓ componentes al día (pi, mem, codegraph, herdr y paquetes fijados)")
 	}
-	// El install relanzado hace un solo sync, sin selector (HCD-076, M3).
-	env = append(env, "PI_GOMEMORY_SYNC_YES=1")
-	exe, err := d.executable()
-	if err != nil {
-		return err
+	for _, p := range pending {
+		how := strings.Join(p.Update, " ")
+		if how == "" {
+			how = p.Manual
+		}
+		fmt.Fprintf(d.out, "  ⚠ %s %s → %s pendiente (%s)\n", p.Name, p.Current, p.Latest, how)
 	}
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
-	}
-	fmt.Fprintf(d.out, "==> Actualizando %s → %s...\n", version, res.Latest)
-	if err := installer.DownloadAndReplace(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
-		return err
-	}
-	_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
-	if err := d.run(exe, env); err != nil {
-		return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
-	}
-	fmt.Fprintf(d.out, "✓ pi-gomemory actualizado a %s.\n", res.Latest)
 	return nil
 }
 
@@ -523,4 +651,203 @@ func childInstallEnv(home string) ([]string, error) {
 		return env, nil
 	}
 	return append(env, "PI_GOMEMORY_BIN_DIR="+m.BinDir), nil
+}
+
+func hasInteractiveTTY() bool {
+	if term.IsTerminal(int(os.Stdout.Fd())) {
+		if f, err := os.Open("/dev/tty"); err == nil {
+			_ = f.Close()
+			return true
+		}
+	}
+	return false
+}
+
+func installFlagsToArgs(f installer.InstallFlags) []string {
+	var args []string
+	if f.Yes {
+		args = append(args, "--yes")
+	}
+	if f.NoWizard {
+		args = append(args, "--no-wizard")
+	}
+	if f.AllowDowngrade {
+		args = append(args, "--allow-downgrade")
+	}
+	if f.Theme != "" {
+		args = append(args, "--theme="+f.Theme)
+	}
+	if f.GlyphStyle != "" {
+		args = append(args, "--glyphs="+f.GlyphStyle)
+	}
+	if f.InstallFonts != nil {
+		if *f.InstallFonts {
+			args = append(args, "--fonts")
+		} else {
+			args = append(args, "--no-fonts")
+		}
+	}
+	return args
+}
+
+// runUpdateWithFlags extiende update con el asistente visual precargado en
+// terminales interactivas (y modo desatendido con --yes o sin TTY).
+func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d updateDeps) error {
+	interactive := !flags.Yes && !flags.NoWizard && os.Getenv("PI_GOMEMORY_SYNC_YES") != "1" && hasInteractiveTTY()
+	res := installer.CheckUpdate(version, installer.UpdateCheckConfig{APIURL: d.apiURL, Timeout: 10 * time.Second, Force: true})
+	if res.Err != nil {
+		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
+	}
+	if !needsRelease(res) {
+		if interactive {
+			fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Abriendo asistente para revisar preferencias y reconciliar...\n", version)
+			flags.FromUpdate = true
+			return installer.InstallAllWithFlags(EmbeddedAssets, opts, flags)
+		}
+		fmt.Fprintf(d.out, "✓ pi-gomemory-setup ya está al día (%s). Reconciliando herramientas...\n", version)
+		if err := d.sync(); err != nil {
+			return err
+		}
+		fmt.Fprintln(d.out, "==> Revisando las skills externas (skills.sh)...")
+		return d.skills()
+	}
+	env, err := childInstallEnv(opts.HomeDir)
+	if err != nil {
+		return err
+	}
+	if !interactive {
+		env = append(env, "PI_GOMEMORY_SYNC_YES=1")
+	}
+	exe, err := d.executable()
+	if err != nil {
+		return err
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	from := version
+	if installer.IsLocalBuild() {
+		from += " (build local)"
+	}
+	fmt.Fprintf(d.out, "==> Actualizando %s → %s (release oficial)...\n", from, res.Latest)
+	if err := d.download(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
+		return err
+	}
+	_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))
+
+	if err := d.run(exe, installFlagsToArgs(flags), env); err != nil {
+		return fmt.Errorf("reinstalar con %s: %w", res.Latest, err)
+	}
+	if err := verifyUpdate(opts, d, exe, res.Latest); err != nil {
+		return err
+	}
+	fmt.Fprintf(d.out, "✓ pi-gomemory actualizado a %s.\n", res.Latest)
+	return nil
+}
+
+func runThemeCmd(opts *installer.Options, args []string, out io.Writer) error {
+	if len(args) == 1 && (args[0] == "--list" || args[0] == "list") {
+		fmt.Fprintln(out, "Paletas de tema disponibles para Pi:")
+		for _, pr := range installer.PalettePresets() {
+			fmt.Fprintf(out, "  %-12s %s\n", pr.Name, pr.Description)
+		}
+		return nil
+	}
+	name := ""
+	for _, arg := range args {
+		if arg == "--sync-herdr" {
+			continue // Alias de la variante de prueba; ahora se sincroniza por defecto.
+		}
+		if name != "" || !installer.ValidPalette(arg) {
+			return fmt.Errorf("argumento de tema no válido %q (usa `pi-gomemory-setup theme [nombre]` o `theme --list`)", arg)
+		}
+		name = strings.ToLower(strings.TrimSpace(arg))
+	}
+	if name == "" {
+		if tty := installer.OpenInteractiveTTY(); tty != nil {
+			chosen, err := installer.RunThemePicker(opts, tty, out)
+			_ = tty.Close()
+			if err != nil {
+				if errors.Is(err, installer.ErrWizardCancelled) {
+					fmt.Fprintf(out, "\n%s○ Selección de tema cancelada. No se ha modificado ningún archivo.%s\n", installer.ColorWarning, installer.ColorReset)
+					return nil
+				}
+				return err
+			}
+			name = chosen
+		} else {
+			prefs, err := installer.ReadUIPrefs(opts.HomeDir)
+			if err == nil && prefs.Theme != "" {
+				name = prefs.Theme
+			} else {
+				name = installer.DefaultThemeName
+			}
+		}
+	}
+	if err := installer.InstallThemeByName(EmbeddedAssets, opts.PiAgentDir, name); err != nil {
+		return err
+	}
+	prefs, _ := installer.ReadUIPrefs(opts.HomeDir)
+	prefs.Theme = name
+	_ = installer.WriteUIPrefs(opts.HomeDir, prefs)
+	fmt.Fprintf(out, "✓ Tema %s instalado y activado en Pi.\n", name)
+	if err := syncThemeToHerdr(opts.HomeDir, name, out); err != nil {
+		fmt.Fprintf(out, "⚠ %v\n", err)
+	}
+	return nil
+}
+
+func syncThemeToHerdr(homeDir, name string, out io.Writer) error {
+	result, err := installer.SyncHerdrThemeSelection(homeDir, name, true)
+	if err != nil {
+		return fmt.Errorf("no se pudo guardar el tema de Herdr: %w", err)
+	}
+	if result.Skipped != "" {
+		fmt.Fprintf(out, "○ Herdr (%s): %s.\n", result.Path, result.Skipped)
+		return nil
+	}
+	// Aunque el archivo no cambie, el cliente puede seguir usando una
+	// configuración anterior (por ejemplo, tras una recarga fallida).
+	reloaded, err := installer.ReloadHerdrTheme(context.Background())
+	switch {
+	case err != nil:
+		return fmt.Errorf("tema %s guardado para Herdr (%s), pero no se pudo confirmar la recarga: %w", name, result.Path, err)
+	case reloaded:
+		fmt.Fprintf(out, "✓ Herdr recargó la configuración del tema %s.\n", name)
+	case result.Changed:
+		fmt.Fprintf(out, "✓ Tema %s guardado para Herdr (%s).\n", name, result.Path)
+	default:
+		fmt.Fprintf(out, "○ Herdr: sin cambios para %s (%s).\n", name, result.Path)
+	}
+	return nil
+}
+
+func runFontsCmd(opts *installer.Options, args []string, out io.Writer) error {
+	sub := "install"
+	if len(args) > 0 {
+		sub = args[0]
+	}
+	switch sub {
+	case "status":
+		found := installer.DetectInstalledNerdFonts()
+		if len(found) == 0 {
+			fmt.Fprintln(out, "○ Sin Nerd Fonts detectadas. Ejecuta `pi-gomemory-setup fonts` para instalar las 4 embebidas.")
+			return nil
+		}
+		fmt.Fprintf(out, "✓ %d Nerd Font(s) detectadas en el sistema.\n", len(found))
+		return nil
+	case "install":
+		res, err := installer.InstallBundledFontsForHome(context.Background(), opts.HomeDir)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "✓ Nerd Fonts en %s (%d instaladas, %d ya presentes: JetBrainsMono, FiraCode, MesloLGS, Symbols).\n",
+			res.Dir, len(res.Installed), len(res.AlreadyPresent))
+		if res.CacheRefreshed {
+			fmt.Fprintln(out, "  · Caché de fuentes (fc-cache) actualizada.")
+		}
+		return nil
+	default:
+		return fmt.Errorf("subcomando desconocido para fonts: %q (usa: install | status)", sub)
+	}
 }

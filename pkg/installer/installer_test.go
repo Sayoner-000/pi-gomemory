@@ -163,18 +163,10 @@ func TestInstallAllUsesEmbeddedAssetsAndLeavesCwdClean(t *testing.T) {
 		t.Error("el tema instalado difiere del embebido")
 	}
 
-	var cc map[string]any
-	if err := json.Unmarshal([]byte(readFile(t, ccPath)), &cc); err != nil {
-		t.Fatal(err)
-	}
-	if cc["diffViewMode"] != "split" || cc["miClave"] != true {
-		t.Errorf("se pisaron claves propias de pi-cc-extensions: %v", cc)
-	}
-	if cc["showStartupHeader"] != false {
-		t.Error("showStartupHeader activo: el header de pi-cc-extensions tapa el banner de gomemory")
-	}
-	if cc["stickyUserMessage"] != true {
-		t.Error("no se añadieron los valores por defecto embebidos")
+	// HCD-097 (Q3): InstallAll retira pi-cc-extensions.json cuando no queda una
+	// fuente manual de pi-cc-extensions en settings.json.
+	if _, err := os.Stat(ccPath); !os.IsNotExist(err) {
+		t.Errorf("pi-cc-extensions.json debía retirarse tras InstallAll (HCD-097): %v", err)
 	}
 
 	if info, err := os.Stat(filepath.Join(opts.LocalBinDir, "pi-gomemory")); err != nil || info.Mode()&0111 == 0 {

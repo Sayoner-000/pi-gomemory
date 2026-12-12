@@ -3,6 +3,14 @@ import { join, relative, isAbsolute, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
+type GlyphSet = { mode: "nerd" | "unicode"; branch: string; folder: string };
+let activeBannerGlyphs: GlyphSet | undefined;
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeBannerGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
+
 // One glyph per terminal column. Colors are stored left to right for visible glyphs.
 const artwork = [
   ["                                                        .--.", "2b4e80286ca2286ea42c548a"],
@@ -114,7 +122,7 @@ const CYAN = "1;38;2;34;227;247";
 const CYAN_BADGE = "1;38;2;6;19;40;48;2;34;227;247";
 const TEXT = "38;2;229;244;255";
 const SLATE = "38;2;145;169;197";
-const EDGE = "38;2;83;100;126";
+const EDGE = "38;2;99;120;151";
 const VERSION_STATUS_KEY = "gomemory-version";
 
 function ink(text: string, style: string, noColor: boolean): string {
@@ -128,13 +136,20 @@ type HeaderDetails = {
   skills?: number;
   extensions?: number;
   mcp?: number;
+  glyphs?: GlyphSet;
 };
 type HeaderLayout = {
   visibleWidth(text: string): number;
   truncateToWidth(text: string, width: number, ellipsis?: string): string;
 };
+/** Tema activo de Pi (HCD-101): si llega, la tarjeta usa sus tokens en vez de la paleta fija. */
+type HeaderTheme = {
+  fg(token: string, text: string): string;
+  bold(text: string): string;
+  inverse?(text: string): string;
+};
 
-export function renderHeaderDetails(width: number, noColor: boolean, details: HeaderDetails, layout?: HeaderLayout): string[] {
+export function renderHeaderDetails(width: number, noColor: boolean, details: HeaderDetails, layout?: HeaderLayout, theme?: HeaderTheme): string[] {
   if (width < 1) return [];
   // On very narrow terminals give the four border/padding cells back to the content.
   const panel = Math.min(width, 70);
@@ -147,9 +162,17 @@ export function renderHeaderDetails(width: number, noColor: boolean, details: He
     const cells = Array.from(text);
     return cells.length <= max ? text : cells.slice(0, max - 1).join("") + "…";
   });
-  const muted = (text: string) => ink(text, SLATE, !color);
+  const themed = color && typeof theme?.fg === "function" ? theme : undefined;
+  const paint = (text: string, token: string, fallback: string) => (themed ? themed.fg(token, text) : ink(text, fallback, !color));
+  const muted = (text: string) => paint(text, "muted", SLATE);
+  const plain = (text: string) => paint(text, "text", TEXT);
+  const strong = (text: string) => (themed ? themed.bold(themed.fg("text", text)) : ink(text, `1;${TEXT}`, !color));
+  const badge = themed
+    ? (themed.inverse ? themed.inverse(themed.bold(themed.fg("accent", " HCD "))) : themed.bold(themed.fg("accent", " HCD ")))
+    : ink(" HCD ", CYAN_BADGE, !color);
+  const brand = themed ? themed.bold(themed.fg("accent", "pi-gomemory")) : ink("pi-gomemory", CYAN, !color);
   const padTo = (text: string, target: number) => text + " ".repeat(Math.max(0, target - measure(text)));
-  const title = ink(" HCD ", CYAN_BADGE, !color) + " " + ink("pi-gomemory", CYAN, !color);
+  const title = badge + " " + brand;
   const identity = title + (details.version ? ` ${muted(clean(details.version))}` : "");
   const heading = [identity, muted(HCD_TAGLINE)].map(text => {
     const fitted = clip(text, column, "…");
@@ -160,10 +183,12 @@ export function renderHeaderDetails(width: number, noColor: boolean, details: He
   const field = (name: string, value: string) => {
     const key = muted(`${name}:`);
     const aligned = column >= 22 ? padTo(key, 11) : key + " ";
-    return aligned + ink(clean(value), TEXT, !color);
+    return aligned + plain(clean(value));
   };
-  const workspace = [field("Rama Git", details.branch), field("Ruta", details.path)];
-  const metric = (name: string, value?: number) => `${muted(`${name}:`)} ${ink(String(value ?? "—"), `1;${TEXT}`, !color)}`;
+  const branchPrefix = details.glyphs?.mode === "nerd" ? details.glyphs.branch : "";
+  const folderPrefix = details.glyphs?.mode === "nerd" ? details.glyphs.folder : "";
+  const workspace = [field("Rama Git", branchPrefix + details.branch), field("Ruta", folderPrefix + details.path)];
+  const metric = (name: string, value?: number) => `${muted(`${name}:`)} ${strong(String(value ?? "—"))}`;
   const metrics = [metric("Skills", details.skills), metric("Extensiones", details.extensions), metric("MCP", details.mcp)];
   const cell = Math.floor(column / metrics.length);
   const resourceRow = metrics.every((text, i) => measure(text) <= (i === 2 ? column - cell * 2 : cell - 2))
@@ -171,7 +196,7 @@ export function renderHeaderDetails(width: number, noColor: boolean, details: He
     : measure(metrics.join("  ")) <= column ? [metrics.join("  ")] : metrics;
 
   if (!framed) return [...heading, ...workspace, ...resourceRow].map(row => margin + clip(row, column, "…"));
-  const border = (text: string) => ink(text, EDGE, !color);
+  const border = (text: string) => paint(text, "dim", EDGE);
   const edge = (left: string, right: string) => margin + border(left + "─".repeat(panel - 2) + right);
   const line = (row: string) => margin + border("│") + " " + padTo(clip(row, column, "…"), column) + " " + border("│");
   const divider = edge("├", "┤");
@@ -281,7 +306,7 @@ export default function (pi: ExtensionAPI) {
       : undefined;
     ctx.ui.setStatus(VERSION_STATUS_KEY, gomemory ? `gomemory ${clean(gomemory)}` : undefined);
     const path = displayPath(cwd);
-    mountWithInventory(host?.InteractiveMode?.prototype, f => ctx.ui.setHeader(f), loader => {
+    mountWithInventory(host?.InteractiveMode?.prototype, f => ctx.ui.setHeader(f), (loader, _tui, theme) => {
       let mcp: number | undefined;
       return {
         render: (width: number) => {
@@ -303,7 +328,8 @@ export default function (pi: ExtensionAPI) {
             ...renderBanner(width, noColor),
             ...renderHeaderDetails(width, noColor, {
               version, branch, path, skills, extensions: visibleExtensions, mcp,
-            }, layout),
+              glyphs: noColor ? undefined : activeBannerGlyphs,
+            }, layout, theme as HeaderTheme | undefined),
           ];
         },
         invalidate() {},

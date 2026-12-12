@@ -15,9 +15,49 @@ import { join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { contextOverlays } from "./lib/gomemory-render.ts";
+
+type SidebarGlyphs = { mode: "nerd" | "unicode"; mcpActive: string };
+let activeSidebarGlyphs: SidebarGlyphs = { mode: "unicode", mcpActive: "●" };
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeSidebarGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
 
 const EXTENSION_NAME = "gomemory-sidebar";
+/**
+ * Ancho del panel flotante (overlay arriba a la derecha, como v1.41.0). La columna
+ * acoplada de HCD-106 se retiró a petición de la persona: el chat usa todo el ancho.
+ */
 const OVERLAY_WIDTH = 36;
+
+/**
+ * Capa del sidebar entre overlays. pi-tui no tiene zIndex: compone los overlays
+ * ordenados por `focusOrder` (el último abierto o enfocado queda arriba) y
+ * consulta `options.visible` antes de ordenar. Desde ahí se recoloca el sidebar:
+ * por encima de los overlays no modales (nonCapturing) y por debajo de los
+ * modales (sin nonCapturing: Socrática, /context, selectores), que piden
+ * respuesta y deben verse completos. No toca el foco ni el teclado.
+ */
+export function raiseSidebarLayer(tui: any, component: unknown): void {
+	const stack: any[] = Array.isArray(tui?.overlayStack) ? tui.overlayStack : [];
+	const self = stack.find((e) => e?.component === component);
+	if (!self) return;
+	let maxOther = -Infinity;
+	let minModal = Infinity;
+	for (const e of stack) {
+		if (e === self || e?.hidden || typeof e?.focusOrder !== "number") continue;
+		if (e.options?.nonCapturing) maxOther = Math.max(maxOther, e.focusOrder);
+		else minModal = Math.min(minModal, e.focusOrder);
+	}
+	if (minModal !== Infinity) {
+		// Justo debajo del primer modal: encima de todo lo que hay por debajo de él.
+		self.focusOrder = minModal - 0.5;
+	} else if (maxOther !== -Infinity && self.focusOrder <= maxOther) {
+		self.focusOrder = maxOther + 0.5;
+	}
+}
 
 /**
  * Estado compartido entre extensiones (otro módulo, mismo globalThis): el sidebar
@@ -182,20 +222,6 @@ export interface SidebarState {
 	codexQuotaError?: string;
 }
 
-export function formatNumber(n: number): string {
-	return n.toLocaleString("en-US");
-}
-
-export function formatPercent(used: number, total: number): string {
-	if (total <= 0) return "0% used";
-	const pct = Math.min(100, Math.max(0, Math.round((used / total) * 100)));
-	return `${pct}% used`;
-}
-
-export function formatCost(cost: number): string {
-	return `$${cost.toFixed(2)} spent`;
-}
-
 export function formatProgressBar(remFraction: number, width = 10): string {
 	const filled = Math.max(0, Math.min(width, Math.round(remFraction * width)));
 	return `${"█".repeat(filled)}${"░".repeat(width - filled)}`;
@@ -266,100 +292,100 @@ export function collectContextMetrics(ctx: any): { tokens: number; contextLimit:
 	return { tokens: activeTokens, contextLimit, cost };
 }
 
+/** Color semántico de un medidor según el porcentaje consumido. */
+function usageColor(usedPct: number): "success" | "warning" | "error" {
+	return usedPct >= 80 ? "error" : usedPct >= 50 ? "warning" : "success";
+}
+
+/** Une un bloque izquierdo y otro derecho en `width` columnas, con el derecho alineado al borde. */
+function spread(left: string, right: string, width: number): string {
+	const gap = Math.max(1, width - visibleWidth(left) - visibleWidth(right));
+	return left + " ".repeat(gap) + right;
+}
+
 /**
  * Modo minimizado: una sola fila con el uso de contexto y el indicador [+] para restaurar.
  */
 export function renderSidebarMinimized(state: SidebarState, width: number, theme: Theme): string[] {
-	const innerW = Math.max(10, width);
+	// Estilo v1.41.0: una fila entre corchetes del color `border`.
+	const totalW = Math.max(10, width);
+	const innerW = Math.max(1, totalW - 2);
 	const border = (c: string) => theme.fg("border", c);
 	const pct = state.contextLimit > 0 ? Math.round((state.tokens / state.contextLimit) * 100) : 0;
-	const left = ` HCD · ${formatCompactNumber(state.tokens)} (${pct}%) $${state.cost.toFixed(2)}`;
-	const right = `[+] (/sidebar min) `;
-	const leftLen = visibleWidth(left);
-	const rightLen = visibleWidth(right);
-	const space = Math.max(1, innerW - leftLen - rightLen - 2);
-	const content = theme.fg("accent", left) + " ".repeat(space) + theme.fg("dim", right);
-	const row = border("[") + content + border("]");
-	return [truncateToWidth(row, innerW, "…", true)];
+	const left =
+		" " +
+		theme.style("HCD", { fg: "success", bold: true }) +
+		theme.fg("muted", " · ") +
+		theme.fg("accent", `${formatCompactNumber(state.tokens)} (${pct}%)`) +
+		theme.fg("muted", ` · $${state.cost.toFixed(2)}`);
+	const row = spread(left, theme.fg("muted", "[+] "), innerW);
+	return [border("[") + truncateToWidth(row, innerW, "…", true) + border("]")];
 }
 
 /**
- * Renderiza el contenido del panel lateral respetando el ancho disponible.
+ * Panel lateral enmarcado (estilo v1.41.0, recuperado tras HCD-106 a petición de
+ * la persona): marco redondeado en `border`, divisores `├─┤`, cabeceras `▼` en
+ * `success` negrita, cifras en `accent` y medidores de bloques. Fondo de la
+ * terminal: el marco da el contraste. Sin truncar en 36 columnas.
  */
 export function renderSidebar(state: SidebarState, width: number, theme: Theme): string[] {
-	const innerW = Math.max(10, width - 2);
+	const totalW = Math.max(10, width);
+	const innerW = Math.max(1, totalW - 4); // │ + espacio a cada lado
 	const border = (c: string) => theme.fg("border", c);
-	const padLine = (s: string) => truncateToWidth(s, innerW, "…", true);
-
 	const lines: string[] = [];
-	lines.push(border(`╭${"─".repeat(innerW)}╮`));
+	const row = (s = "") => lines.push(`${border("│")} ${truncateToWidth(s, innerW, "…", true)} ${border("│")}`);
+	const rule = (l: string, r: string) => lines.push(border(`${l}${"─".repeat(totalW - 2)}${r}`));
+	const meter = (fraction: number, w: number, color: string) => theme.fg(color as any, formatProgressBar(fraction, w));
+	const section = (title: string) => {
+		rule("├", "┤");
+		row(theme.style(`▼ ${title}`, { fg: "success", bold: true }));
+	};
 
-	// 1. Título principal con indicador clicable de minimizado [−]. El título se recorta
-	//    ANTES de unirlo: el presupuesto de [−] es fijo y el control nunca debe desaparecer (C-004).
-	const MIN_HINT = "[−] ";
-	const minLen = visibleWidth(MIN_HINT);
+	// 1. Marco y título con el control clicable [−] (headerClickToggles: filas 0–1).
+	//    El título se recorta ANTES de unirlo: el presupuesto de [−] es fijo y el control
+	//    nunca debe desaparecer (C-004).
+	rule("╭", "╮");
+	const MIN_HINT = "[−]";
 	const fullTitle = state.title.replace(/\s+/g, " ").trim() || "pi-gomemory";
-	const titleWords = truncateToWidth(fullTitle, Math.max(1, innerW - minLen - 2), "…");
-	const titleStyled = theme.style(titleWords, { fg: "success", bold: true });
-	const minHint = theme.fg("dim", MIN_HINT);
-	const titleLen = visibleWidth(titleWords);
-	const space = Math.max(1, innerW - titleLen - minLen - 1);
-	const headerRow = ` ${titleStyled}${" ".repeat(space)}${minHint}`;
-	lines.push(border("│") + padLine(headerRow) + border("│"));
+	const titleWords = truncateToWidth(fullTitle, Math.max(1, innerW - visibleWidth(MIN_HINT) - 1), "…");
+	row(spread(theme.style(titleWords, { fg: "success", bold: true }), theme.fg("muted", MIN_HINT), innerW));
 
-	lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-
-	// 2. Sección Context
-	const contextHeader = theme.style("Context", { fg: "success", bold: true });
-	lines.push(border("│") + padLine(` ${contextHeader}`) + border("│"));
-
-	const tokenLine = theme.fg("text", ` ${formatNumber(state.tokens)} tokens`);
-	lines.push(border("│") + padLine(tokenLine) + border("│"));
-
-	const pctLine = theme.fg("text", ` ${formatPercent(state.tokens, state.contextLimit)}`);
-	lines.push(border("│") + padLine(pctLine) + border("│"));
-
-	const costLine = theme.fg("text", ` ${formatCost(state.cost)}`);
-	lines.push(border("│") + padLine(costLine) + border("│"));
+	// 2. Sin sección Context: tokens, % de contexto y gasto ya los muestra el pie de Pi.
 
 	// 3. La cuota de Antigravity se retiró en HCD-085: consultarla con el token
 	//    OAuth de Google exponía la cuenta a bloqueos.
 
 	// 4a. Límites del plan de Anthropic (conexión OAuth de Pi): % usado y reinicio.
 	if (state.isClaudeProvider) {
-		lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-		lines.push(border("│") + padLine(` ${theme.style("▼ Anthropic · plan", { fg: "success", bold: true })}`) + border("│"));
+		section("Anthropic · plan");
 		if (!state.anthropicPlan && !state.anthropicPlanError) {
 			// HCD-086: sin consulta propia, el uso llega con la próxima respuesta del modelo.
-			for (const part of wrapWords("Sin lectura: se actualiza con la próxima respuesta del modelo", innerW - 1, 3)) {
-				lines.push(border("│") + padLine(theme.fg("dim", ` ${part}`)) + border("│"));
+			for (const part of wrapWords("Sin lectura: se actualiza con la próxima respuesta del modelo", innerW, 3)) {
+				row(theme.fg("muted", part));
 			}
 		} else if (state.anthropicPlanError) {
 			// El error se parte en líneas (no se recorta): la parte accionable suele ir al final.
-			for (const part of wrapWords(state.anthropicPlanError, innerW - 1, 4)) {
-				lines.push(border("│") + padLine(theme.fg("error", ` ${part}`)) + border("│"));
+			for (const part of wrapWords(state.anthropicPlanError, innerW, 4)) {
+				row(theme.fg("error", part));
 			}
 		} else {
 			for (const limit of state.anthropicPlan!.limits) {
 				const used = Math.max(0, Math.min(100, limit.percent));
-				const color = used >= 80 ? "error" : used >= 50 ? "warning" : "success";
 				const label = theme.fg("text", limit.name.padEnd(6, " "));
-				const bar = theme.fg(color, formatProgressBar(used / 100, 8));
+				const bar = meter(used / 100, 8, usageColor(used));
 				const pct = theme.fg("text", `${used.toFixed(0).padStart(3, " ")}%`);
 				// Se recalcula al pintar: la lectura puede tener minutos y la cuenta atrás no se congela.
 				const resetAtMs = Date.parse(limit.resetsAt);
 				const resetIn = Number.isFinite(resetAtMs) ? formatResetIn(resetAtMs) : limit.resetIn;
-				const reset = resetIn ? theme.fg("dim", ` · ${resetIn}`) : "";
-				lines.push(border("│") + padLine(`  ${label} ${bar} ${pct}${reset}`) + border("│"));
+				const reset = resetIn ? theme.fg("muted", ` · ${resetIn}`) : "";
+				row(`${label} ${bar} ${pct}${reset}`);
 			}
 		}
 	}
 
 	// 4b. Sección Claude Code Usage (si el modelo o proveedor es Claude / Anthropic)
 	if (state.isClaudeProvider && state.claudeUsage) {
-		lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-		const claudeHeader = theme.style("▼ Claude Code Usage", { fg: "success", bold: true });
-		lines.push(border("│") + padLine(` ${claudeHeader}`) + border("│"));
+		section("Claude Code Usage");
 
 		const cu = state.claudeUsage;
 		const sumBucket = (b: ClaudeTokenBucketInfo) => (b.input || 0) + (b.output || 0) + (b.cache_create || 0) + (b.cache_read || 0);
@@ -368,33 +394,32 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 		const weekTot = sumBucket(cu.week);
 		const allTot = sumBucket(cu.total);
 
-		const rowToday = `  Hoy:      ${theme.fg("accent", formatCompactNumber(todayTot).padStart(6, " "))} tokens (${cu.today.messages || 0} msgs)`;
-		const rowWeek = `  Semana:   ${theme.fg("accent", formatCompactNumber(weekTot).padStart(6, " "))} tokens (${cu.week.messages || 0} msgs)`;
-		const rowTotal = `  Total:    ${theme.fg("accent", formatCompactNumber(allTot).padStart(6, " "))} tokens`;
-
-		lines.push(border("│") + padLine(rowToday) + border("│"));
-		lines.push(border("│") + padLine(rowWeek) + border("│"));
-		lines.push(border("│") + padLine(rowTotal) + border("│"));
+		const usage = (label: string, total: number, messages?: number) =>
+			spread(
+				`${theme.fg("text", label)} ${theme.fg("accent", formatCompactNumber(total).padStart(6, " "))} ${theme.fg("text", "tokens")}`,
+				messages === undefined ? "" : theme.fg("muted", `${messages} msj`),
+				innerW,
+			);
+		row(usage("Hoy:   ", todayTot, cu.today.messages || 0));
+		row(usage("Semana:", weekTot, cu.week.messages || 0));
+		row(usage("Total: ", allTot));
 
 		if (cu.total.cache_read > 0) {
 			const cacheRatio = Math.round((cu.total.cache_read / Math.max(1, allTot)) * 100);
-			const cacheLine = theme.fg("dim", `  Ahorro caché: ${cacheRatio}% lectura`);
-			lines.push(border("│") + padLine(cacheLine) + border("│"));
+			row(theme.fg("muted", `Ahorro caché: ${cacheRatio}% lectura`));
 		}
 	}
 
 	// 4c. Sección Codex Quota (si el modelo o proveedor es Codex)
 	if (state.isCodexProvider) {
-		lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-		const codexHeader = theme.style("▼ Codex Quota", { fg: "success", bold: true });
-		lines.push(border("│") + padLine(` ${codexHeader}`) + border("│"));
+		section("Codex Quota");
 
 		if (state.codexQuotaError) {
-			for (const part of wrapWords(state.codexQuotaError, innerW - 1, 3)) {
-				lines.push(border("│") + padLine(theme.fg("error", ` ${part}`)) + border("│"));
+			for (const part of wrapWords(state.codexQuotaError, innerW, 3)) {
+				row(theme.fg("error", part));
 			}
 		} else if (!state.codexQuota || !state.codexQuota.limits || state.codexQuota.limits.length === 0) {
-			lines.push(border("│") + padLine(theme.fg("dim", " Cargando cuota...")) + border("│"));
+			row(theme.fg("muted", "Cargando cuota…"));
 		} else {
 			for (const limit of state.codexQuota.limits) {
 				const used = Math.max(0, Math.min(100, limit.percent));
@@ -407,47 +432,33 @@ export function renderSidebar(state: SidebarState, width: number, theme: Theme):
 				}
 
 				const label = theme.fg("text", limit.name.padEnd(8, " "));
-				const bar = theme.fg(barColor, formatProgressBar(remaining / 100, 8));
+				const bar = meter(remaining / 100, 8, barColor);
 				const pct = theme.fg("text", `${remaining.toFixed(0).padStart(3, " ")}%`);
-				const reset = limit.resetIn ? theme.fg("dim", ` · ${limit.resetIn}`) : "";
-				lines.push(border("│") + padLine(`  ${label} ${bar} ${pct}${reset}`) + border("│"));
+				const reset = limit.resetIn ? theme.fg("muted", ` · ${limit.resetIn}`) : "";
+				row(`${label} ${bar} ${pct}${reset}`);
 			}
 		}
 	}
 
 	// 5. Sección Proveedor genérico (si no es Claude ni Codex, ej. OpenCode, etc.)
 	if (!state.isClaudeProvider && !state.isCodexProvider && state.providerName) {
-		lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-		const provHeader = theme.style(`▼ ${state.providerName}`, { fg: "success", bold: true });
-		lines.push(border("│") + padLine(` ${provHeader}`) + border("│"));
-		const statusLine = theme.fg("text", "  Estado: Conectado (live)");
-		lines.push(border("│") + padLine(statusLine) + border("│"));
+		section(state.providerName);
+		row(theme.fg("text", "Estado: Conectado (live)"));
 	}
-
-	lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
 
 	// 6. Sección MCP
-	const mcpHeader = theme.style("▼ MCP", { fg: "success", bold: true });
-	lines.push(border("│") + padLine(` ${mcpHeader}`) + border("│"));
+	section("MCP");
 
+	const glyphs = activeSidebarGlyphs;
 	for (const srv of state.servers) {
-		const bullet = theme.fg("success", "•");
-		const nameStyled = theme.fg("accent", srv.name);
-		const statusStyled = theme.fg("dim", srv.status);
-
-		const leftPart = ` ${bullet} ${nameStyled}`;
-		const rightPart = `${statusStyled} `;
-		const leftLen = visibleWidth(leftPart);
-		const rightLen = visibleWidth(rightPart);
-		const space = Math.max(1, innerW - leftLen - rightLen);
-		const row = leftPart + " ".repeat(space) + rightPart;
-
-		lines.push(border("│") + truncateToWidth(row, innerW, "…", true) + border("│"));
+		const bullet = theme.fg("success", glyphs.mode === "nerd" ? glyphs.mcpActive : "•");
+		row(spread(`${bullet} ${theme.fg("accent", srv.name)}`, theme.fg("muted", srv.status), innerW));
 	}
 
-	lines.push(border("├") + border("─".repeat(innerW)) + border("┤"));
-	lines.push(border("│") + padLine(theme.fg("dim", " /sidebar min: compactar / restaurar")) + border("│"));
-	lines.push(border(`╰${"─".repeat(innerW)}╯`));
+	// 7. Pista de uso y cierre del marco.
+	rule("├", "┤");
+	row(theme.fg("muted", "/sidebar min: compactar"));
+	rule("╰", "╯");
 	return lines;
 }
 
@@ -780,9 +791,12 @@ export default function (pi: ExtensionAPI) {
 		// nonCapturing: el panel flota sin quitar el teclado al editor. No se espera
 		// la promesa para no bloquear el comando; se cierra con /sidebar.
 		const dock = panelDock();
+		/** Para recolocar la capa del panel en cada frame (raiseSidebarLayer). */
+		let raiseLayer: (() => void) | null = null;
+		let sidebarTui: object | undefined;
 		void ctx.ui.custom<void>(
 			(tui, theme, _kb, done) => {
-				// El dock se libera antes de done(): pi-tui redibuja en nextTick, antes que el finally.
+				sidebarTui = tui;
 				closeSidebar = () => {
 					dock.sidebarVisible = false;
 					done();
@@ -795,7 +809,7 @@ export default function (pi: ExtensionAPI) {
 					}
 					return lines;
 				};
-				return {
+				const panel = {
 					render(width: number): string[] {
 						const metrics = collectContextMetrics(ctx);
 						const servers = getRegisteredMCPServers();
@@ -834,6 +848,8 @@ export default function (pi: ExtensionAPI) {
 					},
 					invalidate() {},
 				};
+				raiseLayer = () => raiseSidebarLayer(tui, panel);
+				return panel;
 			},
 			{
 				overlay: true,
@@ -842,7 +858,9 @@ export default function (pi: ExtensionAPI) {
 					width: OVERLAY_WIDTH,
 					margin: { top: 1, right: 1 },
 					visible: (w) => {
-						const shown = w >= 100;
+						// pi-tui llama a visible() antes de ordenar los overlays: aquí se fija la capa.
+						raiseLayer?.();
+						const shown = w >= 100 && !(sidebarTui && contextOverlays().has(sidebarTui));
 						if (dock.sidebarVisible !== shown) {
 							dock.sidebarVisible = shown;
 							requestRender?.(); // el TDD se recoloca en el siguiente frame
@@ -880,6 +898,8 @@ export default function (pi: ExtensionAPI) {
 			}
 			if (visible && closeSidebar) {
 				closeSidebar();
+				// Reabrir con /sidebar muestra el panel completo, no la fila minimizada.
+				overlayMinimized = false;
 				ctx.ui?.notify?.("Panel lateral oculto", "info");
 				return;
 			}
@@ -906,6 +926,11 @@ export default function (pi: ExtensionAPI) {
 		shutDown = false;
 		cachedTitle = await fetchTitle(ctx);
 		void refreshClaudeUsageIfNeeded(ctx);
+		// HCD-106: abierto por defecto en cada sesión, como OpenCode; /sidebar lo oculta.
+		if (ctx?.hasUI && ctx?.ui?.custom) {
+			overlayMinimized = false;
+			void openSidebar(ctx as ExtensionCommandContext);
+		}
 	});
 
 	pi.on("session_shutdown", async (_event: any, _ctx: any) => {

@@ -9,6 +9,15 @@
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { paintSurface, sidebarSurface } from "./lib/gomemory-render.ts";
+
+type TaskGlyphs = { mode: "nerd" | "unicode"; hcd: string };
+let activeTaskGlyphs: TaskGlyphs = { mode: "unicode", hcd: "◆" };
+void import("./gomemory-glyphs.ts")
+	.then((m) => {
+		if (typeof m?.resolveGlyphs === "function") activeTaskGlyphs = m.resolveGlyphs();
+	})
+	.catch(() => {});
 
 interface Task {
 	id: string;
@@ -23,6 +32,44 @@ interface Unit {
 	stage: string;
 	state: string;
 	tasks: Task[];
+}
+
+export const HCD_STATE_KEY = Symbol.for("pi-gomemory.hcd");
+export interface SharedHcdUnit {
+	unitId: string;
+	stage: string;
+	lane?: string;
+}
+export interface SharedHcdState {
+	unit: SharedHcdUnit | null;
+	subscribe(listener: () => void): () => void;
+	set(next: SharedHcdUnit | null): void;
+}
+function sharedHcdState(): SharedHcdState {
+	const g = globalThis as any;
+	if (!g[HCD_STATE_KEY]) {
+		const listeners = new Set<() => void>();
+		const state: SharedHcdState = {
+			unit: null,
+			subscribe(listener) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			set(next) {
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane) return;
+				state.unit = next ? { ...next } : null;
+				for (const l of listeners) {
+					try {
+						l();
+					} catch {
+						// un suscriptor roto no impide actualizar la unidad HCD
+					}
+				}
+			},
+		};
+		g[HCD_STATE_KEY] = state;
+	}
+	return g[HCD_STATE_KEY];
 }
 
 const WIDGET = "gomemory-tasks";
@@ -75,7 +122,7 @@ function spinner(now: number): string {
 }
 
 /** Color del tema de cada línea; el glifo se conserva para no depender solo del color. */
-export type LineTone = "accent" | "success" | "error" | "warning" | "dim";
+export type LineTone = "accent" | "success" | "error" | "warning" | "muted" | "dim";
 
 /** La tarea en curso parpadea ●/○ (HCD-060); más lento que el spinner de llamadas. */
 export const TASK_FRAMES = ["●", "○"];
@@ -85,19 +132,20 @@ const HEARTBEAT_MS = 10_000;
 
 /**
  * Círculo que se llena (HCD-057, Q5): ○ pendiente → parpadea ●/○ en curso (HCD-060) → ● verificada;
- * ↻ verificada pero caducada (hay que volver a verificar, HCD-068); ✗ fallida.
+ * ◇ verificada pero caducada (hay que volver a verificar, HCD-068); × fallida.
  * Con gomemory ≥ 2.59.0 (HCD-079, Regla A) una caducada cuenta como progreso mientras
- * el motor sigue en `implement`: ● atenuado, sin alerta; solo en verify/close es ↻ warning.
+ * el motor sigue en `implement`: ● atenuado, sin alerta; solo en verify/close es ◇ warning.
+ * HCD-101: ↻ y ✗ no existen en JetBrainsMono ni FiraCode Nerd Font; ◇ y × sí.
  */
 function taskVisual(status: string, active: boolean, now: number, stage = ""): { glyph: string; tone: LineTone } {
 	if (status === "verified") return { glyph: "●", tone: "success" };
 	if (active) return { glyph: TASK_FRAMES[Math.floor(now / TASK_FRAME_MS) % TASK_FRAMES.length], tone: "accent" };
-	if (status === "failed" || status === "red") return { glyph: "✗", tone: "error" };
+	if (status === "failed" || status === "red") return { glyph: "×", tone: "error" };
 	// Tenía evidencia y caducó. `stale` (gomemory ≥ 2.57) es progreso durante implement;
 	// `unverified` (motores anteriores, sin Regla A) sigue siendo alerta.
 	if (status === "stale" && stage === "implement") return { glyph: "●", tone: "dim" };
-	if (status === "stale" || status === "unverified") return { glyph: "↻", tone: "warning" };
-	return { glyph: "○", tone: "dim" };
+	if (status === "stale" || status === "unverified") return { glyph: "◇", tone: "warning" };
+	return { glyph: "○", tone: "muted" };
 }
 
 function short(text: string): string {
@@ -130,7 +178,7 @@ function formatDurationMs(ms: number): string {
 
 function callVisual(status: TaskCallEntry["status"], now: number): { glyph: string; tone: LineTone } {
 	if (status === "running") return { glyph: spinner(now), tone: "accent" };
-	if (status === "error") return { glyph: "✗", tone: "error" };
+	if (status === "error") return { glyph: "×", tone: "error" };
 	return { glyph: "✓", tone: "success" };
 }
 
@@ -158,8 +206,10 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 	// En implement una caducada sigue contando como hecha (HCD-079); después solo cuenta la vigente.
 	const done = u.tasks.filter((t) => t.status === "verified" || (u.stage === "implement" && t.status === "stale")).length;
 	const activeTaskId = tracker ? resolveActiveTaskId(u, tracker.getFocus()) : null;
+	const glyphs = activeTaskGlyphs;
+	const hcdPrefix = glyphs.mode === "nerd" ? `${glyphs.hcd} ` : "";
 	const out: RenderedTaskLine[] = [
-		{ text: `${u.unit_id} · ${u.kind} · paso ${u.stage} · ${progressBar(done, u.tasks.length)}`, tone: "accent" },
+		{ text: `${hcdPrefix}${u.unit_id} · ${u.kind} · paso ${u.stage} · ${progressBar(done, u.tasks.length)}`, tone: "accent" },
 	];
 
 	const currentId = activeTaskId ?? resolveActiveTaskId(u, null);
@@ -167,7 +217,7 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 	const start = windowStart(u.tasks.length, activeIdx, tracker?.getScrollStart() ?? null);
 	const shown = u.tasks.slice(start, start + TASK_WINDOW);
 	const hiddenBelow = u.tasks.length - start - shown.length;
-	if (start > 0) out.push({ text: `  ↑ ${start} más · Alt+Shift+↑ o rueda`, tone: "dim", action: { kind: "scroll", delta: -1 } });
+	if (start > 0) out.push({ text: `  ↑ ${start} más · Alt+Shift+↑ o rueda`, tone: "muted", action: { kind: "scroll", delta: -1 } });
 
 	for (const t of shown) {
 		const activity = tracker?.getTaskActivity(t.id);
@@ -213,15 +263,15 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 		const summary = `   └─ ${activity.totalCalls} ${callsWord(activity.totalCalls)} · ${activity.totalOutputLines} lines output`;
 		const hasHidden = activity.totalCalls > visibleCalls.length;
 		if (!showAll && hasHidden) {
-			out.push({ text: `${summary} · click to show more`, tone: "dim", action: { kind: "toggle-more", taskId: t.id } });
+			out.push({ text: `${summary} · click to show more`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
 		} else if (showAll && activity.calls.length > DEFAULT_VISIBLE_CALLS) {
-			out.push({ text: `${summary} · click to show less`, tone: "dim", action: { kind: "toggle-more", taskId: t.id } });
+			out.push({ text: `${summary} · click to show less`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
 		} else {
-			out.push({ text: `${summary} · click to collapse`, tone: "dim", action: { kind: "toggle-task", taskId: t.id } });
+			out.push({ text: `${summary} · click to collapse`, tone: "muted", action: { kind: "toggle-task", taskId: t.id } });
 		}
 	}
 
-	if (hiddenBelow > 0) out.push({ text: `  ↓ ${hiddenBelow} más · Alt+Shift+↓ o rueda`, tone: "dim", action: { kind: "scroll", delta: 1 } });
+	if (hiddenBelow > 0) out.push({ text: `  ↓ ${hiddenBelow} más · Alt+Shift+↓ o rueda`, tone: "muted", action: { kind: "scroll", delta: 1 } });
 	return out;
 }
 
@@ -778,6 +828,24 @@ function styleTaskLine(line: RenderedTaskLine, theme: any): string {
 	return theme.fg(line.tone, line.text);
 }
 
+/** Relleno lateral del panel de tareas, igual que el sidebar (HCD-106). */
+const TASKS_PAD = 2;
+
+/**
+ * Filas del panel de tareas (HCD-106) de borde a borde del ancho del widget, con
+ * relleno lateral. Su fondo (`taskBg`) es un escalón más oscuro que el del input
+ * para distinguir lo que se ejecuta de lo que escribe la persona.
+ */
+export function paintTaskRows(rows: Pick<RenderedTaskLine, "text" | "tone">[], width: number, theme: any): string[] {
+	const w = Math.max(10, width || 100);
+	const pad = " ".repeat(TASKS_PAD);
+	const bg = sidebarSurface(theme)?.taskBg;
+	return rows.map((line) => {
+		const body = truncateToWidth(styleTaskLine(line as RenderedTaskLine, theme), Math.max(1, w - TASKS_PAD * 2), "…", true);
+		return paintSurface(`${pad}${body}${pad}`, theme, "toolPendingBg", bg);
+	});
+}
+
 /** Hay alguna llamada en curso en la unidad: el spinner necesita repintado periódico. */
 function hasRunningCall(unit: Unit | null, tracker: TaskActivityTracker): boolean {
 	return Boolean(unit?.tasks.some((t) => tracker.getTaskActivity(t.id).calls.some((c) => c.status === "running")));
@@ -802,12 +870,11 @@ export default function (pi: ExtensionAPI) {
 	let agentBusy = false;
 
 	/**
-	 * Latido del panel (HCD-061): mientras está visible, vuelve a consultar el motor
-	 * cada HEARTBEAT_MS para ocultarse si la unidad se cerró o canceló desde otra
-	 * sesión de Pi. Sin panel no hay consultas.
+	 * Latido HCD: una sola consulta para el pie y el panel de tareas, incluso
+	 * cuando /tasks esté oculto. Sin unidad activa no hay sondeo periódico.
 	 */
 	function syncHeartbeat(ctx: any) {
-		if (visible && mounted) {
+		if (!disposed && sharedHcdState().unit) {
 			if (ctx) heartbeatCtx = ctx;
 			if (!heartbeat) {
 				heartbeat = setInterval(() => {
@@ -887,8 +954,7 @@ export default function (pi: ExtensionAPI) {
 						return [];
 					}
 					lastRendered = renderTasksTree(currentUnit, tracker, Date.now(), agentBusy) ?? [];
-					const maxW = Math.max(10, width || 100);
-					return lastRendered.map((line) => truncateToWidth(styleTaskLine(line, theme), maxW, "…", false));
+					return paintTaskRows(lastRendered, width, theme);
 				},
 				handleMouse(event: any) {
 					// Rueda sobre el panel: recorre la ventana de tareas (HCD-057, Q3).
@@ -939,21 +1005,23 @@ export default function (pi: ExtensionAPI) {
 		busy = true;
 		try {
 			let nextUnit: Unit | null = null;
-			if (visible && !disposed) {
-				try {
-					const r = await pi.exec("mem", ["hcd", "show", "--json"], { cwd: ctx.cwd, timeout: 5000 });
-					if (disposed || epoch !== sessionEpoch) return;
-					if (r.code === 0 && visible) {
-						const parsed = JSON.parse(r.stdout ?? "");
-						if (parsed?.ok && parsed.unit_id && parsed.state === "active" && Array.isArray(parsed.tasks) && parsed.tasks.length > 0) {
-							nextUnit = parsed;
-						}
+			let activeHcd: SharedHcdUnit | null = null;
+			try {
+				const r = await pi.exec("mem", ["hcd", "show", "--json"], { cwd: ctx.cwd, timeout: 5000 });
+				if (r.code === 0) {
+					const parsed = JSON.parse(r.stdout ?? "");
+					if (parsed?.ok && parsed.unit_id && parsed.state === "active") {
+						activeHcd = {
+							unitId: String(parsed.unit_id), stage: String(parsed.stage ?? ""), lane: String(parsed.lane ?? ""),
+						};
+						if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) nextUnit = parsed;
 					}
-				} catch {
-					// mem ausente, sin unidad o salida inválida: no se muestra nada
 				}
+			} catch {
+				// mem ausente, sin unidad o salida inválida: no se muestra nada
 			}
 			if (disposed || epoch !== sessionEpoch) return;
+			sharedHcdState().set(activeHcd);
 			currentUnit = visible ? nextUnit : null;
 			if (visible) tracker.syncUnit(currentUnit);
 			syncWidget(ctx);
@@ -1021,7 +1089,9 @@ export default function (pi: ExtensionAPI) {
 			}
 
 			visible = !visible;
-			await refresh(ctx);
+			// Ocultar solo desmonta el panel: no encola otra consulta si ya hay una en vuelo.
+			if (visible) await refresh(ctx);
+			else syncWidget(ctx);
 			ctx.ui?.notify?.(visible ? "Panel de tareas visible" : "Panel de tareas oculto", "info");
 		},
 	});
@@ -1105,6 +1175,7 @@ export default function (pi: ExtensionAPI) {
 		sessionEpoch++;
 		pendingCtx = null;
 		currentUnit = null;
+		sharedHcdState().set(null);
 		stopPolling();
 		mounted = false;
 		requestWidgetRender = null;

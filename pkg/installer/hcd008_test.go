@@ -13,7 +13,7 @@ func TestTasksExtension(t *testing.T) {
 	s := readAsset(t, "extensions/gomemory-tasks.ts")
 	for _, want := range []string{
 		`"hcd", "show", "--json"`, "timeout: 5000", "setWidget", `"gomemory-tasks"`,
-		"✓", "○", "✗", `"session_start"`, `"tool_result"`, `"agent_end"`,
+		"✓", "○", "×", `"session_start"`, `"tool_result"`, `"agent_end"`,
 		"mem hcd", `registerCommand("tasks"`,
 	} {
 		if !strings.Contains(s, want) {

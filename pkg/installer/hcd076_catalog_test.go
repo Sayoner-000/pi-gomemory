@@ -34,7 +34,6 @@ func TestHCD076CatalogOrder(t *testing.T) {
 		{"mem", KindTool, true},
 		{"codegraph", KindTool, false},
 		{"herdr", KindTool, false},
-		{"pi-cc-extensions", KindPackage, false},
 	}
 	got := Catalog()
 	if len(got) != len(want) {

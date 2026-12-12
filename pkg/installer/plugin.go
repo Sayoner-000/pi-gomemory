@@ -33,15 +33,15 @@ func runPi(piBin, verb, pkgSource string) ([]byte, error) {
 // Paquetes soportados, fijados a la versión publicada en el catálogo oficial de
 // Pi (pi.dev/packages). Pi no reinstala un paquete fijado a una versión exacta.
 const (
-	CCExtensionsVersion = "1.0.25"
+	CCExtensionsVersion = "1.0.26"
 	CCExtensionsSource  = "npm:pi-cc-extensions@" + CCExtensionsVersion
 )
 
 // historicPins son los pins que pi-gomemory escribió en versiones anteriores.
 // Al subir un pin, el anterior se añade aquí: uninstall --packages retira esas
 // entradas como el pin actual, porque solo pi-gomemory escribió esa fuente
-// exacta (HCD-040, Q1). pi-antigravity dejó de distribuirse en HCD-085: todos
-// sus pins son históricos.
+// exacta (HCD-040, Q1). pi-antigravity dejó de distribuirse en HCD-085 y
+// pi-cc-extensions dejó de distribuirse en HCD-097: todos sus pins son históricos.
 var historicPins = []struct{ name, source string }{
 	{"pi-antigravity", "npm:pi-antigravity@0.12.0"},
 	{"pi-antigravity", "npm:pi-antigravity@0.14.0"},
@@ -51,6 +51,8 @@ var historicPins = []struct{ name, source string }{
 	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.21"},
 	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.22"},
 	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.24"},
+	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.25"},
+	{"pi-cc-extensions", "npm:pi-cc-extensions@1.0.26"},
 }
 
 // isHistoricPin indica si source es un pin anterior de pi-gomemory para name.
@@ -73,13 +75,14 @@ func historicPinnedSources() []string {
 }
 
 // managedCCKeys son las claves de pi-cc-extensions.json que pi-gomemory
-// impone en cada instalación, no solo cuando faltan.
-var managedCCKeys = []string{"showStartupHeader"}
+// impone en cada instalación, no solo cuando faltan: showStartupHeader cede
+// setHeader a gomemory-banner.ts y enableCustomFooter cede setFooter a
+// gomemory-status.ts (HCD-097).
+var managedCCKeys = []string{"showStartupHeader", "enableCustomFooter"}
 
 // pinnedPackages relaciona cada paquete con su fuente fijada.
-var pinnedPackages = []struct{ name, source string }{
-	{"pi-cc-extensions", CCExtensionsSource},
-}
+// Desde HCD-097 pi-gomemory no fija paquetes externos de Pi.
+var pinnedPackages = []struct{ name, source string }{}
 
 // managedPackages son los paquetes cuyas entradas escribió pi-gomemory: los
 // fijados hoy y, sin fuente actual, los retirados que solo tienen pins
@@ -231,6 +234,75 @@ func RetireAntigravityPackage(piAgentDir string, out io.Writer) error {
 	accounts := filepath.Join(piAgentDir, antigravityAccountsFile)
 	if _, err := os.Stat(accounts); err == nil {
 		fmt.Fprintf(out, "%s    ⚠ %s guarda tu sesión OAuth de Google y no se toca: bórralo o revoca el acceso si ya no lo usas%s\n", ColorWarning, accounts, ColorReset)
+	}
+	return nil
+}
+
+// RetireCCExtensionsPackage retira de settings.json las entradas de
+// pi-cc-extensions que escribió pi-gomemory (sus pins históricos, incluido
+// 1.0.26) y, si pi está disponible, ejecuta `pi remove` (HCD-097, Q3).
+// Si no queda ninguna fuente manual de pi-cc-extensions, retira también
+// pi-cc-extensions.json (validando symlinks). Si la persona instaló otra
+// fuente manualmente, se conserva con aviso y no se toca su configuración.
+func RetireCCExtensionsPackage(piAgentDir string, out io.Writer) error {
+	settingsPath, err := configTarget(filepath.Join(piAgentDir, "settings.json"))
+	if err != nil {
+		return err
+	}
+	settings, err := readJSONObject(settingsPath)
+	if err != nil {
+		return err
+	}
+	var packages []json.RawMessage
+	if raw, ok := settings["packages"]; ok {
+		if err := json.Unmarshal(raw, &packages); err != nil {
+			return fmt.Errorf("%s: packages no es una lista; no se modifica", settingsPath)
+		}
+	}
+	var kept []json.RawMessage
+	var retired []string
+	keptUserCC := false
+	for _, p := range packages {
+		var source string
+		_ = json.Unmarshal(p, &source)
+		if isHistoricPin("pi-cc-extensions", source) {
+			retired = append(retired, source)
+			continue
+		}
+		if npmPackageName(p) == "pi-cc-extensions" {
+			keptUserCC = true
+			fmt.Fprintf(out, "%s    ⚠ %s no lo instaló pi-gomemory: se conserva en settings.json%s\n", ColorWarning, source, ColorReset)
+		}
+		kept = append(kept, p)
+	}
+	if len(retired) > 0 {
+		if piBin, err := exec.LookPath("pi"); err == nil {
+			for _, src := range retired {
+				if rawOut, err := runPi(piBin, "remove", src); err != nil {
+					fmt.Fprintf(out, "%s    ⚠ pi remove %s falló; se limpia settings.json igualmente: %s%s\n", ColorWarning, src, strings.TrimSpace(firstLine(string(rawOut))), ColorReset)
+				}
+			}
+		}
+		// pi remove puede faltar o fallar: settings.json queda coherente siempre.
+		if settings, err = readJSONObject(settingsPath); err != nil {
+			return err
+		}
+		if err := setJSONField(settings, "packages", kept); err != nil {
+			return err
+		}
+		if err := writeJSONObject(settingsPath, settings); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s    ✓ retirado %s de settings.json%s\n", ColorMuted, strings.Join(retired, ", "), ColorReset)
+	}
+	if !keptUserCC {
+		cfgPath, err := configTarget(filepath.Join(piAgentDir, "pi-cc-extensions.json"))
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(cfgPath); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("retirar pi-cc-extensions.json: %w", err)
+		}
 	}
 	return nil
 }

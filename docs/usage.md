@@ -33,8 +33,9 @@ Comandos:
   doctor        Verifica binarios, tema, MCP, plugins, launcher y otros agentes detectados
   mcp           Registra gomemory y codegraph en mcp.json
   codemode      Activa, desactiva o consulta el modo codemode híbrido (on | off | status)
-  theme         Instala la paleta gomemory en ~/.pi/agent/themes/
-  plugin        Configura pi-cc-extensions en settings.json
+  theme         Sin argumentos abre el selector en vivo de las 9 paletas; [nombre] la aplica y --list las lista
+  fonts         Instala las 4 Nerd Fonts embebidas ([install]) o muestra las detectadas (status)
+  plugin        Retira pi-cc-extensions si lo instaló pi-gomemory (Pi usa el pie y las extensiones propias)
   skills        Reúne las skills de gomemory y del anfitrión en ~/.pi-gomemory/skills/
   skills-sync   Sincroniza el repositorio central de skills y purga copias legadas
                 --check: solo comprueba; sale con 10 si hay skills desfasadas o editadas que difieren de la fuente elegida
@@ -47,6 +48,10 @@ Comandos:
                 otro nivel; PI_GOMEMORY_COMPRESSION_DEFAULT=1 lo desactiva
   profile       export: escribe en JSON theme, hideThinkingBlock y las skills enlazadas gestionadas
                 import: lee ese JSON de stdin; rechaza destinos fuera de HOME, enlaces y colisiones
+  render-context  Panel de /context a partir de JSON por stdin ([--width=N] [--no-color])
+  render-diff   Diff de edit/write a partir de JSON por stdin ([--mode=auto|split|unified] [--width=N] [--max-lines=N])
+  render-mermaid  Diagrama Mermaid en texto a partir de stdin ([--width=N] [--palette=JSON])
+                Motores de la TUI: los usan las extensiones y aceptan los colores del tema (palette)
   version       Muestra la versión instalada
   deps-status   Lista los componentes desactualizados frente a la versión instalada real (sale con 10)
   deps-update   Actualiza los componentes desactualizados (las herramientas, en un solo sync)
@@ -117,10 +122,12 @@ La versión de gomemory y el estado del modo plan aparecen en el pie. El lanzado
 
 Antes de abrir Pi, el launcher también revisa la compresión de contexto de gomemory. Si el proyecto tiene `.memory/` en su raíz git y en `.memory/settings.json` no aparece `context_compression_level`, ejecuta `mem settings --compression-level=max` sin mostrar nada. Un nivel que ya hayas elegido se respeta, y en carpetas sin `.memory/` no se crea nada. `PI_GOMEMORY_COMPRESSION_DEFAULT=1` desactiva este paso; vacía, `0` o `false` lo dejan activo (desde v1.33.0, HCD-091).
 
-Pi solo admite una cabecera. Si pi-cc-extensions tiene `showStartupHeader: true`, su cabecera sustituye al banner; por eso `pi-gomemory-setup install` (y `update`) fija esa clave en `false` en cada instalación, y `pi-gomemory-setup doctor` avisa en «Banner gomemory» si vuelve a activarse (por ejemplo desde `/ccstyle`).
+Pi solo admite una cabecera. Desde HCD-097, pi-gomemory ya no instala `pi-cc-extensions`: `install` y `update` retiran las versiones que fijó y borran su `pi-cc-extensions.json`. Si instalaste el paquete por tu cuenta, se conserva con un aviso, y con `showStartupHeader: true` su cabecera sustituye al banner. En ese caso `doctor` avisa en «Banner gomemory»; ponlo en `false` o retira el paquete con `pi remove`.
 
 ### Thinking colapsado e indicador animado
-Desde `v1.22.0`, la instalación activa `hideThinkingBlock: true` en `~/.pi/agent/settings.json` si el usuario no había fijado otro valor, de modo que Pi inicia con los bloques de razonamiento colapsados (`Ctrl+T` los expande o colapsa en cualquier momento). `gomemory-status.ts` muestra la etiqueta `(thinking...)` y una secuencia animada de puntos (`· • ●`) en el indicador de carga, sin interferir con el texto de `pi-cc-extensions`.
+Desde `v1.22.0`, la instalación activa `hideThinkingBlock: true` en `~/.pi/agent/settings.json` si el usuario no había fijado otro valor, de modo que Pi inicia con los bloques de razonamiento colapsados (`Ctrl+T` los expande o colapsa en cualquier momento).
+
+Mientras el modelo razona, `gomemory-status.ts` muestra una sola línea con el indicador animado, la duración y el titular. Si quieres ver también las últimas líneas del razonamiento, define `PI_GOMEMORY_THINKING_LINES` (de 1 a 20); sin esa variable no se muestran. Cuando empieza la respuesta, el indicador se detiene y queda `◆ Pensó · 1.4s · <titular>`. Los mensajes de una sesión reanudada solo muestran el titular, porque su duración no se midió en vivo (HCD-099, HCD-101, HCD-111).
 
 ### Modo plan (`/plan`)
 Mientras el modo plan está activo, Pi bloquea las modificaciones comunes del agente (`edit`, `write`, `powershell`, comandos destructivos en `bash`, en cualquier línea del comando o entre comillas invertidas), las mutaciones de estado HCD (`mem hcd start`, `clarify`, `approve`, `verify`, `close`, `cancel`, `promote`, `rename`, y toda tool MCP `hcd_*` o `mcp__gomemory__hcd_*` salvo `hcd_history`, también desde codemode), `codegraph index` y las tools de gomemory que borran datos o equivalen a una modificación: `forget_memory`, `index_project`, `review_fix_record` y `judge_memories`. Siguen permitidas `save_memory`, el resto de `review_*` y `pack_*`, que registran en gomemory sin tocar el repositorio ni las unidades HCD. Las consultas de solo lectura de `codegraph` y de gomemory siguen permitidas. Antes de proponer tareas o abrir un HCD, el protocolo exige entregar un Mapa de impacto con símbolos, llamadores, archivos afectados y cobertura.
@@ -134,7 +141,7 @@ Mientras el modo plan está activo, Pi bloquea las modificaciones comunes del ag
 
 Desde v1.34.0, abrir otra sesión con `new`, `resume` o `fork` apaga el modo plan (indicador, prompt y bloqueo). `/reload` de la misma sesión lo deja como estaba, activo o apagado.
 
-El pie muestra `◆ PLAN ON` u `○ plan off` con el atajo de la plataforma. Se actualiza al pulsar el atajo o usar `/plan`. Pi-cc-extensions controla el color de estos indicadores; su configuración predeterminada reserva la tercera línea para la versión de gomemory y el modo plan.
+Cuando el modo plan está activo, la fila del proyecto en el pie muestra la cápsula `◆ PLAN ON` y, a su lado, el atajo de la plataforma. Se actualiza al pulsar el atajo o usar `/plan`.
 
 ### Panel de tareas (`/tasks`)
 `/tasks` muestra u oculta las tareas de la unidad HCD activa encima del editor. La cabecera lleva una barra de progreso (`━━━━──────  5/13 · 38 %`): tramo grueso para lo hecho y fino para lo que falta. El estado de cada tarea viene del motor y se dibuja como un círculo que se llena:
@@ -145,10 +152,10 @@ El pie muestra `◆ PLAN ON` u `○ plan off` con el atajo de la plataforma. Se 
 | `●` (parpadea) | en curso: la tarea activa, aunque no haya ninguna llamada en marcha; alterna `●` y `○` cada medio segundo |
 | `●` | verificada |
 | `●` (atenuado) | caducada mientras la unidad sigue en `implement`: con gomemory ≥ 2.59.0 cuenta como progreso y no hace falta reverificarla todavía |
-| `↻` | caducada en `verify`/`close`: el código cambió y hay que revalidarla con `mem hcd verify --stale` |
+| `◇` | caducada en `verify`/`close`: el código cambió y hay que revalidarla con `mem hcd verify --stale` |
 | `✗` | fallida |
 
-Cada estado tiene también su color; el glifo se mantiene para quien no distingue colores o usa un tema monocromo. Debajo de cada tarea, el árbol (`├─`, `└─`) muestra las llamadas de la sesión con su estado y duración; la que está en marcha usa el spinner braille de Pi.
+Cada estado tiene también su color; el glifo se mantiene para quien no distingue colores o usa un tema monocromo. El panel tiene un fondo propio, un escalón más oscuro que la caja de entrada (1.05:1 frente a la terminal en temas oscuros y 1.20:1 en claros), y el texto secundario usa `muted`. Debajo de cada tarea, el árbol (`├─`, `└─`) muestra las llamadas de la sesión con su estado y duración; la que está en marcha usa el spinner braille de Pi.
 
 Mientras está visible, el panel vuelve a consultar el motor cada 10 segundos. Si la unidad se cierra o se cancela, también desde otra sesión de Pi, el panel desaparece en ese plazo. Con todas las tareas verificadas pero la unidad aún abierta, sigue visible hasta el cierre.
 
@@ -162,20 +169,25 @@ Con el input vacío, Pi muestra en gris lo que probablemente quieras escribir a 
 - Con una unidad HCD activa, la sugerencia es el siguiente paso que indica el motor (por ejemplo, `/hcd-implement`). Sale de `mem hcd show` y no consume tokens.
 - Sin unidad activa, al terminar cada turno se pide al modelo de la sesión una propuesta de una línea. La petición lleva el último mensaje tuyo y la última respuesta del agente, usa el razonamiento mínimo y un tope de 300 tokens; con Claude Opus cuesta unos 0,002-0,003 USD. Si empiezas a escribir o lanzas otro turno, se cancela.
 
-La extensión `gomemory-suggest.ts` envuelve el editor que haya instalado otra extensión (por ejemplo, el `❯` de pi-cc-extensions) en lugar de sustituirlo.
+La extensión `gomemory-suggest.ts` envuelve el editor que haya instalado otra extensión en lugar de sustituirlo. La sugerencia se pinta en cursiva con el color `muted` del tema, que llega a 4.5:1 en las 9 paletas (HCD-101).
+
+La caja de entrada sigue el estilo de OpenCode: una barra `┃` a la izquierda en el color del borde del editor (cambia con el nivel de razonamiento y en modo bash), el texto en `text` y un fondo calculado desde el `muted` del tema hasta 1.12:1 frente a la terminal. Ocupa las mismas filas que el editor de Pi, así que el cursor y los clics no se desplazan. En terminales de 256 colores el fondo es `toolPendingBg` (HCD-106).
+
+Desde v1.47.1 los bordes superior e inferior ocupan media fila: el texto queda centrado y hay media línea de aire antes del pie. Con autocompletado o indicador de desplazamiento, los bordes vuelven a ocupar la fila completa. Al cambiar el nivel de esfuerzo con `Shift+Tab`, la barra recorre los tonos de la paleta activa: `off` dim, `minimal` muted, `low` azur, `medium` cian, `high` el acento, `xhigh` lila y `max` warning.
 
 ### Panel lateral estilo OpenCode (`/sidebar`)
-Alterna la visibilidad de la barra lateral en la esquina superior derecha (`anchor: "top-right"`). Muestra la sesión/HCD activo, el consumo de ventana de contexto en tiempo real (tokens, porcentaje y coste), límites de Anthropic u OpenAI Codex y telemetría de Claude Code, y los servidores MCP declarados en `mcp.json` con el estado `Configured` (no se comprueba la conexión en vivo; sin `mcp.json` válido la lista queda vacía). El panel flota sin capturar el teclado, así que puedes seguir escribiendo; el título incluye la versión instalada. Se oculta con `/sidebar` o automáticamente si el terminal mide menos de 100 columnas.
+El panel lateral se abre al iniciar cada sesión en la esquina superior derecha (`anchor: "top-right"`, 36 columnas y margen de 1) y `/sidebar` lo oculta o lo vuelve a mostrar. Tiene un marco redondeado en el color `border`, cabeceras `▼` en `success` y cifras en `accent`, sobre el fondo de la terminal. Muestra la sesión/HCD activo, el consumo de ventana de contexto en tiempo real (tokens, porcentaje y coste), límites de Anthropic u OpenAI Codex y telemetría de Claude Code, y los servidores MCP declarados en `mcp.json` con el estado `Configured` (no se comprueba la conexión en vivo; sin `mcp.json` válido la lista queda vacía). El panel flota sin capturar el teclado, así que puedes seguir escribiendo; el título incluye la versión instalada. Se oculta con `/sidebar` o automáticamente si el terminal mide menos de 100 columnas. Queda por encima de los demás paneles flotantes y por debajo de las ventanas que piden respuesta (Socrática, `/context`, selectores), que así se ven completas. En `fullscreen`, pi-tui borra las imágenes Kitty o iTerm2 del chat que quedan debajo del panel; ocúltalo con `/sidebar` si necesitas verlas.
 
-**Límites del plan de Anthropic.** Si Pi está conectado a Anthropic con OAuth (suscripción Claude Pro/Max, `/login` en pi), el bloque «▼ Anthropic · plan» muestra el porcentaje usado de la **sesión** (ventana de 5 h) y de la **semana**, con el tiempo hasta cada reinicio. Si Anthropic los envía, añade también los límites semanales de Opus o Sonnet. Los límites se obtienen de forma pasiva a partir de las cabeceras `anthropic-ratelimit-unified-*` que llegan en cada respuesta del modelo (`after_provider_response`), recalculando la cuenta atrás en cada renderizado. El sidebar no hace peticiones propias a Anthropic. Hasta la primera respuesta del modelo, el bloque muestra «Sin lectura: se actualiza con la próxima respuesta del modelo». Si quieres ver el uso antes de escribir, define `PI_GOMEMORY_ANTHROPIC_USAGE=1`: al abrir el panel sin respuesta previa, el sidebar consultará una vez `pi-gomemory-setup anthropic-usage`, que llama a `api.anthropic.com` con tu token OAuth (HCD-086).
+Límites del plan de Anthropic: si Pi está conectado a Anthropic con OAuth (suscripción Claude Pro/Max, `/login` en pi), el bloque «▼ Anthropic · plan» muestra el porcentaje usado de la **sesión** (ventana de 5 h) y de la **semana**, con el tiempo hasta cada reinicio. Si Anthropic los envía, añade también los límites semanales de Opus o Sonnet. Los límites se obtienen de forma pasiva a partir de las cabeceras `anthropic-ratelimit-unified-*` que llegan en cada respuesta del modelo (`after_provider_response`), recalculando la cuenta atrás en cada renderizado. El sidebar no hace peticiones propias a Anthropic. Hasta la primera respuesta del modelo, el bloque muestra «Sin lectura: se actualiza con la próxima respuesta del modelo». Si quieres ver el uso antes de escribir, define `PI_GOMEMORY_ANTHROPIC_USAGE=1`: al abrir el panel sin respuesta previa, el sidebar consultará una vez `pi-gomemory-setup anthropic-usage`, que llama a `api.anthropic.com` con tu token OAuth (HCD-086).
 
-**Límites del proveedor (429 o resource exhausted).** Cuando el proveedor responde con un HTTP 429, o un turno termina con un error de límite (`rate_limit_error`, `RESOURCE_EXHAUSTED`, resource exhausted), Pi muestra un aviso como mucho una vez por minuto. Reintentar solo alarga el límite, así que cambia de modelo o de proveedor con `/model`. Si el error se repite, actualiza Pi y sus plugins con `pi-gomemory-setup update`: los proveedores cambian sus endpoints y un cliente desactualizado puede fallar de formas inesperadas.
+Límites del proveedor (429 o resource exhausted): cuando el proveedor responde con un HTTP 429, o un turno termina con un error de límite (`rate_limit_error`, `RESOURCE_EXHAUSTED`, resource exhausted), Pi muestra un aviso como mucho una vez por minuto. Reintentar solo alarga el límite, así que cambia de modelo o de proveedor con `/model`. Si el error se repite, actualiza Pi y sus plugins con `pi-gomemory-setup update`: los proveedores cambian sus endpoints y un cliente desactualizado puede fallar de formas inesperadas.
 
 Con `PI_GOMEMORY_ANTHROPIC_USAGE=1`, si la consulta falla, el bloque muestra el error completo y nunca cifras viejas o inventadas; por ejemplo, token caducado (abre pi para renovarlo) o binario sin `anthropic-usage` (ejecuta `pi-gomemory-setup update`).
 
 - Clic en `[−]` de la cabecera: minimiza el panel a una sola fila (`[ HCD · ... [+] ]`); clic en `[+]`: lo restaura. El ratón solo funciona en el modo `fullscreen` de Pi (el predeterminado); en `--tui-mode regular` usa los comandos.
 - `/sidebar min` (o alias `/sidebar m`, `/sidebar -`): alterna el modo minimizado desde el teclado.
 - `/min`: atajo de `/sidebar min`.
+- `/sidebar` con el panel minimizado lo oculta; al volver a abrirlo aparece completo.
 
 Con un título largo, el título se recorta con `…` y el control `[−]` sigue visible.
 
@@ -200,13 +212,23 @@ HCD-085 retiró el TDD Live Inspector y su tool `run_test_suite`. El progreso de
 ### Barra de tokens (`/tokens`)
 Alterna la visibilidad de la barra inferior con el consumo acumulado de tokens de entrada, salida, lecturas de caché y coste estimado.
 
+### Pie de estado
+Con una unidad activa, el pie muestra la ruta de su carril, incluso si ocultas `/tasks`. Cada etapa usa el nombre del motor y una marca: `✓` completada, `●` actual, `○` pendiente.
+
+- **Completo:** `/hcd → define → clarify → approve → slice → tasks → implement → verify → close`.
+- **Rápido:** `/hcd → define → tasks → implement → verify → close`. Si el motor activa `clarify`, aparece después de `define`.
+
+Una cápsula separada muestra la actividad que Pi observa en el turno: espera, razonamiento, texto o herramientas. Desaparece al terminar el turno y no cambia la etapa HCD. Las filas inferiores conservan las métricas de contexto y tokens junto con `mem`, y los datos del proyecto con `PLAN`. El pie deja más espacio entre filas cuando el panel es alto; desde v1.47.1 también separa la actividad del modelo de `mem` cuando no hay unidad activa. Si el ancho no alcanza, recorta los detalles antes que la etapa actual y la actividad.
+
+Las cápsulas toman sus colores del tema, con remates redondeados si hay Nerd Font. Cuando el texto no llega a 4.5:1 sobre el fondo, se usa negro o blanco, según cuál contraste más. Con `NO_COLOR` no se pinta el fondo.
+
 Desde v1.34.0, al usar `/tokens` también avisa si el uso de contexto que reporta Pi supera el 60 % de la ventana del modelo, medido antes de redondear. Si Pi no da una medición fiable, no avisa. Es el uso de la ventana del modelo, sin relación con la cuota del proveedor.
 
 ### Paquete de contexto por tarea (`/pack`)
 `/pack <max-tokens> <tarea>` ejecuta `mem pack build --task <tarea> --max-tokens <max-tokens> --json` y muestra el paquete en la conversación con su recuento, por ejemplo `Paquete de tarea: 812/1500 tokens`. Comprueba que el paquete no supera el presupuesto pedido; si no es válido, avisa y no inserta nada. El recuento es el de `mem` y no mide la ventana del modelo. Solo se construye cuando lo pides: al arrancar Pi se sigue cargando `mem context` como siempre (desde v1.34.0).
 
 ### Aviso de actualizaciones
-Desde v1.13.0, el pie muestra **`↑ actualizaciones disponibles`** en su extremo derecho, delante del modelo y la rama, cuando `pi-gomemory-setup deps-status` sale con 10. Al iniciar la sesión consulta el estado, ejecuta `deps-refresh` en segundo plano (solo vuelve a la red si la última consulta tiene más de una hora) y vuelve a consultar, así que una release se anuncia como mucho una hora después de publicarse, sin retrasar el arranque. Con `/tokens` apagado, el aviso se publica en el pie por defecto de Pi. Solo informa: para instalar, responde a la pregunta del launcher, ejecuta `pi-gomemory-setup deps-update` o usa `/componentes`. `PI_GOMEMORY_NO_UPDATE_CHECK=1` lo desactiva. Vacía, `0` o `false` lo dejan activo, igual que en el launcher y en `check-update`.
+Desde v1.13.0, el pie muestra **`↑ actualizaciones disponibles`** en su extremo derecho, delante del modelo y la rama, cuando `pi-gomemory-setup deps-status` sale con 10. Al iniciar la sesión consulta el estado, ejecuta `deps-refresh` en segundo plano (solo vuelve a la red si la última consulta tiene más de una hora) y vuelve a consultar, así que una release se anuncia como mucho una hora después de publicarse, sin retrasar el arranque. Con `/tokens` apagado, el aviso se publica en el pie por defecto de Pi. Solo informa. Desde HCD-109, el launcher instala lo pendiente al abrir `pi-gomemory` (`auto-update`); dentro de una sesión abierta, ejecuta `pi-gomemory-setup deps-update` o usa `/componentes`. `PI_GOMEMORY_NO_UPDATE_CHECK=1` lo desactiva. Vacía, `0` o `false` lo dejan activo, igual que en el launcher y en `check-update`.
 
 ### Componentes del meta-harness (`/componentes`)
 Lista pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y los paquetes fijados, con la versión instalada y la publicada (lo lee de `pi-gomemory-setup components --json`). Elige una herramienta para marcarla o desmarcarla y luego **Aplicar**: se ejecuta `pi-gomemory-setup sync --only=…` con lo marcado y un plazo de 60 minutos, y al terminar ves qué se instaló, qué se actualizó y qué falló. `pi` y `mem` no se pueden desmarcar. pi-gomemory y los paquetes fijados aparecen solo como información: se actualizan con `update` e `install`. Si `pi` quedó actualizado, reinicia Pi para usar la versión nueva. Funciona aunque `PI_GOMEMORY_NO_UPDATE_CHECK` esté puesta.
@@ -214,12 +236,40 @@ Lista pi-gomemory, `pi`, `mem`, `codegraph`, `herdr` y los paquetes fijados, con
 ### Ventana de contexto (`/context`)
 Muestra el desglose de espacio ocupado en la ventana de contexto del modelo para identificar qué archivos o mensajes consumen más memoria.
 
+### Autocompactación a 200k tokens
+Pi autocompacta cuando el contexto supera la ventana del modelo menos `reserveTokens` (16 384 por defecto). Con modelos de 1M eso ocurre cerca de 984k, y una sesión larga reenvía cientos de miles de tokens en cada turno. Desde HCD-113, la extensión `gomemory-compact.ts` llama a la compactación de Pi cuando el agente termina la tarea y queda inactivo, si el contexto supera 200k, en cualquier modelo cuya ventana sea mayor; con ventanas de 200k o menos actúa solo Pi. No compacta a mitad de una tarea, porque la compactación de Pi la cortaría; ahí sigue protegiendo el límite propio de Pi. Avisa con «Compactando el contexto: N tokens superan 200k» y, si falla, no reintenta hasta que el contexto vuelva a bajar del umbral.
+
+- «Auto-compact» en `/settings` (`compaction.enabled`) apaga la de Pi y también esta. Un `compaction.enabled` en `<proyecto>/.pi/settings.json` prevalece sobre el global.
+- `PI_GOMEMORY_COMPACT_DEFAULT=1` apaga solo la de pi-gomemory; vacía, `0` o `false` la dejan activa.
+- El umbral es fijo. `/settings` no permite cambiar `reserveTokens`; si lo necesitas, edítalo en `settings.json` (`compaction.reserveTokens` o `compaction.modelOverrides`).
+
+### Caja de inferencia (razonamiento y herramientas)
+Desde v1.41.0 (HCD-104), el bloque de razonamiento y las tarjetas de herramientas comparten la misma rejilla en columna 1 con los colores del tema activo y sin cursivas forzadas:
+
+- El razonamiento colapsado ocupa una línea con el indicador, la duración y el titular (`◆ Pensó · 1.4s · <titular>`). Un clic expande o colapsa cada bloque de forma independiente; `Ctrl+T` alterna todos. Al expandir aparecen la pista `clic · Ctrl+T`, la guía ` │ ` y las secciones en negrita. `PI_GOMEMORY_THINKING_LINES` (de 1 a 20) añade las últimas líneas del razonamiento en vivo. Pi guarda en `settings.json` cada pulsación de `Ctrl+T`; desde v1.45.0 el launcher ejecuta `pi-gomemory-setup thinking-default` antes de abrir Pi para que cada sesión arranque plegada. `PI_GOMEMORY_THINKING_DEFAULT=1` desactiva este paso; vacía, `0` o `false` lo dejan activo (HCD-112).
+- Las herramientas, mientras corren, muestran la duración y las últimas líneas de salida parcial (` │ ` en las intermedias y ` ╰ ` en el cierre); `PI_GOMEMORY_TOOL_PREVIEW_LINES` ajusta cuántas (3 por defecto, de 0 a 20). La cabecera usa la forma `Tool(argumento)`: `Read(ruta:1-120)` cuando hay `offset` o `limit`, `Bash(npm test)`, `Codemode(primera línea … (+N líneas))`, `Tool Search(consulta)` o `servidor.tool(argumento)` en las MCP. Al terminar, una llamada colapsada se resume en una línea: `Listo · 131 líneas · 6.4s` en `bash`, `120 líneas` en `read`, `+3 −1` en las ediciones o la salida si es de una línea. Los errores empiezan por `Error ·` y muestran su salida. `Ctrl+O` o un clic expanden la salida completa o el diff (HCD-111, HCD-112).
+- `codemode` muestra una fila por llamada interna (`✓ Read(src/config.ts) · 12ms`, `×` si falló), cierra con `Listo · N llamadas · duración` y debajo la última línea útil de la salida. Colapsado lista hasta 8 llamadas; `Ctrl+O` las muestra todas. `tool_search` resume `Cargó N herramientas` con sus nombres, o `Sin coincidencias` (HCD-112).
+- Desde v1.47.2, el texto de la respuesta usa el color `text` del tema y la negrita el `accent`, también después de cada negrita o fragmento de código.
+- `/toolview native` vuelve al render original de Pi y `/toolview compact` a la vista compacta; sin argumento alterna. La elección se guarda en `~/.pi-gomemory/ui.json` (`tool_view`), y si no hay ninguna guardada se usa `PI_GOMEMORY_TOOL_VIEW` (`compact` por defecto).
+
 ### Ventana interactiva de preguntas y revisión (`/socratica`, `/plan`, `hcd-clarify`)
 Desde v1.38.0, `gomemory-socratica.ts` abre un overlay centrado cuando hace falta recoger decisiones con opciones:
 
-- **`socratica_questions`**: muestra hasta tres preguntas con pestañas (`Tab` / `←→`), selección con `↑↓` o teclas `1`–`6`, respuesta libre en línea («Otra»), «Omitir» y «Omitir el resto». Desde v1.38.1 usa `mode='decision'` por defecto para cualquier pregunta con opciones (despliegues, releases, arquitectura), además de los modos de Socrática (`refine`, `scrutiny`, `specify`), `/plan` (`mode='plan'`) y `hcd-clarify` (`mode='hcd'`, una pregunta a la vez).
-- **`socratica_review`**: muestra el Paso 4 de Socrática con conteo de palabras, vistas **Propuesto**, **Comparar** y **Qué añadí**, copia al portapapeles del sistema sin cerrar la ventana y acciones de aprobación, edición o cancelación. Solo recoge la decisión; nunca ejecuta por su cuenta.
-- **Comandos**: `/socratica`, `/socratic-q` y `/socratica-hu` reenvían la invocación a la skill `socratica` de gomemory. Si se llaman sin argumento en terminal interactiva, piden el texto antes de enviarlo. Sin TUI, ambas tools devuelven `ui_unavailable` y el flujo continúa en texto.
+- `socratica_questions` muestra hasta tres preguntas con pestañas (`Tab` / `←→`), selección con `↑↓` o teclas `1`–`6`, respuesta libre en línea («Otra»), «Omitir» y «Omitir el resto». Desde v1.38.1 usa `mode='decision'` por defecto para cualquier pregunta con opciones (despliegues, releases, arquitectura), además de los modos de Socrática (`refine`, `scrutiny`, `specify`), `/plan` (`mode='plan'`) y `hcd-clarify` (`mode='hcd'`, una pregunta a la vez).
+- `socratica_review` muestra el Paso 4 de Socrática con conteo de palabras, vistas **Propuesto**, **Comparar** y **Qué añadí**, copia al portapapeles del sistema sin cerrar la ventana y acciones de aprobación, edición o cancelación. Solo recoge la decisión; nunca ejecuta por su cuenta.
+- Los comandos `/socratica`, `/socratic-q` y `/socratica-hu` reenvían la invocación a la skill `socratica` de gomemory. Si se llaman sin argumento en terminal interactiva, piden el texto antes de enviarlo. Sin TUI, ambas tools devuelven `ui_unavailable` y el flujo continúa en texto.
+
+### Temas, Nerd Fonts y glifos (`theme`, `fonts`)
+Desde v1.39.0, `pi-gomemory-setup` trae 9 paletas Truecolor con contraste WCAG ≥ 4.5:1 (`gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`) y cuatro Nerd Fonts embebidas (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`).
+
+- `pi-gomemory-setup theme`: en una terminal interactiva abre el selector de paletas con vista previa en vivo (`↑`/`↓`, `Enter` para aplicar, `Esc` para cancelar). Sin TTY reaplica el tema guardado en `~/.pi-gomemory/ui.json`.
+- `pi-gomemory-setup theme --list` y `pi-gomemory-setup theme <nombre>`: listan o aplican una paleta concreta sin abrir el selector.
+- `pi-gomemory-setup fonts` y `pi-gomemory-setup fonts status`: instalan las 4 Nerd Fonts embebidas o comprueban las fuentes detectadas en el sistema. `uninstall` retira únicamente las fuentes registradas en el manifiesto.
+- `PI_GOMEMORY_GLYPHS=auto|nerd|unicode`: sobreescribe en la sesión el estilo de glifos configurado en `~/.pi-gomemory/ui.json` para la barra de estado, el panel lateral, `/tasks` y la portada.
+
+Al confirmar una de las nueve paletas desde `theme` o **Theme** en `/settings`, pi-gomemory actualiza los roles compatibles de `[theme.custom]`. Usa `HERDR_CONFIG_PATH` si está definido, o `~/.config/herdr/config.toml`. Si Herdr está en ejecución, solicita la recarga sin reiniciar el panel. Conserva el tema base, `panel_bg`, la paleta ANSI y los colores personalizados. Previsualizar, cancelar o usar `theme --list` no escribe en Herdr. El asistente de instalación y `install --theme` solo configuran Pi.
+
+Desde v1.47.2, Herdr sigue el campo `theme` de `~/.pi/agent/settings.json` mientras haya un Pi abierto dentro de Herdr (`HERDR_ENV=1`), tanto si lo abriste con `pi-gomemory` como con `pi`. Cada cambio de ese campo ejecuta `pi-gomemory-setup theme-sync-herdr <tema>`, venga del selector de Pi, de una edición a mano o de otro proceso. Al iniciar la sesión, Pi aplica a Herdr el tema guardado, así que un cambio hecho con Pi cerrado se recoge al volver a abrirlo. Para sincronizar sin abrir Pi, ejecuta `pi-gomemory-setup theme-sync-herdr <tema>`.
 
 ## Catálogo de skills instaladas
 
@@ -271,5 +321,5 @@ El instalador `pi-gomemory-setup` previene y elimina en origen las advertencias 
    - La función `SanitizeFrontmatter` del instalador detecta descripciones con `:` no entrecomilladas y las asegura automáticamente con comillas dobles.
 
 3. **Superposición de cabecera visual:**
-   - Para impedir que `pi-cc-extensions` tape el banner de gomemory con su propia cabecera de inicio, `pi-gomemory-setup` impone `showStartupHeader: false` en `~/.pi/agent/pi-cc-extensions.json`.
+   - Desde HCD-097, pi-gomemory retira `pi-cc-extensions` y no escribe `pi-cc-extensions.json`. Si lo instalaste por tu cuenta y su cabecera tapa el banner de gomemory, `doctor` lo avisa: pon `showStartupHeader` en `false` o retira el paquete con `pi remove`.
 

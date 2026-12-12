@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"golang.org/x/term"
 )
 
 // HCD-076: `pi-gomemory-setup sync` reconcilia los tool del catálogo: instala
@@ -265,9 +267,14 @@ func Sync(opts *Options, so SyncOptions, in io.Reader, out io.Writer) ([]SyncRes
 	return results, nil
 }
 
-// openTTY abre la terminal para el selector, o nil si no hay. La entrada
-// estándar no se usa: con `curl | bash` es el propio script (HCD-062).
+// openTTY abre la terminal para el selector o asistente, o nil si no hay.
+// La entrada estándar no se usa: con `curl | bash` es el propio script (HCD-062).
+// Exige que stdout sea una terminal real para no abrir /dev/tty en subprocesos
+// capturados por tubería (p. ej. CombinedOutput o pipelines no interactivos).
 var openTTY = func() io.ReadCloser {
+	if !term.IsTerminal(int(os.Stdout.Fd())) {
+		return nil
+	}
 	if hooks.TTY == nil || !hooks.TTY() {
 		return nil
 	}
@@ -276,6 +283,12 @@ var openTTY = func() io.ReadCloser {
 		return nil
 	}
 	return f
+}
+
+// OpenInteractiveTTY abre la terminal interactiva si stdout es una TTY real
+// y el entorno lo permite; devuelve nil en modo no interactivo.
+func OpenInteractiveTTY() io.ReadCloser {
+	return openTTY()
 }
 
 // syncTerminal devuelve la terminal del selector si las opciones lo permiten.

@@ -253,6 +253,7 @@ func TestHCD076InstallAllUsesSync(t *testing.T) {
 // desactualizado solo ejecuta update; si no, delega los tool en un sync.
 func TestHCD076DepsUpdateDelegates(t *testing.T) {
 	dir := t.TempDir()
+	withTestPinnedCC(t)
 	log := filepath.Join(dir, "calls.log")
 	self := filepath.Join(dir, "pi-gomemory-setup")
 	writeFile(t, self, "#!/bin/sh\necho \"setup $*\" >> "+log+"\n")

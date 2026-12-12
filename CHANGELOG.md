@@ -6,8 +6,171 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.47.3] - 2026-12-12
+
+### Fixed
+- Pi sincroniza `gitlab-release` desde gomemory en lugar de distribuir una segunda copia. La actualización sustituye las copias gestionadas intactas y conserva las ediciones personales (HCD-117).
+
+## [v1.47.2] - 2026-12-11
+
+### Fixed
+- Herdr sigue cada cambio de `theme` en `~/.pi/agent/settings.json`, hecho desde el selector de Pi, a mano o desde otro proceso, y recibe el tema guardado al iniciar la sesión. También funciona al abrir Pi con `pi`: antes la sincronización solo arrancaba con el lanzador `pi-gomemory`, que exporta `GOMEMORY_CLIENT=pi`.
+- El texto de la respuesta usa el color `text` del tema y la negrita el `accent`, sin franjas con el color por defecto de la terminal o de Herdr.
+- El pie de estado ya no puede terminar Pi al abortar una consulta a git que falló al arrancar. Sin `pid`, el aviso de parada acababa en `kill(0, SIGTERM)` y alcanzaba a todo el grupo de procesos.
+
+## [v1.47.1] - 2026-12-11
+
+### Fixed
+- La caja de entrada usa bordes de media fila arriba y abajo: el texto queda centrado y hay media línea de aire antes del pie.
+- Los niveles de esfuerzo (`Shift+Tab`) usan los tonos de cada paleta: `medium` pasa de lila a cian, `high` usa el acento y `xhigh` lila.
+- La actividad del modelo en el pie se separa de `mem` también sin unidad HCD activa.
+
+## [v1.47.0] - 2026-12-11
+
+### Added
+- El pie de Pi muestra la ruta del carril HCD activo con una cápsula por etapa y un indicador separado para la actividad del modelo. Ambos siguen visibles aunque se oculte `/tasks`. El pie añade separación vertical cuando el panel tiene espacio (HCD-116).
+
+### Fixed
+- Las nueve paletas se sincronizan con la interfaz de Herdr al confirmarlas con `pi-gomemory-setup theme` o en `/settings` → **Theme**. La recarga es automática si Herdr está en ejecución y no cambia el fondo del panel ni las personalizaciones (HCD-115).
+- El lanzador respeta el tema guardado en Pi en lugar de forzar `gomemory` al arrancar (HCD-115).
+
+## [v1.46.1] - 2026-12-11
+
+### Fixed
+- Los roles `thinkingOff..thinkingMax` y `bashMode` alcanzan al menos 3:1 de contraste sobre la superficie del input en los 9 temas (`PiThemeJSON` y `themes/gomemory.json`): `thinkingMinimal` pasa de `indigo` (`p.LilaBg`) a `muted` y `thinkingMedium` de `violeta` a `lila` (HCD-114).
+- `pi-gomemory-setup theme` sincroniza `[theme] name` en `~/.config/herdr/config.toml` cuando el archivo existe y herdr tiene un tema equivalente (`tokyo`→`tokyo-night`, `nord`, `catppuccin`, `rosepine`→`rose-pine`, `dracula`), preservando comentarios y demás secciones (HCD-114).
+- La vista compacta de `codemode` (`extensions/gomemory-diff.ts`) muestra las llamadas internas en vivo durante `isPartial`, conserva la pista cuando Pi trunca `call.args` a 200 caracteres y distingue los estados `running` (`…`) y `cancelled` (`○`) (HCD-114).
+
+## [v1.46.0] - 2026-12-11
+
+### Added
+- `gomemory-compact.ts` compacta la sesión cuando el agente termina una tarea con más de 200k tokens de contexto, en cualquier modelo con ventana mayor. Respeta «Auto-compact» de `/settings` (`compaction.enabled`) y `PI_GOMEMORY_COMPACT_DEFAULT=1` la desactiva (HCD-113).
+
+## [v1.45.0] - 2026-12-11
+
+### Added
+- `codemode` muestra una fila por llamada interna con ✓ o × y su duración, y cierra con `Listo · N llamadas` y la última línea útil de la salida (HCD-112).
+- `tool_search` resume las herramientas cargadas, y las herramientas MCP usan la misma vista compacta (HCD-112).
+- `/toolview compact|native` cambia en vivo entre la vista compacta y la de Pi y guarda la elección en `~/.pi-gomemory/ui.json`; `PI_GOMEMORY_TOOL_VIEW` fija el valor inicial (HCD-112).
+- `pi-gomemory-setup thinking-default` deja `hideThinkingBlock: true` en `settings.json` sin tocar las demás claves (HCD-112).
+
 ### Changed
-- `gitlab-release` se sincroniza desde gomemory, también en instalaciones que solo usan Pi. Se retira la copia embebida; la actualización conserva las ediciones personales y no acepta homónimos sin procedencia.
+- La cabecera de cada herramienta usa la forma `Tool(argumento)`, con rango en `read` (`Read(ruta:1-120)`). Al terminar, la duración pasa al resumen: `Listo · 131 líneas · 6.4s` en `bash`, y los errores empiezan por `Error ·` (HCD-112).
+
+### Fixed
+- El razonamiento vuelve a arrancar plegado en cada sesión. Pi guardaba cada `Ctrl+T`, así que una sola expansión lo dejaba desplegado para siempre; el launcher lo restablece antes de abrir Pi y `PI_GOMEMORY_THINKING_DEFAULT=1` lo desactiva (HCD-112).
+
+## [v1.44.0] - 2026-12-10
+
+### Added
+- `mem`, la unidad HCD activa y `PLAN` se dibujan como cápsulas en el pie de Pi, con el fondo del tema, remates redondeados solo si hay Nerd Font y texto ajustado a 4.5:1 de contraste. `NO_COLOR` las desactiva (HCD-111).
+
+### Changed
+- La vista previa del selector de temas dibuja las mismas dos filas y roles de color que el pie real (HCD-111).
+- En terminales estrechas, el pie quita primero la caché y el coste, los tokens, los servidores MCP y la versión. Conserva la unidad HCD y `PLAN`, y no parte una cápsula (HCD-111).
+- Una herramienta terminada y colapsada muestra la llamada y una línea de resumen, y los errores siguen mostrando su salida. Mientras corre, la cabecera reserva la duración y recorta el destino de la llamada (HCD-111).
+- El razonamiento colapsado ocupa una línea. `PI_GOMEMORY_THINKING_LINES` añade las últimas líneas en vivo, y la pista `clic · Ctrl+T` aparece solo al expandir (HCD-111).
+
+## [v1.43.1] - 2026-12-10
+
+### Fixed
+- El selector de temas y el asistente ajustan sus filas al ancho de la terminal para evitar texto duplicado o residual al navegar y cancelar (HCD-110).
+- `/context` oculta temporalmente el panel lateral y lo restaura al cerrar, sin cambiar su configuración (HCD-110).
+- El tema `gomemory` usa un lila más legible para el código en línea y las etiquetas de mensajes personalizados (HCD-110).
+- Los diffs dejan de reutilizar colores antiguos cuando cambian los roles del tema que usan. El modo de glifos `auto` ignora directorios y archivos ajenos a fuentes; la vista previa aplica el mismo criterio (HCD-110).
+
+## [v1.43.0] - 2026-12-10
+
+### Changed
+- Al abrir `pi-gomemory`, el launcher ejecuta `pi-gomemory-setup auto-update` antes de abrir Pi. Consulta la red como mucho una vez por hora, con un límite de 8 s, e instala sin preguntar las versiones nuevas por el canal oficial de cada componente. Sustituye a la pregunta `¿Actualizar ahora? [s/N]` y a la consulta en segundo plano. Sin red, Pi se abre igualmente. `PI_GOMEMORY_NO_UPDATE_CHECK` lo desactiva (HCD-109).
+- `make install` exige `DEV=1`, marca el binario como build local y ejecuta `check-downgrade` antes de copiarlo. El siguiente arranque lo reemplaza por la release oficial (HCD-109).
+- `update` reemplaza un build local por la release aunque tengan la misma versión. Al terminar comprueba que el binario y el manifiesto quedaron en la release y muestra un resumen de los componentes (HCD-109).
+
+### Added
+- `install` se niega a dejar una versión más vieja que la del manifiesto o la del binario instalado, salvo con `--allow-downgrade` (HCD-109).
+- `version --verbose` indica si el binario es una release oficial o un build local. `doctor` añade el ítem «Versión pi-gomemory», que compara el binario, el manifiesto y la última release (HCD-109).
+
+### Fixed
+- Un `make install` hecho desde un clon atrasado dejaba v1.40.0 encima de v1.42.0 sin avisar (HCD-109).
+
+## [v1.42.0] - 2026-12-10
+
+### Added
+- `/sidebar` se abre al iniciar cada sesión. `/sidebar` lo oculta y `/sidebar min` o `/min` lo reducen a una fila (HCD-106).
+- Caja de entrada al estilo OpenCode: barra `┃` en el color del borde del editor, texto `text` y fondo calculado desde el `muted` de cada tema hasta 1.12:1 frente a la terminal (`paintInputBox`, HCD-106).
+- `paintSurface`, `sidebarSurface` y `themeFingerprint` en `extensions/lib/gomemory-render.ts`, compartidos por `/context`, Socrática, `/tasks`, la caja de entrada, los diffs y el pie (HCD-106).
+
+### Changed
+- `/sidebar` vuelve al marco de v1.41.0 (`╭╮╰╯` y `├─┤` en `border`, `▼` en `success`, cifras en `accent`, medidores `█░`) sobre el fondo de la terminal, como panel flotante arriba a la derecha de 36 columnas (HCD-106).
+- La capa del sidebar se recoloca en cada frame: encima de los paneles flotantes que no capturan el teclado y debajo de las ventanas modales (`raiseSidebarLayer`, HCD-106).
+- `/tasks` pinta su panel con un fondo un escalón más oscuro que la caja de entrada (1.05:1 en temas oscuros, 1.20:1 en claros) (HCD-106).
+- El texto secundario legible de `/sidebar` y `/tasks` pasa de `dim` a `muted` (≥ 4.5:1 en las 9 paletas) (HCD-106).
+
+### Fixed
+- `/context` y las ventanas de Socrática pintan su fondo de borde a borde y no dejan recuadros negros sobre el chat al cambiar de paleta (HCD-106).
+- Los diffs en caché y el indicador de trabajo se actualizan al cambiar de tema sin reiniciar Pi (HCD-106).
+- `TestHCD057Glyphs` y `TestHCD057TaskWindow` esperan `muted` en la tarea pendiente y en los indicadores `↑`/`↓`, como decidió HCD-106, y `go test -race ./...` vuelve a pasar (HCD-108).
+
+## [v1.41.1] - 2026-12-10
+
+### Fixed
+- `/sidebar` (completo y minimizado) pinta el fondo de superficie del tema activo (`toolPendingBg`) de borde a borde y lo reaplica tras resets ANSI internos (`\x1b[0m` / `\x1b[49m`), evitando recuadros negros sobre el chat al cambiar de paleta (HCD-105).
+- Las etiquetas de `Claude Code Usage` en `/sidebar` usan tokens del tema (`muted`, `accent`, `dim`) en lugar de heredar el color por defecto del terminal, y tanto las filas de uso como el pie `/sidebar min: compactar` caben sin truncarse en 36 columnas (HCD-105).
+
+## [v1.41.0] - 2026-12-10
+
+### Added
+- Bloque de razonamiento en modo documento dentro de `gomemory-status.ts` (HCD-104): sustituye cada `MouseRegion` por `runIndex` sin cursivas forzadas, aplica la jerarquía cromática del tema activo (`accent`, `text`, `muted`, `dim`), adapta el recorte al ancho real del terminal, mantiene estado independiente por bloque al hacer clic con precedencia global de `Ctrl+T` y destaca títulos de sección (`**...**` y `# ...`) en la vista expandida.
+- Progreso en vivo durante la ejecución de herramientas en `gomemory-diff.ts` (HCD-104): muestra duración transcurrida y vista previa parcial en streaming (`PI_GOMEMORY_TOOL_PREVIEW_LINES`, 3 por defecto, rango `0..20`), con refresco mediante `this.ui.requestRender()`.
+
+### Changed
+- Rejilla vertical compartida en columna 1 para toda la caja de inferencia (HCD-104): el razonamiento usa ` │ ` continua en el cuerpo y las herramientas usan ` │ ` en líneas intermedias y ` ╰ ` en el cierre.
+- La animación del bloque de razonamiento usa `tui.requestRender()` (con un widget vacío de respaldo si `/tokens` desactiva el pie) y cancela todos los temporizadores en fin de bloque, `turn_end`, `agent_end` y `session_shutdown`.
+- `TestHCD101GlyphCoverage` escanea también `extensions/lib/*.ts` además de `extensions/*.ts` y `pkg/tui/*.go`.
+
+## [v1.40.0] - 2026-12-10
+
+### Added
+- Pie propio de 2 líneas en Pi (HCD-097): uso de contexto con barra `━─` (umbrales 50 % y 80 %), tokens de entrada y salida, caché, coste, unidad HCD activa y modelo en la primera línea; carpeta, rama y estado de git, servidores MCP, versión, modo plan y avisos de actualización en la segunda. `/tokens` alterna entre este pie y el de Pi.
+- Motores TUI en Go (HCD-098): `pi-gomemory-setup render-context`, `render-diff` y `render-mermaid` reciben los datos por stdin y devuelven texto listo para la terminal.
+- `/context` muestra en un panel centrado el uso de la ventana de contexto por categorías; se cierra con `Esc` o `q` (HCD-098, HCD-100).
+- Los bloques escritos solo con el dialecto de Mermaid (`sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `erDiagram`) se convierten en bloques `mermaid` que Pi dibuja (HCD-098).
+- Avances en vivo para herramientas y razonamiento (HCD-099): indicador, nombre, argumento, duración y salida sangrada bajo `╰`, con el diff de `edit` y `write` integrado; el thinking muestra su titular, su duración y las últimas líneas, y al terminar queda `◆ Pensó durante Xs · <titular>`.
+
+### Changed
+- Toda la TUI usa los colores del tema activo (HCD-101): avances, diffs, `/context`, portada, sugerencia del input y thinking. Las extensiones envían a los motores Go una `palette` con las secuencias del tema, y Go descarta cualquier secuencia que no sea de color.
+- Contraste revisado en las 9 paletas (HCD-101): `dim` llega a ≥3:1 en los 5 fondos y queda para separadores y números de línea; las pistas, duraciones y la sugerencia del input pasan a `muted` (≥4.5:1). Se corrigen `azur` en rosepine y dracula y `error` en nord. `doctor` y el asistente comprueban ahora todos esos fondos.
+- Glifos con cobertura en las 4 Nerd Fonts embebidas (HCD-101): `↻→◇`, `✗→×`, `⇡⇣→↑↓`, `◔→◶`, `⊘→∅`, `▸→❯`, `✎→»` y `↳→╰`. Una prueba lee la tabla de glifos de las fuentes y falla ante cualquier glifo que no exista en ellas.
+- El ancho del texto se mide con la anchura de Asia oriental y el recorte conserva el color; el diff dividido queda alineado con texto en chino o japonés y sin espacios al final (HCD-101).
+- La ayuda de `pi-gomemory-setup`, el README y la documentación describen las extensiones TUI propias, los motores `render-*` y la retirada de `pi-cc-extensions` (HCD-102, HCD-103).
+
+### Fixed
+- `/context` y el diff de `write` llegan a los motores Go por stdin, que `pi.exec` no conecta en Pi 1.9; el diff de `edit` usa el que calcula Pi con sus `edits[]`, y las imágenes de las herramientas vuelven a verse (HCD-100).
+- Las herramientas con renderizador propio, como `socratica_questions` y `socratica_review`, vuelven a verse como las diseñó su extensión (HCD-101).
+- Los mensajes de una sesión reanudada ya no muestran «Pensó durante 1ms», y el indicador del thinking se detiene cuando empieza la respuesta (HCD-101).
+- `render-mermaid` reconoce `-->>`, `-x`, `--x`, `-)` y `--)` en `sequenceDiagram` (HCD-101).
+- `doctor` deja de aconsejar `install` cuando un `pi-cc-extensions.json` instalado por la persona tapa el banner; ahora indica cómo resolverlo (HCD-103).
+
+### Removed
+- `pi-cc-extensions` deja de instalarse: `install` y `update` retiran las versiones que fijó pi-gomemory y su `pi-cc-extensions.json`; si la persona lo instaló desde otra fuente, se conserva con un aviso (HCD-097).
+
+## [v1.39.1] - 2026-12-10
+
+### Fixed
+- El selector interactivo de temas (`pi-gomemory-setup theme`) y el asistente visual ya no se cancelan al pulsar las teclas de flecha en macOS ni en Linux. `hasPendingByte` usa `select(2)` en macOS (donde `poll(2)` sobre `/dev/tty` devuelve `POLLNVAL`) y `poll(2)` en Linux con reintento ante `EINTR`. `readKey` lee secuencias completas en un buffer interno, reconoce flechas CSI y SS3 e ignora secuencias de escape desconocidas sin cerrar el selector.
+
+## [v1.39.0] - 2026-12-10
+
+### Added
+- Asistente visual interactivo en Go para `install` y `update`, con vista previa en vivo, soporte `/dev/tty` y modo desatendido mediante `--yes` o `--no-wizard` (HCD-096).
+- 9 paletas de tema Truecolor con contraste WCAG ≥ 4.5:1 para Pi (`gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`), seleccionables desde el asistente o con `pi-gomemory-setup theme` (selector interactivo en vivo sin argumentos, `--list` o `theme <nombre>`).
+- 4 Nerd Fonts embebidas en el binario (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`) con instalación atómica mediante `pi-gomemory-setup fonts`, comprobación en `doctor` y retirada limpia en `uninstall`.
+- Persistencia atómica de preferencias visuales (tema, glifos y fuentes) en `~/.pi-gomemory/ui.json`, incluida en `profile export` e `import`.
+- Extensión `extensions/gomemory-glyphs.ts` integrada en `gomemory-status.ts`, `gomemory-sidebar.ts`, `gomemory-tasks.ts` y `gomemory-banner.ts`, con modos `auto`, `nerd` y `unicode` y variable `PI_GOMEMORY_GLYPHS`.
+
+### Changed
+- `install` y `update` admiten las banderas `--yes`, `--no-wizard`, `--theme=<paleta>`, `--glyphs=<auto|nerd|unicode>`, `--fonts` y `--no-fonts`.
+- `pi-cc-extensions` se fija en `1.0.26`.
 
 ## [v1.38.1] - 2026-12-08
 

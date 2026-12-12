@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { Type } from "@earendil-works/pi-ai";
 import { defineTool, type ExtensionAPI, type Theme } from "@earendil-works/pi-coding-agent";
+import { paintSurface } from "./lib/gomemory-render.ts";
 import {
 	Editor,
 	type EditorTheme,
@@ -438,7 +439,7 @@ export function renderQuestionsWindow(
 			const q = state.questions[i];
 			const ans = state.answers.get(i);
 			const active = i === state.currentTab;
-			const glyph = ans ? (ans.skipped ? "⊘" : "■") : "□";
+			const glyph = ans ? (ans.skipped ? "∅" : "■") : "□";
 			const raw = ` ${glyph} ${q.label} `;
 			const styled = active
 				? t.bg("selectedBg", t.bold(t.fg("accent", raw)))
@@ -473,7 +474,7 @@ export function renderQuestionsWindow(
 				: ans.custom
 					? `${t.fg("muted", "(otra) ")}${t.fg("text", ans.custom)}`
 					: t.fg("text", ans.choice ?? "");
-			const bullet = !ans || ans.skipped ? t.fg("dim", "⊘ ") : t.fg("success", "■ ");
+			const bullet = !ans || ans.skipped ? t.fg("muted", "∅ ") : t.fg("success", "■ ");
 			pushWrapped(lines, `${t.fg("muted", `${q.label}: `)}${valueText}`, innerW, t, bullet);
 		}
 		lines.push(frameRow("", innerW, t));
@@ -504,14 +505,14 @@ export function renderQuestionsWindow(
 					(opt.kind === "option" && currentAns?.choice === opt.label) ||
 					(opt.kind === "other" && Boolean(currentAns?.custom)) ||
 					(opt.kind === "skip" && Boolean(currentAns?.skipped));
-				const marker = selected ? t.fg("accent", "▸ ") : isChosen ? t.fg("success", "✓ ") : "  ";
+				const marker = selected ? t.fg("accent", "❯ ") : isChosen ? t.fg("success", "✓ ") : "  ";
 				const num = t.fg(selected ? "accent" : "dim", `${i + 1}. `);
 				const labelColor = selected
 					? "accent"
 					: opt.kind === "skip" || opt.kind === "skip_rest"
 						? "muted"
 						: "text";
-				const suffix = opt.kind === "other" && state.inputMode ? t.fg("accent", " ✎") : "";
+				const suffix = opt.kind === "other" && state.inputMode ? t.fg("accent", " »") : "";
 				const lineText = `${num}${t.fg(labelColor, opt.label)}${suffix}`;
 				pushWrapped(lines, selected ? t.bold(lineText) : lineText, innerW, t, marker);
 				if (opt.description) {
@@ -537,9 +538,9 @@ export function renderQuestionsWindow(
 			: total > 1
 				? "Tab/←→ preguntas · ↑↓ elegir · 1-6 rápido · Enter confirmar · Esc cancelar"
 				: "↑↓ elegir · 1-6 rápido · Enter confirmar · Esc cancelar";
-	lines.push(frameRow(t.fg("dim", help), innerW, t));
+	lines.push(frameRow(t.fg("muted", help), innerW, t));
 	lines.push(frameBottom(innerW, t));
-	return lines;
+	return lines.map((line) => paintSurface(line, theme));
 }
 
 // ---------------------------------------------------------------------------
@@ -735,9 +736,9 @@ export function renderReviewWindow(
 	const help = state.editMode
 		? "Enter enviar ajuste · Esc volver a revisión"
 		: "Tab vista · ↑↓ scroll · ←→ acción · 1-4 rápido · Enter ok · Esc salir";
-	lines.push(frameRow(t.fg("dim", help), innerW, t));
+	lines.push(frameRow(t.fg("muted", help), innerW, t));
 	lines.push(frameBottom(innerW, t));
-	return lines;
+	return lines.map((line) => paintSurface(line, theme));
 }
 
 // ---------------------------------------------------------------------------
@@ -1018,7 +1019,7 @@ export default function registerSocratica(pi: ExtensionAPI) {
 						: a.custom
 							? `${theme.fg("muted", "(otra) ")}${theme.fg("text", a.custom)}`
 							: theme.fg("text", a.choice ?? "");
-					const mark = a.skipped ? theme.fg("dim", "⊘") : theme.fg("success", "✓");
+					const mark = a.skipped ? theme.fg("muted", "∅") : theme.fg("success", "✓");
 					return `${mark} ${theme.fg("muted", `${a.label}:`)} ${val}`;
 				});
 				return new Text(lines.join("\n"), 0, 0);
@@ -1106,7 +1107,7 @@ export default function registerSocratica(pi: ExtensionAPI) {
 							// copy
 							const res = copyToSystemClipboard(state.proposed);
 							state.copied = state.copied || res.ok;
-							state.statusNotice = res.ok ? `✓ ${res.detail}` : `⚠ ${res.detail}`;
+							state.statusNotice = res.ok ? `✓ ${res.detail}` : `▲ ${res.detail}`;
 							state.statusTone = res.ok ? "success" : "warning";
 							tui.requestRender();
 						};
@@ -1215,9 +1216,9 @@ export default function registerSocratica(pi: ExtensionAPI) {
 					return new Text(theme.fg("success", `✓ ${label}`), 0, 0);
 				}
 				if (details.action === "edit") {
-					return new Text(theme.fg("accent", `✎ Edición solicitada: ${details.edit_note ?? ""}`), 0, 0);
+					return new Text(theme.fg("accent", `» Edición solicitada: ${details.edit_note ?? ""}`), 0, 0);
 				}
-				return new Text(theme.fg("warning", "✗ Cancelado (original conservado)"), 0, 0);
+				return new Text(theme.fg("warning", "× Cancelado (original conservado)"), 0, 0);
 			},
 		}),
 	);

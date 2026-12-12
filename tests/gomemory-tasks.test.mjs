@@ -65,7 +65,7 @@ test("resolveActiveTaskId: cuando no quedan pending ni failed, enfoca la primera
 
 // HCD-079 (gomemory 2.59.0, Regla A): con tareas pendientes el motor sigue en
 // implement y una stale cuenta como progreso; solo en verify/close es alerta.
-test("HCD-079 stale en implement: se pinta como progreso, sin warning ni ↻", () => {
+test("HCD-079 stale en implement: se pinta como progreso, sin warning ni ◇", () => {
 	const u = makeUnit([
 		{ id: "1", text: "Verificada y caducada por la tarea 2", status: "stale" },
 		{ id: "2", text: "Tarea en curso", status: "pending" },
@@ -76,12 +76,12 @@ test("HCD-079 stale en implement: se pinta como progreso, sin warning ni ↻", (
 	assert.notEqual(task1.tone, "warning", "stale en implement no es alerta");
 	assert.equal(task1.tone, "dim");
 	assert.ok(task1.text.includes("●"), "stale en implement conserva el círculo lleno de progreso");
-	assert.ok(!task1.text.includes("↻"), "stale en implement no usa ↻");
+	assert.ok(!task1.text.includes("◇"), "stale en implement no usa ◇");
 	assert.ok(lines[0].text.includes("1/2"), `la barra cuenta la stale como progreso: ${lines[0].text}`);
 });
 
 for (const stage of ["verify", "close"]) {
-	test(`HCD-079 stale en ${stage}: mantiene ↻ warning`, () => {
+	test(`HCD-079 stale en ${stage}: mantiene ◇ warning`, () => {
 		const u = { ...makeUnit([
 			{ id: "1", text: "Caducada", status: "stale" },
 			{ id: "2", text: "Otra caducada", status: "stale" },
@@ -90,11 +90,11 @@ for (const stage of ["verify", "close"]) {
 		const task2 = lines.find((l) => l.text.includes("2. Otra caducada"));
 		assert.ok(task2, "debe mostrar la tarea 2 (inactiva)");
 		assert.equal(task2.tone, "warning");
-		assert.ok(task2.text.includes("↻"));
+		assert.ok(task2.text.includes("◇"));
 	});
 }
 
-test("renderTasksTree: stale inactiva en verify usa warning ↻ y llamadas completadas no quedan grises (dim)", () => {
+test("renderTasksTree: stale inactiva en verify usa warning ◇ y llamadas completadas no quedan grises (dim)", () => {
 	const u = makeUnit([
 		{ id: "1", text: "Caducada por edición", status: "stale" },
 		{ id: "2", text: "Tarea en curso", status: "pending" },
@@ -111,7 +111,7 @@ test("renderTasksTree: stale inactiva en verify usa warning ↻ y llamadas compl
 	const task1 = lines.find((l) => l.text.includes("1. Caducada"));
 	assert.ok(task1, "debe mostrar tarea 1");
 	assert.equal(task1.tone, "warning");
-	assert.ok(task1.text.includes("↻"), "stale debe usar glifo ↻");
+	assert.ok(task1.text.includes("◇"), "stale debe usar glifo ◇");
 
 	const task2 = lines.find((l) => l.text.includes("2. Tarea en curso"));
 	assert.ok(task2, "debe mostrar tarea 2 activa");
@@ -182,7 +182,7 @@ test("HCD-079 mem real: stale sin alerta en implement y verify --stale sin coman
 		assert.equal(u.tasks[0].status, "stale", "el motor sigue informando stale por tarea");
 		let t1 = lineOf(lines, "1");
 		assert.notEqual(t1.tone, "warning", `stale en implement no es alerta: ${t1.text}`);
-		assert.ok(!t1.text.includes("↻"), t1.text);
+		assert.ok(!t1.text.includes("◇"), t1.text);
 
 		// Sin pendientes el motor pasa a verify y la caducada es el trabajo en curso:
 		// el panel la enfoca (resolveActiveTaskId, sin cambios) y deja de contarla.
@@ -204,4 +204,21 @@ test("HCD-079 mem real: stale sin alerta en implement y verify --stale sin coman
 		rmSync(repo, { recursive: true, force: true });
 		rmSync(home, { recursive: true, force: true });
 	}
+});
+
+test("HCD-106 tasks contraste: tareas pendientes y pistas de scroll/resumen usan muted (>=4.5:1)", () => {
+	const u = makeUnit(
+		Array.from({ length: 10 }, (_, i) => ({ id: String(i + 1), text: `Tarea ${i + 1}`, status: "pending" })),
+	);
+	const tracker = createTaskActivityTracker();
+	tracker.syncUnit(u);
+	tracker.recordStart("c1", "read", { path: "a.ts" }, u, 1000);
+	tracker.recordFinish("c1", false, "ok\n", 1020);
+	const lines = renderTasksTree(u, tracker, 1050, false);
+	const pending2 = lines.find((l) => l.text.includes("2. Tarea 2"));
+	const summary = lines.find((l) => l.text.includes("click to collapse"));
+	const scrollDown = lines.find((l) => l.text.includes("↓ 2 más"));
+	assert.equal(pending2?.tone, "muted", "tarea pendiente inactiva debe usar muted");
+	assert.equal(summary?.tone, "muted", "resumen de llamadas debe usar muted");
+	assert.equal(scrollDown?.tone, "muted", "pista de scroll debe usar muted");
 });

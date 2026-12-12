@@ -1,7 +1,22 @@
 # Notas de release
 
-La versión vigente es [v1.38.1](v1.38.1.md). Las notas anteriores describen cada entrega; no sustituyen la [referencia de uso actual](../usage.md).
+La versión vigente es [v1.47.2](v1.47.2.md). Las notas anteriores describen cada entrega; no sustituyen la [referencia de uso actual](../usage.md).
 
+- [v1.47.2](v1.47.2.md)
+- [v1.47.1](v1.47.1.md)
+- [v1.47.0](v1.47.0.md)
+- [v1.46.1](v1.46.1.md)
+- [v1.46.0](v1.46.0.md)
+- [v1.45.0](v1.45.0.md)
+- [v1.44.0](v1.44.0.md)
+- [v1.43.1](v1.43.1.md)
+- [v1.43.0](v1.43.0.md)
+- [v1.42.0](v1.42.0.md)
+- [v1.41.1](v1.41.1.md)
+- [v1.41.0](v1.41.0.md)
+- [v1.40.0](v1.40.0.md)
+- [v1.39.1](v1.39.1.md)
+- [v1.39.0](v1.39.0.md)
 - [v1.38.1](v1.38.1.md)
 - [v1.38.0](v1.38.0.md)
 - [v1.37.0](v1.37.0.md)

@@ -70,20 +70,41 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 
 	lite := IsLiteMode(opts.HomeDir)
 	items = append(items, codeGraphIndexItem(lite))
+	items = append(items, versionDoctorItem(opts))
 
-	// 2. Tema
-	themePath := filepath.Join(piAgentDir, "themes", "gomemory.json")
+	// 2. Tema y preferencias visuales
+	uiPrefs, _ := ReadUIPrefs(opts.HomeDir)
+	themeName := uiPrefs.Theme
+	if themeName == "" {
+		themeName = DefaultThemeName
+	}
+	themePath := filepath.Join(piAgentDir, "themes", themeName+".json")
 	if _, err := os.Stat(themePath); err == nil {
 		items = append(items, CheckItem{
-			Name:    "Tema gomemory en Pi",
+			Name:    fmt.Sprintf("Tema %s en Pi", themeName),
 			Status:  "OK",
 			Details: themePath,
 		})
 	} else {
 		items = append(items, CheckItem{
-			Name:    "Tema gomemory en Pi",
+			Name:    fmt.Sprintf("Tema %s en Pi", themeName),
 			Status:  "FAIL",
 			Details: "archivo de tema ausente",
+		})
+	}
+
+	// 2b. Nerd Fonts y glifos
+	if foundFonts := DetectInstalledNerdFonts(); len(foundFonts) > 0 {
+		items = append(items, CheckItem{
+			Name:    "Nerd Fonts y glifos",
+			Status:  "OK",
+			Details: fmt.Sprintf("%d Nerd Font(s) detectadas · glifos=%s", len(foundFonts), uiPrefs.GlyphStyle),
+		})
+	} else {
+		items = append(items, CheckItem{
+			Name:    "Nerd Fonts y glifos",
+			Status:  "WARN",
+			Details: fmt.Sprintf("sin Nerd Fonts detectadas · glifos=%s (instala con `pi-gomemory-setup fonts`)", uiPrefs.GlyphStyle),
 		})
 	}
 
@@ -180,29 +201,31 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 		}
 	}
 
-	// 5. Plugin pi-cc-extensions
-	cfgCC := filepath.Join(piAgentDir, "pi-cc-extensions.json")
-	if _, err := os.Stat(cfgCC); err == nil {
-		items = append(items, CheckItem{
-			Name:    "Claude Code TUI (pi-cc-extensions)",
-			Status:  "OK",
-			Details: "activo (diffs, summaries, /context)",
-		})
-	} else {
-		items = append(items, CheckItem{
-			Name:    "Claude Code TUI (pi-cc-extensions)",
-			Status:  "WARN",
-			Details: "no configurado",
-		})
+	// 5. Plugin pi-cc-extensions (retirado en HCD-097 Q3)
+	if data, err := os.ReadFile(settingsPath); err == nil {
+		var s map[string]any
+		_ = json.Unmarshal(data, &s)
+		pkgs, _ := s["packages"].([]any)
+		for _, p := range pkgs {
+			if str, ok := p.(string); ok && npmPackageName(mustJSON(str)) == "pi-cc-extensions" {
+				items = append(items, CheckItem{
+					Name:    "Plugin pi-cc-extensions",
+					Status:  "WARN",
+					Details: str + " sigue en settings.json; pi-gomemory ya usa su pie propio: pi remove " + str,
+				})
+				break
+			}
+		}
 	}
 
-	// 5b. Banner gomemory: pi-cc-extensions lo sustituye si su cabecera está activa.
+	// 5b. Banner gomemory: avisa si un pi-cc-extensions.json manual dejó showStartupHeader=true.
 	banner := CheckItem{Name: "Banner gomemory", Status: "OK", Details: "cabecera gomemory activa"}
-	if cc, err := readJSONObject(cfgCC); err == nil {
+	if cc, err := readJSONObject(filepath.Join(piAgentDir, "pi-cc-extensions.json")); err == nil {
 		var show bool
 		if raw, ok := cc["showStartupHeader"]; ok && json.Unmarshal(raw, &show) == nil && show {
 			banner.Status = "WARN"
-			banner.Details = "showStartupHeader=true en pi-cc-extensions.json tapa el banner; ejecuta pi-gomemory-setup install"
+			// HCD-103: desde HCD-097 install no toca este archivo si el paquete lo instaló la persona.
+			banner.Details = "showStartupHeader=true en pi-cc-extensions.json tapa el banner; ponlo en false o retira el paquete con pi remove"
 		}
 	}
 	items = append(items, banner)

@@ -1,5 +1,17 @@
 # Problemas conocidos
 
+## Sincronización de temas entre Pi y Herdr
+
+Desde [v1.47.0](releases/v1.47.0.md), el lanzador respeta el tema guardado en Pi. La sincronización con Herdr solo se aplica a las nueve paletas incluidas y se omite si el archivo de configuración no existe, si `auto_switch` está activo o si el TOML no se puede editar con seguridad. Una sesión por SSH no copia la configuración al cliente local. Pi vigila `settings.json` solo mientras está abierto: si cambias el tema con Pi cerrado, Herdr lo recibe al abrir la siguiente sesión (v1.47.2). Consulta cómo [aplicar una paleta](usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
+
+## Glifos y fuente del emulador
+
+El modo `auto` de glifos busca archivos de Nerd Font en las carpetas de fuentes del sistema. No puede saber qué fuente usa tu emulador de terminal: si instalaste una Nerd Font pero el emulador usa otra, las cápsulas del pie mostrarán cuadros en lugar de los remates. Fija `PI_GOMEMORY_GLYPHS=unicode` o elige la fuente en la configuración del emulador. Las pruebas con tmux comprueban que se emiten los glifos, no cómo los dibuja tu fuente (v1.44.0).
+
+## Imágenes del chat bajo `/sidebar`
+
+En el modo `fullscreen` de Pi, el sidebar es un overlay y pi-tui (`hideImagesUnderOverlay`) borra las imágenes Kitty o iTerm2 del chat que quedan debajo. Desde v1.42.0 el panel se abre al iniciar la sesión, así que puede tapar imágenes que antes se veían. Ocúltalo con `/sidebar` mientras las necesites.
+
 ## Procedencia y versión de las skills
 
 Desde [v1.35.0](releases/v1.35.0.md), una copia sin `.gomemory-skill.json` válido no se acepta como fuente de `mem`. Esto incluye instalaciones anteriores al escritor de marcas de gomemory HCD-079. Hasta reinstalarlas con una versión compatible, Pi usa las embebidas y conserva las ediciones locales. Ejecuta `pi-gomemory-setup doctor` para ver la fuente elegida.

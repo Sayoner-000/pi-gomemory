@@ -4,8 +4,8 @@ Esta carpeta contiene la documentación técnica de pi-gomemory, el instalador y
 
 ## Contenido
 
-[Guía del harness pi-gomemory (HTML)](Guia-PI-GOMEMORY-v1.15.html)
-Guía larga de uso, con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher, memoria y grafos, skills, comandos dentro de Pi, `/sidebar`, `/tdd` (retirado en HCD-085), HCD, revisión con Splash/ACR/ADM, una sesión de punta a punta y mantenimiento. Se puede imprimir o guardar como PDF.
+[Guía del harness pi-gomemory (HTML)](Guia-PI-GOMEMORY-v1.44.html)
+Guía de uso con el formato de la Guía SDD_HCD de gomemory: instalación, qué cambia en tu máquina, launcher y actualización automática, memoria y grafos, skills, temas y glifos, la interfaz en Pi, HCD, revisión con Splash, ACR y ADM, una sesión completa y mantenimiento. Se puede imprimir o guardar como PDF. Las ediciones v1.11 a v1.15 se conservan como referencia histórica.
 
 [Arquitectura del sistema](architecture.md)
 Detalla el binario autocontenido con `embed.FS`, la integración de los servidores MCP, la retirada de Antigravity y de `/tdd` (HCD-085), la interfaz TUI y la selección, procedencia y sanitización de skills.
@@ -18,6 +18,45 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
+
+[Notas de v1.47.2](releases/v1.47.2.md)
+Herdr sigue cada cambio de tema en `settings.json` aunque Pi se abra con `pi`. La respuesta usa los colores `text` y `accent` del tema, y abortar una consulta a git ya no puede cerrar Pi.
+
+[Notas de v1.47.1](releases/v1.47.1.md)
+Input centrado con media línea de aire, niveles de esfuerzo con los tonos de cada paleta y actividad del modelo separada en el pie.
+
+[Notas de v1.47.0](releases/v1.47.0.md)
+Las nueve paletas se sincronizan con la interfaz de Herdr. El pie de Pi distingue la etapa HCD de la actividad del modelo (HCD-115 y HCD-116).
+
+[Notas de v1.46.1](releases/v1.46.1.md)
+Contraste ≥ 3:1 en los roles de la barra del input en los 9 temas, sincronización del tema de herdr desde `pi-gomemory-setup theme` y vista compacta en vivo de `codemode` (HCD-114).
+
+[Notas de v1.46.0](releases/v1.46.0.md)
+Autocompactación a 200k tokens por defecto en modelos de 1M, al terminar cada tarea (HCD-113).
+
+[Notas de v1.43.1](releases/v1.43.1.md)
+El selector de temas repinta sin dejar filas residuales en terminales estrechas. `/context` oculta temporalmente el panel lateral para evitar cruces. Incluye correcciones de contraste, colores de diffs y detección de Nerd Fonts (HCD-110).
+
+[Notas de v1.43.0](releases/v1.43.0.md)
+Al abrir `pi-gomemory`, el launcher instala sin preguntar las versiones nuevas por el canal oficial de cada componente. `install` ya no deja una versión más vieja que la instalada, `make install` exige `DEV=1` y `update` comprueba el binario y el manifiesto al terminar (HCD-109).
+
+[Notas de v1.42.0](releases/v1.42.0.md)
+`/sidebar` vuelve al marco de v1.41.0 y se abre al iniciar cada sesión, la caja de entrada adopta el estilo de OpenCode, `/tasks` tiene un fondo propio más oscuro, `/context` y Socrática dejan de recortar recuadros negros y el texto secundario gana contraste (HCD-106).
+
+[Notas de v1.41.1](releases/v1.41.1.md)
+Corrige el fondo de superficie del tema (`toolPendingBg`) en `/sidebar` para evitar recuadros negros al cambiar de paleta, colorea `Claude Code Usage` con tokens del tema y evita truncados en 36 columnas (HCD-105).
+
+[Notas de v1.41.0](releases/v1.41.0.md)
+Caja de inferencia pulida en Pi: bloque de razonamiento en modo documento sin cursivas, rejilla vertical `│`/`╰` compartida en columna 1, duración viva y vista previa parcial en herramientas, y cobertura de glifos ampliada a `extensions/lib/*.ts` (HCD-104).
+
+[Notas de v1.40.0](releases/v1.40.0.md)
+Interfaz de terminal propia: pie de dos líneas, avances en vivo, diffs, `/context` y Mermaid con los colores del tema activo; contraste por paleta, glifos con cobertura en las Nerd Fonts y retirada de `pi-cc-extensions` (HCD-097 a HCD-103).
+
+[Notas de v1.39.1](releases/v1.39.1.md)
+Corrige las teclas de flecha en el selector visual y el asistente TUI en macOS y Linux.
+
+[Notas de v1.39.0](releases/v1.39.0.md)
+Asistente visual interactivo en `install` y `update`, 9 paletas Truecolor con selector en vivo (`theme`), 4 Nerd Fonts embebidas (`fonts`) y glifos adaptativos en las extensiones de Pi (HCD-096).
 
 [Notas de v1.38.1](releases/v1.38.1.md)
 Generaliza la ventana interactiva con el modo por defecto `decision` para cualquier pregunta con opciones en Pi.

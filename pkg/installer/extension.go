@@ -10,16 +10,23 @@ import (
 
 // tuiResources son las extensiones embebidas y la definición neutral de Splash.
 var tuiResources = []struct{ source, destination string }{
+	{"extensions/gomemory-glyphs.ts", "gomemory-glyphs.ts"},
 	{"extensions/gomemory-status.ts", "gomemory-status.ts"},
 	{"extensions/gomemory-splash.ts", "gomemory-splash.ts"},
 	{"extensions/gomemory-banner.ts", "gomemory-banner.ts"},
+	{"extensions/gomemory-herdr-theme.ts", "gomemory-herdr-theme.ts"},
 	{"extensions/gomemory-plan.ts", "gomemory-plan.ts"},
 	{"extensions/gomemory-plan-patterns.json", "gomemory-plan-patterns.json"},
 	{"extensions/gomemory-tasks.ts", "gomemory-tasks.ts"},
 	{"extensions/gomemory-sidebar.ts", "gomemory-sidebar.ts"},
-	{"extensions/gomemory-context.ts", "gomemory-context.ts"}, // contexto vivo de gomemory (HCD-045)
-	{"extensions/gomemory-suggest.ts", "gomemory-suggest.ts"}, // sugerencia del siguiente comando (HCD-057)
-	{"extensions/gomemory-socratica.ts", "gomemory-socratica.ts"}, // ventana interactiva de Socrática (Paso 2 y Paso 4)
+	{"extensions/gomemory-context.ts", "gomemory-context.ts"},           // contexto vivo de gomemory (HCD-045)
+	{"extensions/gomemory-context-view.ts", "gomemory-context-view.ts"}, // /context nativo en Go (HCD-098)
+	{"extensions/lib/gomemory-render.ts", "lib/gomemory-render.ts"},     // stdin para renderizadores Go (HCD-100)
+	{"extensions/gomemory-diff.ts", "gomemory-diff.ts"},                 // diffs estilo Claude Code en Go (HCD-098)
+	{"extensions/gomemory-mermaid.ts", "gomemory-mermaid.ts"},           // dialectos Mermaid (HCD-098)
+	{"extensions/gomemory-suggest.ts", "gomemory-suggest.ts"},           // sugerencia del siguiente comando (HCD-057)
+	{"extensions/gomemory-compact.ts", "gomemory-compact.ts"},           // autocompactación a 200k tokens (HCD-113)
+	{"extensions/gomemory-socratica.ts", "gomemory-socratica.ts"},       // ventana interactiva de Socrática (Paso 2 y Paso 4)
 	{"config/splash.md", "gomemory-splash-prompt.md"},
 }
 
@@ -39,12 +46,11 @@ func InstallTUIExtension(assets fs.FS, piAgentDir string) error {
 			return fmt.Errorf("leer extensión embebida: %w", err)
 		}
 
-		extDir := filepath.Join(piAgentDir, "extensions")
-		if err := os.MkdirAll(extDir, 0755); err != nil {
-			return fmt.Errorf("crear dir extensions en pi: %w", err)
+		dstFile := filepath.Join(piAgentDir, "extensions", resource.destination)
+		if err := os.MkdirAll(filepath.Dir(dstFile), 0755); err != nil {
+			return fmt.Errorf("crear dir de extensión en pi: %w", err)
 		}
 
-		dstFile := filepath.Join(extDir, resource.destination)
 		if err := writeFileAtomic(dstFile, data, 0644); err != nil {
 			return fmt.Errorf("escribir extensión %s: %w", dstFile, err)
 		}

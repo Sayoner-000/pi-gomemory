@@ -79,8 +79,8 @@ func TestHCD076ComponentsJSON(t *testing.T) {
 	if h.Kind != "tool" || h.Required || h.Installed || h.Current != "" || h.Outdated || h.Error != "" {
 		t.Fatalf("herdr ausente = %+v", h)
 	}
-	if c := byName["pi-cc-extensions"]; c.Kind != "package" || c.Installed {
-		t.Fatalf("pi-cc-extensions ausente = %+v", c)
+	if _, exists := byName["pi-cc-extensions"]; exists {
+		t.Fatalf("HCD-097: pi-cc-extensions ya no debe aparecer en components --json")
 	}
 	if s := byName["pi-gomemory"]; s.Kind != "self" || !s.Installed {
 		t.Fatalf("pi-gomemory = %+v", s)

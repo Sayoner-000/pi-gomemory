@@ -12,6 +12,7 @@
 
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { paintInputBox } from "./lib/gomemory-render.ts";
 
 /**
  * Tope de tokens de la sugerencia del modelo. En los modelos con razonamiento el
@@ -23,6 +24,8 @@ const MAX_CONTEXT_CHARS = 1500;
 const MAX_SUGGESTION_CHARS = 120;
 const HINT = " · Tab";
 const OWN_FACTORY = Symbol.for("gomemory-suggest.factory");
+/** Relleno lateral mínimo del editor para la barra ┃ (HCD-106). */
+const INPUT_PAD = 2;
 
 const SYSTEM_PROMPT = `Eres un asistente que anticipa el siguiente mensaje de la persona a un agente de programación.
 Con el último intercambio, propone el siguiente mensaje breve que la persona probablemente enviará.
@@ -79,6 +82,17 @@ function ghostLine(line: string, text: string, dim: (s: string) => string): stri
 	return `${line.slice(0, line.length - trailing)} ${dim(ghost)}${" ".repeat(Math.max(0, room - visibleWidth(ghost)))}`;
 }
 
+/**
+ * Estilo de la sugerencia fantasma (HCD-101): `muted` (≥4.5:1 en los 9 temas) en
+ * cursiva, para distinguirla del texto escrito sin caer en `dim`, que no llega
+ * a 3:1 sobre el fondo del input.
+ */
+export function ghostStyle(theme: any): (s: string) => string {
+	if (typeof theme?.fg !== "function") return (s: string) => `\x1b[3m${s}\x1b[23m`;
+	const italic = typeof theme.italic === "function" ? (s: string) => theme.italic(s) : (s: string) => s;
+	return (s: string) => italic(theme.fg("muted", s));
+}
+
 export default function (pi: ExtensionAPI) {
 	let suggestion = "";
 	let pending: AbortController | null = null;
@@ -107,16 +121,36 @@ export default function (pi: ExtensionAPI) {
 		requestRender();
 	}
 
-	/** Decora la instancia del editor: sugerencia en render y Tab en handleInput. */
-	function decorate(editor: any) {
+	/**
+	 * Decora la instancia del editor: sugerencia en render, Tab en handleInput y
+	 * caja de entrada al estilo OpenCode con la superficie del tema (HCD-106).
+	 */
+	function decorate(editor: any, getTheme: () => any = () => undefined) {
 		const render = editor.render.bind(editor);
 		const handleInput = editor.handleInput.bind(editor);
 		editor.render = (width: number) => {
+			// La barra ┃ ocupa la primera columna: el texto necesita relleno lateral.
+			if (typeof editor.getPaddingX === "function" && typeof editor.setPaddingX === "function" && editor.getPaddingX() < INPUT_PAD) {
+				editor.setPaddingX(INPUT_PAD);
+			}
 			const lines: string[] = render(width);
-			if (!suggestion || editor.getText() !== "" || lines.length < 2) return lines;
-			const out = [...lines];
-			out[1] = ghostLine(out[1], suggestion, dim);
-			return out;
+			let out = lines;
+			if (suggestion && editor.getText() === "" && lines.length >= 2) {
+				out = [...lines];
+				out[1] = ghostLine(out[1], suggestion, dim);
+			}
+			const rows = Number(editor.renderedVisibleLineCount);
+			let theme: any;
+			try {
+				theme = getTheme();
+			} catch {
+				theme = undefined; // ctx obsoleto tras /reload o tema sin inicializar
+			}
+			if (typeof theme?.fg !== "function" || !Number.isFinite(rows) || rows < 1) return out;
+			// La barra sigue el nivel de esfuerzo (Shift+Tab) o el modo bash: Pi fija
+			// borderColor con los tokens thinking*/bashMode del tema activo.
+			const bar = typeof editor.borderColor === "function" ? (s: string) => editor.borderColor(s) : (s: string) => theme.fg?.("accent", s) ?? s;
+			return paintInputBox(out, { theme, width, visibleRows: rows, bar });
 		};
 		editor.handleInput = (data: string) => {
 			if (suggestion && editor.getText() === "" && matchesKey(data, "tab")) {
@@ -152,12 +186,14 @@ export default function (pi: ExtensionAPI) {
 
 	function installEditor(ctx: any, current: any) {
 		const ui = ctx.ui;
-		if (typeof ui.theme?.fg === "function") dim = (s: string) => ui.theme.fg("dim", s);
+		if (typeof ui.theme?.fg === "function") dim = ghostStyle(ui.theme);
 		const previous = current;
 		const factory = (tui: any, theme: any, keybindings: any) => {
 			requestRender = () => tui?.requestRender?.();
 			const editor = previous ? previous(tui, theme, keybindings) : new CustomEditor(tui, theme, keybindings);
-			return decorate(editor);
+			// La fábrica recibe un EditorTheme (borderColor, selectList), no el Theme: los
+			// colores y la superficie salen del Theme vivo de la UI.
+			return decorate(editor, () => ui.theme);
 		};
 		(factory as any)[OWN_FACTORY] = previous ?? null;
 		ui.setEditorComponent(factory);

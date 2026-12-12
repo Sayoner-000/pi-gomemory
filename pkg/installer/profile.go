@@ -29,7 +29,7 @@ func validProfilePreference(key string, raw json.RawMessage) bool {
 		return string(raw) == "true" || string(raw) == "false"
 	case "theme":
 		var value string
-		return json.Unmarshal(raw, &value) == nil && value == "gomemory"
+		return json.Unmarshal(raw, &value) == nil && ValidPalette(value)
 	}
 	return false
 }

@@ -41,11 +41,14 @@ type PinnedPackage struct {
 	Version string
 }
 
+// pinnedPackagesList contiene los paquetes fijados por pi-gomemory.
+// Desde HCD-097 (Q3) está vacío; los tests de la infraestructura de pins
+// pueden inyectar pins sintéticos temporalmente.
+var pinnedPackagesList = []PinnedPackage{}
+
 // PinnedPackages devuelve los paquetes fijados en plugin.go, con su pin.
 func PinnedPackages() []PinnedPackage {
-	return []PinnedPackage{
-		{"pi-cc-extensions", CCExtensionsVersion},
-	}
+	return append([]PinnedPackage(nil), pinnedPackagesList...)
 }
 
 // rejectedAbove devuelve, de menor a mayor, las versiones de pkg publicadas por

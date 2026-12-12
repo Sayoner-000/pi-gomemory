@@ -26,9 +26,11 @@ export GOMEMORY_CLIENT="pi"
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="${SELF_DIR}:${HOME}/.local/bin:${HOME}/.pi/agent/bin:${HOME}/.gomemory/bin:${PATH}"
 
-# 3b. Actualizaciones del meta-harness y sus dependencias. La consulta en red
-#     corre en segundo plano en cada arranque y nunca retrasa Pi; el aviso usa
-#     el resultado de la consulta anterior. Con TTY se pregunta si actualizar.
+# 3b. Actualizaciones del meta-harness y sus dependencias (HCD-109). Antes de
+#     abrir Pi, auto-update consulta la red (como mucho una vez por hora y con
+#     timeout corto) y, si hay versiones nuevas, las instala sin preguntar por
+#     el canal oficial de cada componente; un build local se reemplaza por la
+#     release. Sin red o con un fallo, Pi se abre igualmente.
 #     PI_GOMEMORY_NO_UPDATE_CHECK sigue la regla de pi-gomemory-setup: vacía, 0 o
 #     false (sin distinguir mayúsculas ni espacios) dejan la comprobación activa;
 #     cualquier otro valor la desactiva (HCD-037). Compatible con bash 3.2.
@@ -40,19 +42,10 @@ update_check_disabled() {
   [ -n "$v" ] && [ "$v" != "0" ] && [ "$v" != "false" ]
 }
 if ! update_check_disabled && command -v pi-gomemory-setup &>/dev/null; then
-  if pi-gomemory-setup deps-status; then :; elif [ $? -eq 10 ] && [ -t 0 ]; then
-    printf "¿Actualizar ahora? [s/N] (10 s) "
-    REPLY=""
-    read -r -t 10 REPLY || true
-    echo ""
-    case "${REPLY}" in
-      s|S|si|SI|sí|y|Y|yes) pi-gomemory-setup deps-update || true ;;
-    esac
-  fi
-  (pi-gomemory-setup deps-refresh >/dev/null 2>&1 &) || true
+  pi-gomemory-setup auto-update || true
 fi
 
-#     Las versiones del banner se leen después de deps-update: si la persona
+#     Las versiones del banner se leen después de auto-update: si la persona
 #     acaba de actualizar, Pi debe mostrar las nuevas y no las anteriores.
 if command -v pi-gomemory-setup &>/dev/null; then
   export PI_GOMEMORY_RUNNING_VERSION="$(pi-gomemory-setup version 2>/dev/null || true)"
@@ -71,6 +64,22 @@ fi
 if ! command -v pi &>/dev/null; then
   echo -e "\033[38;2;255;119;127m[ERROR]\033[0m No se encontró 'pi' en PATH." >&2
   exit 1
+fi
+
+# 3e. Razonamiento compacto en cada arranque (HCD-112). Pi guarda cada Ctrl+T
+#     en settings.json; una expansión dejaba hideThinkingBlock=false para
+#     siempre. Se restablece a true antes de abrir Pi; Ctrl+T sigue alternando
+#     dentro de la sesión. PI_GOMEMORY_THINKING_DEFAULT lo desactiva con la
+#     regla de HCD-037.
+thinking_default_disabled() {
+  local v="${PI_GOMEMORY_THINKING_DEFAULT:-}"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  v="$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')"
+  [ -n "$v" ] && [ "$v" != "0" ] && [ "$v" != "false" ]
+}
+if ! thinking_default_disabled && command -v pi-gomemory-setup &>/dev/null; then
+  pi-gomemory-setup thinking-default >/dev/null 2>&1 || true
 fi
 
 # 3d. Compresión de contexto max por defecto (HCD-091). mem guarda el ajuste
@@ -123,11 +132,11 @@ if [ -f ".gomemory/memories.db" ] && command -v mem &>/dev/null; then
   fi
 fi
 
-# 5. Ejecutar Pi con el tema gomemory
+# 5. Ejecutar Pi respetando el tema guardado por su selector.
 if [ ${#GOMEMORY_ARGS[@]} -gt 0 ]; then
-  exec pi --use-theme "gomemory" "${GOMEMORY_ARGS[@]}" "$@"
+  exec pi "${GOMEMORY_ARGS[@]}" "$@"
 else
-  exec pi --use-theme "gomemory" "$@"
+  exec pi "$@"
 fi
 `
 }
