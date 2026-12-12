@@ -5,7 +5,7 @@
 set -uo pipefail
 
 budget="${1:?uso: hcd056-suite-time.sh <segundos_máximos>}"
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 start=$(date +%s)
 go test -count=1 ./...

@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 )
 
 // cbmPiExtensionMarker es la cabecera que `codebase-memory-mcp install` escribe
@@ -91,11 +90,6 @@ func hasMCPServer(piAgentDir, name string) (bool, error) {
 	}
 	_, ok = servers[name]
 	return ok, nil
-}
-
-func duplicateExtensionsHint(dups []string) string {
-	return fmt.Sprintf("%s registra las tools de codebase-memory sin prefijo y duplica el servidor MCP `codebase-memory`. Retíralo (rm %s) y, al reinstalar codebase-memory-mcp, usa `codebase-memory-mcp install --clients=<agentes sin pi>`. pi-gomemory no lo toca porque no es suyo.",
-		strings.Join(dups, ", "), strings.Join(dups, " "))
 }
 
 // warnExposure avisa en install/update del estado parcial de codemode. No
