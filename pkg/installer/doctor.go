@@ -231,8 +231,10 @@ func RunDoctor(opts *Options, assets ...fs.FS) []CheckItem {
 	items = append(items, banner)
 
 	// 6. Repositorio central de skills (~/.pi-gomemory/skills)
-	repo := InspectSkillRepo(piAgentDir, opts.HomeDir)
+	repo, repoErr := InspectSkillRepo(piAgentDir, opts.HomeDir)
 	switch {
+	case repoErr != nil:
+		items = append(items, CheckItem{Name: "Skills gomemory en Pi", Status: "FAIL", Details: repoErr.Error()})
 	case repo.Embedded >= 20 && repo.Registered:
 		items = append(items, CheckItem{
 			Name:    "Skills gomemory en Pi",

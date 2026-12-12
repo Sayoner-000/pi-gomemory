@@ -3,6 +3,7 @@ package installer
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -390,11 +391,15 @@ type SkillRepoSummary struct {
 }
 
 // InspectSkillRepo cuenta lo que Pi recibe del repositorio central.
-func InspectSkillRepo(piAgentDir, home string) SkillRepoSummary {
+func InspectSkillRepo(piAgentDir, home string) (SkillRepoSummary, error) {
 	var s SkillRepoSummary
 	repo := SkillRepoDir(home)
 	owner := map[string]string{}
-	entries, _ := os.ReadDir(repo)
+	entries, err := os.ReadDir(repo)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Un repositorio ilegible no es «sin skills»: doctor muestra la causa (H-06, HCD-125).
+		return s, fmt.Errorf("no se pudo leer %s: %w", repo, err)
+	}
 	for _, e := range entries {
 		p := filepath.Join(repo, e.Name())
 		if _, err := os.Stat(filepath.Join(p, "SKILL.md")); err != nil {
@@ -421,5 +426,5 @@ func InspectSkillRepo(piAgentDir, home string) SkillRepoSummary {
 			}
 		}
 	}
-	return s
+	return s, nil
 }
