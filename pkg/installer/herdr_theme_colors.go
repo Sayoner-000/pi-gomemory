@@ -104,13 +104,29 @@ func updateHerdrTheme(content, name string, p Palette, custom bool) (string, str
 		return upsertHerdrThemeName(content, name), ""
 	}
 
-	// No gestionamos panel_bg ni la paleta ANSI del panel. Los roles de
-	// apariencia específica que existan siguen superponiéndose a estos.
+	// No gestionamos panel_bg ni la paleta ANSI del panel (HCD-107 / HCD-115).
+	// Cubrimos los 18 tokens de UI de Herdr v0.9.5 para que `name = "terminal"`
+	// no herede colores ANSI del emulador en sidebar, pestañas o bordes.
+	// Los roles de apariencia específica que existan siguen superponiéndose a estos.
 	roles := []struct{ key, hex string }{
-		{"accent", p.Accent}, {"text", p.Text}, {"sidebar_bg", p.Abismo},
-		{"active_row_bg", p.Panel}, {"selection_bg", p.PanelHi},
-		{"surface_dim", p.Panel}, {"mauve", p.Lila}, {"blue", p.Azur},
-		{"teal", p.Cian}, {"green", p.Accent}, {"yellow", p.Warning}, {"red", p.Error},
+		{"accent", p.Accent},
+		{"text", p.Text},
+		{"subtext0", p.Muted},
+		{"overlay1", p.Muted},
+		{"overlay0", p.Dim},
+		{"sidebar_bg", p.Abismo},
+		{"surface_dim", p.Abismo},
+		{"surface0", p.Panel},
+		{"surface1", p.PanelHi},
+		{"active_row_bg", p.Panel},
+		{"selection_bg", p.PanelHi},
+		{"mauve", p.Lila},
+		{"blue", p.Azur},
+		{"teal", p.Cian},
+		{"green", p.Accent},
+		{"yellow", p.Warning},
+		{"peach", p.Cian},
+		{"red", p.Error},
 	}
 	var added []string
 	changed := false

@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.47.3"><img src="https://img.shields.io/badge/version-1.47.3-blue" alt="Versión 1.47.3"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.48.0"><img src="https://img.shields.io/badge/version-1.48.0-blue" alt="Versión 1.48.0"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -133,8 +133,9 @@ pi-gomemory-setup theme tokyo    # aplica una por nombre
 ```
 
 En Herdr, confirmar una paleta desde `theme` o desde `/settings` → **Theme**
-sincroniza los colores de la interfaz y recarga la configuración sin cambiar el
-fondo de los paneles. Consulta los [límites de la sincronización](docs/usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
+sincroniza los 18 tokens de interfaz de Herdr v0.9.5 bajo `[theme.custom]` y
+recarga la configuración sin cambiar `panel_bg` ni `[theme].name`. Consulta los
+[límites de la sincronización](docs/usage.md#temas-nerd-fonts-y-glifos-theme-fonts).
 
 El binario embebe cuatro Nerd Fonts (`JetBrainsMono`, `FiraCode`, `MesloLGS` y
 `Symbols`) que se instalan sin conexión y se retiran limpiamente con
@@ -145,10 +146,11 @@ pi-gomemory-setup fonts          # instala las 4 Nerd Fonts
 pi-gomemory-setup fonts status   # muestra las fuentes detectadas
 ```
 
-Tema, glifos (`auto`, `nerd` o `unicode`) y fuentes se guardan en
-`~/.pi-gomemory/ui.json`. Las extensiones usan glifos Nerd Font cuando están
-disponibles y pasan a Unicode si faltan; puedes forzarlo con
-`PI_GOMEMORY_GLYPHS=nerd` o `PI_GOMEMORY_GLYPHS=unicode`.
+Tema, estilo de cabecera (`mascot`, `block`, `signal`, `minimal`), glifos
+(`auto`, `nerd` o `unicode`) y fuentes se guardan en `~/.pi-gomemory/ui.json`.
+Las extensiones usan glifos Nerd Font cuando están disponibles y pasan a
+Unicode si faltan; puedes forzarlo con `PI_GOMEMORY_GLYPHS=nerd` o
+`PI_GOMEMORY_GLYPHS=unicode`, y la cabecera con `PI_GOMEMORY_HEADER`.
 
 ## Qué obtienes
 
@@ -159,7 +161,7 @@ disponibles y pasan a Unicode si faltan; puedes forzarlo con
 | **21 skills embebidas y `gitlab-release` desde gomemory** | Ciclo HCD (`hcd` … `hcd-close`), verificación (`verify-loop`, `search-first`), revisión adversarial, auditoría defensiva, diseño de datos y protocolo de publicación | `~/.pi-gomemory/skills/` |
 | **Skills de skills.sh** | `impeccable`, `frontend-design` y `playwright-cli`, instaladas con `npx skills` desde un commit fijado y enlazadas solo si coinciden con esa revisión | `~/.agents/skills/` → `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Carga `mem context` por sesión y exige medir impacto con `codegraph` antes de editar o abrir un HCD | `~/.pi/agent/extensions/gomemory-context.ts` |
-| **Interfaz** | Pie con ruta HCD y actividad del modelo, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
+| **Interfaz** | Cabecera adaptable al tema (mascota pixel-art + wordmark Nunito 900, `/header` y `/settings` → **Header style**), pie con ruta HCD y actividad del modelo, `/context`, Mermaid, thinking con duración, `/tasks`, `/sidebar`, ventana de preguntas (`socratica_questions`, `socratica_review`) y sugerencias con `Tab`; ver [Interfaz en Pi](#interfaz-en-pi) | `~/.pi/agent/extensions/` |
 | **Motores TUI en Go** | `render-context`, `render-diff` y `render-mermaid`: las extensiones les pasan JSON por stdin y reciben texto listo para la terminal | binario `pi-gomemory-setup` |
 | **Revisión Splash** | `splash_review` ejecuta una revisión independiente con herramientas de solo lectura; ver [Splash](docs/SPLASH.md) | `~/.pi/agent/extensions/` |
 | **Launcher** | `pi-gomemory` prepara el entorno de Herdr y carga el contexto del proyecto | `~/.local/bin/` |
@@ -302,6 +304,7 @@ agente carga el MCP o CodeGraph), sin ejecutar esos agentes.
 
 | Comando | Qué hace |
 |---|---|
+| `/header [mascot\|block\|signal\|minimal]` | Cambia el estilo de la cabecera en vivo y guarda `header_style` en `~/.pi-gomemory/ui.json` (también disponible en `/settings` → **Header style**) |
 | `/context` | Panel con el uso de la ventana de contexto por categorías (`Esc`/`q` cierra) |
 | `/plan [petición]` | Sin argumentos alterna el modo plan; con una petición lo activa y la envía |
 | `/plan on` · `off` · `status` · `run` | Activa, desactiva o consulta el modo plan; `run` lo desactiva sin ejecutar el plan |
@@ -356,9 +359,14 @@ cambios de configuración.
 <details>
 <summary><b>Portada, modo plan, tareas y skills</b></summary>
 
-- La portada muestra, bajo el logo, la versión, la rama Git, la ruta y los
-  conteos de skills, extensiones y servidores MCP. `pi-gomemory --verbose`
-  recupera el listado de recursos y `NO_COLOR=1` quita el color.
+- La portada muestra por defecto (`mascot`) la mascota pixel-art oficial de
+  gomemory adaptada a los colores del tema activo junto al wordmark oficial
+  `pi-gomemory` en Nunito 900, y debajo la tarjeta con versión, rama Git, ruta
+  y conteos de skills, extensiones y servidores MCP. Puedes cambiar entre
+  `mascot`, `block`, `signal` y `minimal` en `/settings` → **Header style** (con
+  vista previa en vivo) o con `/header`. `PI_GOMEMORY_HEADER` sobreescribe la
+  preferencia en la sesión, `pi-gomemory --verbose` recupera el listado de
+  recursos y `NO_COLOR=1` quita el color.
 - `/plan` bloquea `edit`, `write` y los comandos de consola que modifican
   archivos (lista en `~/.pi/agent/extensions/gomemory-plan-patterns.json`) y
   añade el método de `mem plan-context`. Bloquea las modificaciones comunes,
@@ -455,12 +463,13 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 | [`docs/known-issues.md`](docs/known-issues.md) | Limitaciones conocidas |
 | [`docs/SPLASH.md`](docs/SPLASH.md) | Revisión independiente Splash |
 | [`docs/PORTAPAPELES.md`](docs/PORTAPAPELES.md) | Portapapeles en macOS, X11, Wayland y WSLg |
-| [`docs/Guia-PI-GOMEMORY-v1.44.html`](docs/Guia-PI-GOMEMORY-v1.44.html) | Guía HTML: instalación, interfaz, HCD y mantenimiento |
+| [`docs/Guia-PI-GOMEMORY-v1.48.html`](docs/Guia-PI-GOMEMORY-v1.48.html) | Guía HTML: instalación, interfaz, HCD y mantenimiento |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por release |
 
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.48.0](docs/releases/v1.48.0.md): selector de cabecera en `/settings` y `/header` con mascota pixel-art orgánica y wordmark oficial Nunito 900 (`HCD-119`), sincronización de los 18 tokens de UI de Herdr v0.9.5 y paletas `claude`/`emerald` sin tonos violetas (`HCD-118`).
 - [v1.47.3](docs/releases/v1.47.3.md): Pi sincroniza `gitlab-release` desde gomemory y conserva las ediciones personales.
 - [v1.47.2](docs/releases/v1.47.2.md): Herdr sigue cada cambio de tema en `settings.json` aunque Pi se abra con `pi`, la respuesta usa `text` y `accent` del tema, y abortar git ya no puede cerrar Pi
 - [v1.47.1](docs/releases/v1.47.1.md): input centrado con media línea de aire, niveles de esfuerzo con los tonos de cada paleta y actividad del modelo separada en el pie

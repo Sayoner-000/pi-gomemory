@@ -259,15 +259,25 @@ Desde v1.38.0, `gomemory-socratica.ts` abre un overlay centrado cuando hace falt
 - `socratica_review` muestra el Paso 4 de Socrática con conteo de palabras, vistas **Propuesto**, **Comparar** y **Qué añadí**, copia al portapapeles del sistema sin cerrar la ventana y acciones de aprobación, edición o cancelación. Solo recoge la decisión; nunca ejecuta por su cuenta.
 - Los comandos `/socratica`, `/socratic-q` y `/socratica-hu` reenvían la invocación a la skill `socratica` de gomemory. Si se llaman sin argumento en terminal interactiva, piden el texto antes de enviarlo. Sin TUI, ambas tools devuelven `ui_unavailable` y el flujo continúa en texto.
 
+### Cabecera y selector de estilo (`/header`, `/settings`)
+Desde v1.48.0 (HCD-119), la portada de Pi reemplaza la gota ASCII fija por cuatro estilos seleccionables que se adaptan automáticamente a los colores del tema activo:
+
+- `mascot` *(predeterminado)*: mascota pixel-art oficial de gomemory en medios bloques (`▀ ▄ █`, 15 filas, fondo transparente) con remapeo dinámico de sus 7 colores RGB al tema activo; desde 104 columnas añade a su derecha el wordmark oficial `pi-gomemory` rasterizado desde **Nunito 900** (`pi-` en `muted`, `go` en degradado `accent`→`border`, `memory` en `text`) y el subtítulo `Harness Continual Development`.
+- `block`: wordmark oficial `pi-gomemory` en Nunito 900 centrado (6 filas × 76 columnas).
+- `signal`: emblema `PI ◆ GOMEMORY` con barra `━┃─` y subtítulo.
+- `minimal`: solo la tarjeta compacta de detalles, sin arte superior.
+
+Puedes cambiar el estilo en vivo desde `/settings` → **Header style** (con vista previa inmediata y `Esc` para cancelar) o ejecutando `/header [mascot|block|signal|minimal]`. La preferencia se guarda en `~/.pi-gomemory/ui.json` (`header_style`) y se puede sobreescribir en una sesión con `PI_GOMEMORY_HEADER`. En terminales estrechas hace fallback limpio sin desbordar el ancho, y `NO_COLOR=1` elimina el color.
+
 ### Temas, Nerd Fonts y glifos (`theme`, `fonts`)
-Desde v1.39.0, `pi-gomemory-setup` trae 9 paletas Truecolor con contraste WCAG ≥ 4.5:1 (`gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`) y cuatro Nerd Fonts embebidas (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`).
+Desde v1.39.0, `pi-gomemory-setup` trae 9 paletas Truecolor con contraste WCAG ≥ 4.5:1 (`gomemory`, `claude`, `tokyo`, `nord`, `catppuccin`, `rosepine`, `dracula`, `obsidian` y `emerald`) y cuatro Nerd Fonts embebidas (`JetBrainsMono`, `FiraCode`, `MesloLGS` y `Symbols`). Desde v1.48.0 (HCD-118), `claude` y `emerald` sustituyen los tonos violetas fuera de paleta (`Lila`, `Violeta`, `LilaBg`) por tonos cálidos y esmeralda propios.
 
 - `pi-gomemory-setup theme`: en una terminal interactiva abre el selector de paletas con vista previa en vivo (`↑`/`↓`, `Enter` para aplicar, `Esc` para cancelar). Sin TTY reaplica el tema guardado en `~/.pi-gomemory/ui.json`.
 - `pi-gomemory-setup theme --list` y `pi-gomemory-setup theme <nombre>`: listan o aplican una paleta concreta sin abrir el selector.
 - `pi-gomemory-setup fonts` y `pi-gomemory-setup fonts status`: instalan las 4 Nerd Fonts embebidas o comprueban las fuentes detectadas en el sistema. `uninstall` retira únicamente las fuentes registradas en el manifiesto.
 - `PI_GOMEMORY_GLYPHS=auto|nerd|unicode`: sobreescribe en la sesión el estilo de glifos configurado en `~/.pi-gomemory/ui.json` para la barra de estado, el panel lateral, `/tasks` y la portada.
 
-Al confirmar una de las nueve paletas desde `theme` o **Theme** en `/settings`, pi-gomemory actualiza los roles compatibles de `[theme.custom]`. Usa `HERDR_CONFIG_PATH` si está definido, o `~/.config/herdr/config.toml`. Si Herdr está en ejecución, solicita la recarga sin reiniciar el panel. Conserva el tema base, `panel_bg`, la paleta ANSI y los colores personalizados. Previsualizar, cancelar o usar `theme --list` no escribe en Herdr. El asistente de instalación y `install --theme` solo configuran Pi.
+Al confirmar una de las nueve paletas desde `theme` o **Theme** en `/settings`, pi-gomemory actualiza los 18 tokens de UI de Herdr v0.9.5 bajo `[theme.custom]` (`subtext0`, `overlay1`, `overlay0`, `surface0`, `surface1`, `peach`, `surface_dim = Abismo`, además de los roles de texto, acentos y bordes; HCD-118). Usa `HERDR_CONFIG_PATH` si está definido, o `~/.config/herdr/config.toml`. Si Herdr está en ejecución, solicita la recarga sin reiniciar el panel. Conserva `[theme].name`, `panel_bg`, la paleta ANSI y los colores personalizados. Previsualizar, cancelar o usar `theme --list` no escribe en Herdr. El asistente de instalación y `install --theme` solo configuran Pi.
 
 Desde v1.47.2, Herdr sigue el campo `theme` de `~/.pi/agent/settings.json` mientras haya un Pi abierto dentro de Herdr (`HERDR_ENV=1`), tanto si lo abriste con `pi-gomemory` como con `pi`. Cada cambio de ese campo ejecuta `pi-gomemory-setup theme-sync-herdr <tema>`, venga del selector de Pi, de una edición a mano o de otro proceso. Al iniciar la sesión, Pi aplica a Herdr el tema guardado, así que un cambio hecho con Pi cerrado se recoge al volver a abrirlo. Para sincronizar sin abrir Pi, ejecuta `pi-gomemory-setup theme-sync-herdr <tema>`.
 

@@ -138,3 +138,66 @@ func TestHCD114HerdrThemeSync(t *testing.T) {
 		t.Fatalf("esperaba [theme] añadido al final en:\n%s", string(afterRose))
 	}
 }
+
+func TestHCD118HerdrAllUITokens(t *testing.T) {
+	claude, err := ResolvePalette("claude")
+	if err != nil {
+		t.Fatalf("ResolvePalette(claude): %v", err)
+	}
+	// Simula una configuración previa de HCD-115 (12 tokens) con surface_dim y mauve antiguos
+	// más una clave personalizada por la persona (red) que debe respetarse.
+	existing := strings.Join([]string{
+		`[theme]`,
+		`name = "terminal"`,
+		`auto_switch = false`,
+		``,
+		`[theme.custom]`,
+		`accent = "#e07a5f" # pi-gomemory: #e07a5f`,
+		`surface_dim = "#292421" # pi-gomemory: #292421`,
+		`mauve = "#c49bff" # pi-gomemory: #c49bff`,
+		`red = "#aa1122"`,
+		``,
+	}, "\n")
+
+	updated, reason := updateHerdrTheme(existing, "claude", claude, true)
+	if reason != "" {
+		t.Fatalf("updateHerdrTheme falló: %s", reason)
+	}
+	if !strings.Contains(updated, `name = "terminal"`) {
+		t.Fatalf("no debe cambiar [theme].name:\n%s", updated)
+	}
+	if strings.Contains(updated, "panel_bg") {
+		t.Fatalf("no debe escribir panel_bg:\n%s", updated)
+	}
+	// La clave personalizada sin marca gestionada se conserva.
+	if !strings.Contains(updated, `red = "#aa1122"`) {
+		t.Fatalf("debe conservar red personalizada:\n%s", updated)
+	}
+	// Los 17 tokens gestionados (todos salvo red que fue editada por la persona)
+	// deben existir con los hex actuales de claude.
+	want := []struct{ key, hex string }{
+		{"accent", claude.Accent},
+		{"text", claude.Text},
+		{"subtext0", claude.Muted},
+		{"overlay1", claude.Muted},
+		{"overlay0", claude.Dim},
+		{"sidebar_bg", claude.Abismo},
+		{"surface_dim", claude.Abismo},
+		{"surface0", claude.Panel},
+		{"surface1", claude.PanelHi},
+		{"active_row_bg", claude.Panel},
+		{"selection_bg", claude.PanelHi},
+		{"mauve", claude.Lila},
+		{"blue", claude.Azur},
+		{"teal", claude.Cian},
+		{"green", claude.Accent},
+		{"yellow", claude.Warning},
+		{"peach", claude.Cian},
+	}
+	for _, w := range want {
+		needle := w.key + ` = "` + w.hex + `" # pi-gomemory: ` + w.hex
+		if !strings.Contains(updated, needle) {
+			t.Errorf("falta token %q en:\n%s", needle, updated)
+		}
+	}
+}
