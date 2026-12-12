@@ -133,7 +133,9 @@ func RenderDiff(req DiffRequest, opts DiffOptions) string {
 		}
 	}
 
-	ops := computeLineDiff(splitDiffLines(req.Before), splitDiffLines(req.After))
+	// El payload no es confiable: ningún carácter de control llega al terminal (HCD-123).
+	req.Path = sanitizeLine(req.Path)
+	ops := computeLineDiff(splitDiffLines(sanitizeText(req.Before)), splitDiffLines(sanitizeText(req.After)))
 	added, removed := 0, 0
 	for _, op := range ops {
 		if op.kind == '+' {
