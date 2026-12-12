@@ -8,7 +8,7 @@
 <h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.48.2"><img src="https://img.shields.io/badge/version-1.48.2-blue" alt="Versión 1.48.2"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.48.3"><img src="https://img.shields.io/badge/version-1.48.3-blue" alt="Versión 1.48.3"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -469,6 +469,7 @@ un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v1.48.3](docs/releases/v1.48.3.md): mantenimiento sin cambios de comportamiento. Retira código sin usar y evita fallos falsos por SIGPIPE en los scripts de prueba (`HCD-127`).
 - [v1.48.2](docs/releases/v1.48.2.md): cierra los siete hallazgos de la auditoría del 2026-12-12. Los renderers neutralizan las secuencias de control, `theme`, `sync`, `install` y `doctor` dejan de ocultar errores, el toolchain pasa a `go1.27.5` y se añade el primer CI (`go vet`, `go test -race`, `govulncheck` y `gitleaks`).
 - [v1.48.1](docs/releases/v1.48.1.md): wordmark de `mascot` y `block` trazado del logotipo oficial en lugar de Nunito 900, con bordes suavizados según el tema y el texto centrado junto a la mascota.
 - [v1.48.0](docs/releases/v1.48.0.md): selector de cabecera en `/settings` y `/header` con mascota pixel-art orgánica y wordmark oficial Nunito 900 (`HCD-119`), sincronización de los 18 tokens de UI de Herdr v0.9.5 y paletas `claude`/`emerald` sin tonos violetas (`HCD-118`).
