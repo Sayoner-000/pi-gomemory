@@ -153,7 +153,7 @@ func TestInstallThemeByNameAndUIPrefs(t *testing.T) {
 	}
 
 	// UIPrefs round-trip incluyendo InstallFonts=false explícito.
-	want := UIPrefs{Theme: "tokyo", GlyphStyle: GlyphNerd, InstallFonts: false}
+	want := UIPrefs{Theme: "tokyo", GlyphStyle: GlyphNerd, InstallFonts: false, HeaderStyle: HeaderMascot}
 	if err := WriteUIPrefs(home, want); err != nil {
 		t.Fatalf("WriteUIPrefs: %v", err)
 	}
@@ -163,5 +163,82 @@ func TestInstallThemeByNameAndUIPrefs(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("ReadUIPrefs = %+v, esperaba %+v", got, want)
+	}
+}
+
+func TestHCD119HeaderStylePrefs(t *testing.T) {
+	if def := DefaultUIPrefs(); def.HeaderStyle != HeaderMascot {
+		t.Fatalf("DefaultUIPrefs().HeaderStyle = %q, esperaba %q", def.HeaderStyle, HeaderMascot)
+	}
+	for _, valid := range []string{"mascot", "block", "signal", "minimal", " SIGNAL "} {
+		if !ValidHeaderStyle(valid) {
+			t.Errorf("ValidHeaderStyle(%q) = false, esperaba true", valid)
+		}
+	}
+	for _, invalid := range []string{"unknown", "shadow", "droplet", "halo"} {
+		if ValidHeaderStyle(invalid) {
+			t.Errorf("ValidHeaderStyle(%q) = true, esperaba false", invalid)
+		}
+	}
+
+	home := t.TempDir()
+	for _, style := range []HeaderStyle{HeaderBlock, HeaderSignal, HeaderMinimal, HeaderMascot} {
+		want := UIPrefs{Theme: "claude", GlyphStyle: GlyphAuto, InstallFonts: true, HeaderStyle: style}
+		if err := WriteUIPrefs(home, want); err != nil {
+			t.Fatalf("WriteUIPrefs(%s): %v", style, err)
+		}
+		got, err := ReadUIPrefs(home)
+		if err != nil {
+			t.Fatalf("ReadUIPrefs(%s): %v", style, err)
+		}
+		if got != want {
+			t.Fatalf("ReadUIPrefs(%s) = %+v, esperaba %+v", style, got, want)
+		}
+	}
+
+	// Valor inválido o heredado en disco cae de forma segura a mascot.
+	if err := os.WriteFile(UIPrefsPath(home), []byte(`{"theme":"claude","header_style":"droplet"}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadUIPrefs(home)
+	if err != nil {
+		t.Fatalf("ReadUIPrefs(invalid): %v", err)
+	}
+	if got.HeaderStyle != HeaderMascot {
+		t.Fatalf("HeaderStyle con valor heredado = %q, esperaba %q", got.HeaderStyle, HeaderMascot)
+	}
+}
+
+func TestHCD118PaletteHarmony(t *testing.T) {
+	// claude (cálido terracota/ámbar) no debe tener tonos violeta/azulados en lila/violeta/lila_bg.
+	claude, err := ResolvePalette("claude")
+	if err != nil {
+		t.Fatalf("ResolvePalette(claude): %v", err)
+	}
+	for _, role := range []struct{ name, hex string }{
+		{"lila", claude.Lila},
+		{"violeta", claude.Violeta},
+		{"lila_bg", claude.LilaBg},
+	} {
+		r, _, b := HexToRGB(role.hex)
+		if b >= r {
+			t.Errorf("claude.%s (%s) tiene componente azul/violeta dominante (r=%d, b=%d)", role.name, role.hex, r, b)
+		}
+	}
+
+	// emerald (bosque/esmeralda/menta) no debe tener tonos violeta/índigo en lila/violeta/lila_bg.
+	emerald, err := ResolvePalette("emerald")
+	if err != nil {
+		t.Fatalf("ResolvePalette(emerald): %v", err)
+	}
+	for _, role := range []struct{ name, hex string }{
+		{"lila", emerald.Lila},
+		{"violeta", emerald.Violeta},
+		{"lila_bg", emerald.LilaBg},
+	} {
+		_, g, b := HexToRGB(role.hex)
+		if b >= g {
+			t.Errorf("emerald.%s (%s) tiene componente azul/violeta dominante (g=%d, b=%d)", role.name, role.hex, g, b)
+		}
 	}
 }

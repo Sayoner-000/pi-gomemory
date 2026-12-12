@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import registerBanner, { countEnabledMcp, loadGitBranch, mountWithInventory, renderHeaderDetails } from "../extensions/gomemory-banner.ts";
+import registerBanner, {
+	countEnabledMcp,
+	HEADER_STYLES,
+	injectHeaderStyleSetting,
+	loadGitBranch,
+	mountWithInventory,
+	normalizeHeaderStyle,
+	readHeaderStyle,
+	renderHeaderArt,
+	renderHeaderDetails,
+	writeHeaderStyle,
+} from "../extensions/gomemory-banner.ts";
 
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -106,5 +119,217 @@ test("el banner publica la versión del plugin en el pie y la retira al cerrar",
 	} finally {
 		if (prevVersion === undefined) delete process.env.GOMEMORY_INSTALLED_VERSION;
 		else process.env.GOMEMORY_INSTALLED_VERSION = prevVersion;
+	}
+});
+
+test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4 variantes respetan ancho y persistencia", () => {
+	assert.deepEqual([...HEADER_STYLES], ["mascot", "block", "signal", "minimal"]);
+	assert.equal(normalizeHeaderStyle(" SIGNAL "), "signal");
+	assert.equal(normalizeHeaderStyle("droplet"), "mascot");
+	assert.equal(normalizeHeaderStyle("shadow"), "mascot");
+	assert.equal(normalizeHeaderStyle("desconocido"), "mascot");
+
+	const fakeTheme = {
+		fg: (token, text) => `<${token}>${text}</${token}>`,
+		bold: (text) => `<b>${text}</b>`,
+	};
+	const cleanTokens = (line) => strip(line.replace(/<\/?(?:muted|accent|dim|text|b)>/g, ""));
+
+	// Mascota en modo noColor a 60 cols (sin lockup lateral) usa solo medios bloques y espacios;
+	// desde 104 cols incluye el wordmark oficial `pi-gomemory` en Nunito 900 (6 filas) y el subtítulo al lado derecho.
+	const mascotPlain = renderHeaderArt("mascot", 60, true);
+	assert.equal(mascotPlain.length, 15);
+	for (const row of mascotPlain) {
+		assert.ok(row.length <= 60);
+		assert.doesNotMatch(row, /[^\s▀▄█]/);
+	}
+	const mascotWide = renderHeaderArt("mascot", 110, true);
+	assert.equal(mascotWide.length, 15);
+	assert.ok(mascotWide.every(row => row.length <= 110));
+	assert.match(mascotWide[10], /━━━━━━━━━━━━━━\s+Harness Continual Development/);
+	assert.ok(mascotWide[3].trimEnd().endsWith("██"), "fila superior del wordmark Nunito 900 incluye el punto de la i");
+	assert.ok(mascotWide[5].includes("██▀▀██"), "incluye trazos redondeados del wordmark Nunito 900 al lado de la mascota");
+
+	// Mascota con tema `claude` estricto (como Pi Proxy: lanza si se pide un token en el plano equivocado).
+	const fgTokens = {
+		accent: "\x1b[38;2;224;122;95m",
+		border: "\x1b[38;2;217;119;87m",
+		text: "\x1b[38;2;245;239;230m",
+		muted: "\x1b[38;2;184;173;163m",
+		scrollbarTrack: "\x1b[38;2;26;23;21m",
+		error: "\x1b[38;2;255;123;123m",
+	};
+	const bgTokens = {
+		selectedBg: "\x1b[48;2;54;47;43m",
+	};
+	const claudeTheme = {
+		fg: (token, text) => {
+			if (!fgTokens[token]) throw new Error(`Unknown fg token: ${token}`);
+			return `${fgTokens[token]}${text}\x1b[39m`;
+		},
+		bold: (text) => text,
+		getFgAnsi: (token) => {
+			if (!fgTokens[token]) throw new Error(`Unknown fg token: ${token}`);
+			return fgTokens[token];
+		},
+		getBgAnsi: (token) => {
+			if (!bgTokens[token]) throw new Error(`Unknown bg token: ${token}`);
+			return bgTokens[token];
+		},
+	};
+	const mascotClaude = renderHeaderArt("mascot", 110, false, claudeTheme);
+	assert.equal(mascotClaude.length, 15);
+	const joinedClaude = mascotClaude.join("\n");
+	assert.ok(joinedClaude.includes("38;2;224;122;95m"), "cuerpo y 'go' usan accent de claude");
+	assert.ok(joinedClaude.includes("38;2;217;119;87m"), "contorno usa border de claude");
+	assert.ok(joinedClaude.includes("38;2;245;239;230m"), "destello y 'memory' usan text de claude");
+	assert.ok(joinedClaude.includes("38;2;184;173;163m"), "prefijo 'pi-' usa muted de claude");
+	assert.ok(joinedClaude.includes("38;2;26;23;21m"), "ojos usan scrollbarTrack/abismo de claude");
+	assert.ok(joinedClaude.includes("38;2;54;47;43m"), "sombra usa selectedBg de claude");
+	assert.ok(joinedClaude.includes("38;2;255;123;123m"), "lengua usa error de claude");
+	assert.ok(!joinedClaude.includes("109;207;252m"), "no debe quedar el cian fijo original");
+	assert.ok(!joinedClaude.includes("5;111;224m"), "no debe quedar el azul fijo original");
+
+	const block = renderHeaderArt("block", 80, false, fakeTheme);
+	assert.equal(block.length, 6);
+	assert.ok(block.some(line => line.includes("<muted>") && line.includes("<accent>") && line.includes("<text>")));
+	assert.ok(block.every(line => cleanTokens(line).length <= 80));
+	const blockClaude = renderHeaderArt("block", 80, false, claudeTheme);
+	assert.equal(blockClaude.length, 6);
+	assert.ok(blockClaude.join("\n").includes("38;2;184;173;163m"), "block usa muted de claude en pi-");
+	assert.ok(blockClaude.join("\n").includes("38;2;224;122;95m"), "block usa accent de claude en go");
+	assert.ok(blockClaude.join("\n").includes("38;2;245;239;230m"), "block usa text de claude en memory");
+	const blockPlain = renderHeaderArt("block", 80, true);
+	assert.equal(blockPlain.length, 6);
+	assert.ok(blockPlain.every(row => row.length <= 80 && !/[^\s▀▄█]/.test(row)));
+
+	const signal = renderHeaderArt("signal", 80, false, fakeTheme);
+	assert.equal(signal.length, 5);
+	assert.ok(signal.some(line => line.includes("<muted>") && line.includes("◆") && line.includes("<accent>") && line.includes("<text>")));
+	assert.ok(signal.some(line => line.includes("━") && line.includes("┃")));
+	assert.ok(signal.some(line => line.includes("H A R N E S S")));
+	assert.ok(signal.every(line => cleanTokens(line).length <= 80));
+
+	const minimal = renderHeaderArt("minimal", 80, false, fakeTheme);
+	assert.deepEqual(minimal, []);
+
+	// En terminal estrecha las variantes hacen fallback compacto sin desbordar el ancho.
+	for (const style of ["mascot", "block", "signal"]) {
+		const narrow = renderHeaderArt(style, 24, true);
+		assert.equal(narrow.length, 1);
+		assert.ok(narrow[0].length <= 24);
+		assert.match(narrow[0], /pi-gomemory/);
+	}
+
+	// Persistencia en ~/.pi-gomemory/ui.json conservando las claves previas.
+	const home = mkdtempSync(join(tmpdir(), "pi-gomemory-header-"));
+	try {
+		assert.equal(readHeaderStyle(home, {}), "mascot");
+		writeHeaderStyle("block", home);
+		assert.equal(readHeaderStyle(home, {}), "block");
+		const uiPath = join(home, ".pi-gomemory", "ui.json");
+		writeFileSync(uiPath, JSON.stringify({ theme: "claude", glyph_style: "nerd", install_fonts: true }), "utf8");
+		writeHeaderStyle("signal", home);
+		const saved = JSON.parse(readFileSync(uiPath, "utf8"));
+		assert.equal(saved.theme, "claude");
+		assert.equal(saved.glyph_style, "nerd");
+		assert.equal(saved.install_fonts, true);
+		assert.equal(saved.header_style, "signal");
+		assert.equal(readHeaderStyle(home, { PI_GOMEMORY_HEADER: "minimal" }), "minimal");
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});
+
+test("HCD-119: inyecta Header style junto a Theme en /settings con vista previa y comando /header", async () => {
+	class FakeSettingsSelector {
+		constructor() {
+			this.list = {
+				items: [
+					{ id: "theme", label: "Theme", currentValue: "claude" },
+					{ id: "hide-thinking", label: "Hide thinking", currentValue: "true" },
+				],
+			};
+		}
+		getSettingsList() {
+			return this.list;
+		}
+	}
+
+	let current = "mascot";
+	const previews = [];
+	const selected = [];
+	const cancelled = [];
+	const restore = injectHeaderStyleSetting(FakeSettingsSelector, {
+		getCurrent: () => current,
+		onPreview: (s) => previews.push(s),
+		onSelect: (s) => { current = s; selected.push(s); },
+		onCancel: (prev) => { current = prev; cancelled.push(prev); },
+		createSubmenu: (items, cur, cbs) => ({ items, cur, cbs }),
+	});
+
+	try {
+		const selector = new FakeSettingsSelector();
+		const list = selector.getSettingsList();
+		assert.equal(list.items.length, 3);
+		assert.equal(list.items[1].id, "header-style");
+		assert.equal(list.items[1].label, "Header style");
+		assert.equal(list.items[1].currentValue, "mascot");
+		// Segunda llamada es idempotente.
+		assert.equal(selector.getSettingsList().items.length, 3);
+
+		let doneVal;
+		const sub = list.items[1].submenu("mascot", (v) => { doneVal = v; });
+		sub.cbs.onSelectionChange("signal");
+		assert.deepEqual(previews, ["signal"]);
+		sub.cbs.onCancel();
+		assert.deepEqual(cancelled, ["mascot"]);
+		assert.equal(doneVal, undefined);
+
+		const sub2 = list.items[1].submenu("mascot", (v) => { doneVal = v; });
+		sub2.cbs.onSelect("block");
+		assert.deepEqual(selected, ["block"]);
+		assert.equal(doneVal, "block");
+	} finally {
+		restore();
+	}
+
+	// Comando /header cambia y notifica.
+	const commands = new Map();
+	const handlers = new Map();
+	const notifications = [];
+	const home = mkdtempSync(join(tmpdir(), "pi-gomemory-cmd-"));
+	const prevHome = process.env.HOME;
+	process.env.HOME = home;
+	try {
+		let renderCount = 0;
+		let headerFactory;
+		const ctx = {
+			mode: "tui",
+			cwd: "/fixture/project",
+			ui: {
+				setHeader: (f) => { headerFactory = f; },
+				setStatus: () => {},
+				notify: (msg, level) => notifications.push([msg, level]),
+			},
+		};
+		registerBanner({
+			on: (name, h) => handlers.set(name, h),
+			registerCommand: (name, def) => commands.set(name, def),
+			exec: async () => ({ code: 1, stdout: "" }),
+		});
+		assert.ok(commands.has("header"));
+		await handlers.get("session_start")({}, ctx);
+		const header = headerFactory({ requestRender: () => { renderCount++; } }, {});
+		assert.ok(header.render(80).length > 10);
+		await commands.get("header").handler("minimal", ctx);
+		assert.equal(readHeaderStyle(home, {}), "minimal");
+		assert.equal(header.render(80).length, 9);
+		assert.ok(renderCount >= 1);
+		assert.ok(notifications.some(([m]) => m.includes("minimal")));
+	} finally {
+		if (prevHome === undefined) delete process.env.HOME;
+		else process.env.HOME = prevHome;
+		rmSync(home, { recursive: true, force: true });
 	}
 });

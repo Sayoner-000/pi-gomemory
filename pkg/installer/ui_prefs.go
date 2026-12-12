@@ -29,13 +29,34 @@ func ValidGlyphStyle(s string) bool {
 	}
 }
 
+// HeaderStyle controla la variante visual de la cabecera de pi-gomemory en Pi.
+type HeaderStyle string
+
+const (
+	HeaderMascot  HeaderStyle = "mascot"
+	HeaderBlock   HeaderStyle = "block"
+	HeaderSignal  HeaderStyle = "signal"
+	HeaderMinimal HeaderStyle = "minimal"
+)
+
+// ValidHeaderStyle informa si el valor corresponde a una variante de cabecera soportada.
+func ValidHeaderStyle(s string) bool {
+	switch HeaderStyle(strings.ToLower(strings.TrimSpace(s))) {
+	case HeaderMascot, HeaderBlock, HeaderSignal, HeaderMinimal:
+		return true
+	default:
+		return false
+	}
+}
+
 // UIPrefs persiste las preferencias visuales elegidas en el asistente o por CLI
 // en ~/.pi-gomemory/ui.json para precargarlas en `install` y `update`, y para
-// que las extensiones de Pi conozcan el estilo de glifos activo.
+// que las extensiones de Pi conozcan el estilo de glifos y cabecera activos.
 type UIPrefs struct {
-	Theme        string     `json:"theme"`
-	GlyphStyle   GlyphStyle `json:"glyph_style"`
-	InstallFonts bool       `json:"install_fonts"`
+	Theme        string      `json:"theme"`
+	GlyphStyle   GlyphStyle  `json:"glyph_style"`
+	InstallFonts bool        `json:"install_fonts"`
+	HeaderStyle  HeaderStyle `json:"header_style,omitempty"`
 }
 
 // DefaultUIPrefs devuelve las preferencias visuales por defecto.
@@ -44,6 +65,7 @@ func DefaultUIPrefs() UIPrefs {
 		Theme:        DefaultThemeName,
 		GlyphStyle:   GlyphAuto,
 		InstallFonts: true,
+		HeaderStyle:  HeaderMascot,
 	}
 }
 
@@ -60,6 +82,12 @@ func (p *UIPrefs) Normalize() {
 		g = GlyphAuto
 	}
 	p.GlyphStyle = g
+
+	h := HeaderStyle(strings.ToLower(strings.TrimSpace(string(p.HeaderStyle))))
+	if !ValidHeaderStyle(string(h)) {
+		h = HeaderMascot
+	}
+	p.HeaderStyle = h
 }
 
 // UIPrefsPath devuelve ~/.pi-gomemory/ui.json.
@@ -85,9 +113,10 @@ func ReadUIPrefs(homeDir string) (UIPrefs, error) {
 	}
 	// Usamos un struct auxiliar con puntero para distinguir ausencia de false en install_fonts.
 	var raw struct {
-		Theme        string     `json:"theme"`
-		GlyphStyle   GlyphStyle `json:"glyph_style"`
-		InstallFonts *bool      `json:"install_fonts"`
+		Theme        string      `json:"theme"`
+		GlyphStyle   GlyphStyle  `json:"glyph_style"`
+		InstallFonts *bool       `json:"install_fonts"`
+		HeaderStyle  HeaderStyle `json:"header_style"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return prefs, fmt.Errorf("%s no es JSON válido: %w", target, err)
@@ -100,6 +129,9 @@ func ReadUIPrefs(homeDir string) (UIPrefs, error) {
 	}
 	if raw.InstallFonts != nil {
 		prefs.InstallFonts = *raw.InstallFonts
+	}
+	if raw.HeaderStyle != "" {
+		prefs.HeaderStyle = raw.HeaderStyle
 	}
 	prefs.Normalize()
 	return prefs, nil
