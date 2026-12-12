@@ -6,6 +6,16 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v1.48.3] - 2026-12-12
+
+No cambia ningún comportamiento del instalador ni de Pi. Corrige los avisos de `staticcheck` y `shellcheck` registrados en la adenda de la auditoría del 2026-12-12 ([`docs/audits/2026-12-12-acr-adm.md`](docs/audits/2026-12-12-acr-adm.md)).
+
+### Removed
+- Ocho funciones y tipos que nada llamaba (U1000 de `staticcheck`), sobrantes de cambios anteriores: `runUpdate`, `duplicateExtensionsHint`, `skillLockEntry`, `skillLockEntries`, `writeMCPServers`, `historicPinnedSources`, `runQuiet` y `jsStr` (HCD-127).
+
+### Fixed
+- `scripts/e2e-hcd084.sh` y `scripts/verify-compact-tui.sh` ya no dan un fallo falso cuando `grep -q` encuentra el texto antes de que termine el comando que lo produce. Con `pipefail`, ese comando recibía SIGPIPE y la comprobación daba ✗. `scripts/hcd056-suite-time.sh` termina si no puede entrar en el repositorio (HCD-127).
+
 ## [v1.48.2] - 2026-12-12
 
 Cierra los siete hallazgos de la auditoría ACR + ADM del 2026-12-12 ([`docs/audits/2026-12-12-acr-adm.md`](docs/audits/2026-12-12-acr-adm.md)).

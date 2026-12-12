@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v1.48.3](releases/v1.48.3.md)
+Mantenimiento sin cambios de comportamiento: retira código sin usar y evita fallos falsos en los scripts de prueba (HCD-127).
+
 [Notas de v1.48.2](releases/v1.48.2.md)
 Cierra los siete hallazgos de la auditoría del 2026-12-12: neutraliza las secuencias de control en diff, `/context` y Mermaid, hace visibles errores que antes se ocultaban, sube el toolchain a `go1.27.5` y añade el primer CI.
 
