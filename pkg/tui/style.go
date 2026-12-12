@@ -183,6 +183,44 @@ func truncateANSI(s string, maxW int) string {
 	return b.String() + "…" + ansiReset
 }
 
+// controlPicture devuelve el símbolo visible de un carácter de control: el
+// bloque Control Pictures para C0 (␛, ␇, ␍…) y DEL (␡), y � para C1.
+func controlPicture(r rune) rune {
+	switch {
+	case r < 0x20:
+		return 0x2400 + r
+	case r == 0x7f:
+		return 0x2421
+	default:
+		return unicode.ReplacementChar
+	}
+}
+
+// sanitizeText neutraliza los caracteres de control de un texto multilínea no
+// confiable (H-04, HCD-123): conserva \t y \n, normaliza \r\n y sustituye el
+// resto (ESC, BEL, CR suelto, C1…) por su símbolo visible, de modo que ninguna
+// secuencia del payload llegue al terminal.
+func sanitizeText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\n' || !unicode.IsControl(r) {
+			return r
+		}
+		return controlPicture(r)
+	}, s)
+}
+
+// sanitizeLine es sanitizeText para campos de una sola línea (ruta, modelo,
+// categoría): también el salto de línea se muestra como símbolo.
+func sanitizeLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || !unicode.IsControl(r) {
+			return r
+		}
+		return controlPicture(r)
+	}, s)
+}
+
 func padRight(s string, target int) string {
 	w := visibleWidth(s)
 	if w >= target {
