@@ -143,12 +143,19 @@ func makeTarball(t *testing.T, content []byte) []byte {
 	return buf.Bytes()
 }
 
-func newDownloadServer(t *testing.T, tag string, tarball []byte, sum string) *httptest.Server {
+func newDownloadServer(t *testing.T, tag string, tarball []byte, sum, bundle string) *httptest.Server {
+	t.Helper()
 	name := fmt.Sprintf("pi-gomemory-setup_%s_linux_amd64.tar.gz", tag)
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/" + tag + "/" + name:
 			w.Write(tarball)
+		case "/" + tag + "/" + name + ".bundle.jsonl":
+			if bundle == "" {
+				http.NotFound(w, r)
+				return
+			}
+			fmt.Fprint(w, bundle)
 		case "/" + tag + "/SHA256SUMS":
 			fmt.Fprintf(w, "%s  %s\n", sum, name)
 		default:
@@ -158,11 +165,13 @@ func newDownloadServer(t *testing.T, tag string, tarball []byte, sum string) *ht
 }
 
 func TestUpdateReplacesBinary(t *testing.T) {
-	t.Parallel()
-
+	shim := t.TempDir()
+	writeInstallShGH(t, shim)
+	t.Setenv("PATH", shim)
 	tarball := makeTarball(t, []byte("NEW-BINARY"))
 	h := sha256.Sum256(tarball)
-	srv := newDownloadServer(t, "v1.3.0", tarball, hex.EncodeToString(h[:]))
+	digest := hex.EncodeToString(h[:])
+	srv := newDownloadServer(t, "v1.3.0", tarball, digest, "pi-gomemory-setup_v1.3.0_linux_amd64.tar.gz\t"+digest+"\n")
 	defer srv.Close()
 
 	target := filepath.Join(t.TempDir(), "pi-gomemory-setup")
@@ -185,7 +194,7 @@ func TestUpdateRejectsBadChecksum(t *testing.T) {
 	t.Parallel()
 
 	tarball := makeTarball(t, []byte("EVIL"))
-	srv := newDownloadServer(t, "v1.3.0", tarball, strings.Repeat("0", 64))
+	srv := newDownloadServer(t, "v1.3.0", tarball, strings.Repeat("0", 64), "")
 	defer srv.Close()
 
 	target := filepath.Join(t.TempDir(), "pi-gomemory-setup")
