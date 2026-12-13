@@ -61,9 +61,11 @@ Después, desde la carpeta de tu proyecto:
 pi-gomemory
 ```
 
-Si el directorio tiene memoria de gomemory, el launcher carga el contexto del
-proyecto en Pi antes de abrir la sesión. `pi-gomemory-setup doctor` comprueba
-el estado de cada componente.
+Al abrirse, el launcher ejecuta `auto-update` si hay versiones nuevas (salvo con
+`PI_GOMEMORY_NO_UPDATE_CHECK=1`), aplica el preset de compresión de gomemory
+(salvo con `PI_GOMEMORY_COMPRESSION_DEFAULT=1`) y carga el contexto del proyecto
+antes de iniciar Pi. `pi-gomemory-setup doctor` comprueba el estado de cada
+componente.
 
 <details>
 <summary><b>Herramientas que instala o actualiza</b></summary>
@@ -99,7 +101,8 @@ local y no sustituye una versión más nueva salvo con `ALLOW_DOWNGRADE=1`.
 > **Anthropic:** si inicias sesión en Pi con tu suscripción de Claude, las
 > solicitudes se facturan por token como [uso extra](https://claude.ai/settings/usage),
 > fuera de los límites de tu plan. En la primera instalación pi-gomemory muestra
-> esta nota y puedes ajustar el aviso en `/settings` → **Anthropic extra usage**.
+> esta nota y puedes ajustar el aviso en `/settings` → **Anthropic extra usage**
+> (la consulta de cuota de Anthropic solo se activa con `PI_GOMEMORY_ANTHROPIC_USAGE=1`).
 
 ## Temas y Nerd Fonts
 
@@ -155,6 +158,8 @@ mem setup-mcp --scope global --agents claude,codex,agy,opencode
 - `install`, `update` y `uninstall` conservan permisos y enlaces simbólicos.
 
 Consulta los límites vigentes en [docs/known-issues.md](docs/known-issues.md).
+Retirado en HCD-085: la integración de Antigravity y los paneles legacy de
+cuota y pruebas ya no forman parte del instalador (ver [CHANGELOG.md](CHANGELOG.md)).
 
 ## Desarrollo
 
