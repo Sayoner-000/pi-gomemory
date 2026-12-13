@@ -743,3 +743,226 @@ test('HCD-104 thinking patch: sustituye MouseRegion por runIndex, preserva clic/
  patchHandle();
  assert.equal(FakeAssistant.prototype.updateContent.name, 'updateContent');
 });
+
+test('HCD-131 actualizaciones en sesión: muestra artefactos concretos, convive con PLAN y re-comprueba sin salir de Pi', async (t) => {
+ assert.equal(typeof statusMod.parseDepsStatusNotice, 'function');
+ assert.equal(typeof statusMod.formatUpdatesFooterLabel, 'function');
+ assert.equal(typeof statusMod.formatUpdatesNotification, 'function');
+
+ const sampleStderr = [
+  '\x1b[38;2;34;227;247m↑ Actualizaciones disponibles del meta-harness:\x1b[0m',
+  '  pi-gomemory          v2.0.0 → v2.0.1   \x1b[90m(pi-gomemory-setup update)\x1b[0m',
+  '  mem                  2.71.0 → 2.72.0   \x1b[90m(mem update -y)\x1b[0m',
+ ].join('\n');
+ const parsed = statusMod.parseDepsStatusNotice(sampleStderr);
+ assert.deepEqual(parsed, [
+  { name: 'pi-gomemory', current: 'v2.0.0', latest: 'v2.0.1', command: 'pi-gomemory-setup update' },
+  { name: 'mem', current: '2.71.0', latest: '2.72.0', command: 'mem update -y' },
+ ]);
+
+ // El pie conserva el aviso junto a PLAN en anchos compactos.
+ const compactLine = statusMod.renderFooterLine2({
+  cwdLabel: 'pi-gomemory',
+  gitBranch: 'main',
+  planStatus: '◆ PLAN ON · Alt+Ctrl+P',
+  updatesAvailable: true,
+  updatesLabel: statusMod.formatUpdatesFooterLabel([parsed[1]]),
+ }, 64, mockTheme, { mode: 'unicode', brand: '◆', branch: '', folder: '', hcd: '◆' });
+ const compactPlain = stripAnsi(compactLine);
+ assert.match(compactPlain, /PLAN ON/);
+ assert.match(compactPlain, /mem/);
+
+ // Re-comprobación periódica durante una sesión abierta sin salir de Pi.
+ const prevNoCheck = process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ const prevPoll = process.env.PI_GOMEMORY_UPDATE_POLL_MS;
+ delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ process.env.PI_GOMEMORY_UPDATE_POLL_MS = '25';
+ t.after(() => {
+  if (prevNoCheck !== undefined) process.env.PI_GOMEMORY_NO_UPDATE_CHECK = prevNoCheck;
+  else delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+  if (prevPoll !== undefined) process.env.PI_GOMEMORY_UPDATE_POLL_MS = prevPoll;
+  else delete process.env.PI_GOMEMORY_UPDATE_POLL_MS;
+ });
+
+ let refreshCalls = 0;
+ let outdatedNow = false;
+ const handlers = new Map();
+ const notices = [];
+ let footerFactory = null;
+ registerStatus({
+  on: (ev, fn) => {
+   const list = handlers.get(ev) ?? [];
+   list.push(fn);
+   handlers.set(ev, list);
+  },
+  registerCommand() {},
+  exec: async (_cmd, args) => {
+   if (args[0] === 'deps-refresh') {
+    refreshCalls += 1;
+    if (refreshCalls >= 2) outdatedNow = true;
+    return { code: 0, stdout: '', stderr: '' };
+   }
+   if (args[0] === 'deps-status') {
+    if (!outdatedNow) return { code: 0, stdout: '', stderr: '' };
+    return {
+     code: 10,
+     stdout: '',
+     stderr: '↑ Actualizaciones disponibles del meta-harness:\n  mem                  2.71.0 → 2.72.0   (mem update -y)\n',
+    };
+   }
+   return { code: 0, stdout: '', stderr: '' };
+  },
+ });
+
+ const ctx = {
+  cwd: '/tmp/pi-gomemory',
+  sessionManager: { getBranch: () => [] },
+  ui: {
+   theme: mockTheme,
+   setFooter: (f) => { footerFactory = f; },
+   setStatus() {},
+   setWorkingIndicator() {},
+   setHiddenThinkingLabel() {},
+   notify: (msg, level) => notices.push({ msg, level }),
+  },
+ };
+
+ for (const fn of handlers.get('session_start') ?? []) await fn({}, ctx);
+ const comp = footerFactory({ requestRender() {} }, mockTheme, {
+  getGitBranch: () => 'main',
+  getExtensionStatuses: () => new Map(),
+ });
+ // Esperar a que el temporizador periódico detecte mem 2.71.0 -> 2.72.0 y vuelva a correr una vez más.
+ await new Promise((r) => setTimeout(r, 110));
+ assert.ok(refreshCalls >= 3, `esperaba múltiples comprobaciones en sesión, obtuvo ${refreshCalls}`);
+ const updateNotices = notices.filter((n) => n.msg.includes('mem') && n.msg.includes('2.72.0'));
+ assert.equal(updateNotices.length, 1, `debe notificar una sola vez sin repetir: ${JSON.stringify(notices)}`);
+ assert.match(updateNotices[0].msg, /\/componentes/);
+ const footerText = stripAnsi(comp.render(120).join('\n'));
+ assert.match(footerText, /mem/);
+
+ // Al cerrar sesión, el temporizador se detiene limpiamente.
+ comp.dispose();
+ for (const fn of handlers.get('session_shutdown') ?? []) await fn({}, ctx);
+ const callsAtShutdown = refreshCalls;
+ await new Promise((r) => setTimeout(r, 70));
+ assert.equal(refreshCalls, callsAtShutdown, 'el polling debe detenerse en session_shutdown');
+});
+
+test('HCD-131 resumen de arranque: muestra PI_GOMEMORY_STARTUP_UPDATE_NOTICE saneado y lo consume una sola vez', async (t) => {
+ const prevNotice = process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE;
+ const prevNoCheck = process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ process.env.PI_GOMEMORY_NO_UPDATE_CHECK = '1';
+ t.after(() => {
+  if (prevNotice !== undefined) process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE = prevNotice;
+  else delete process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE;
+  if (prevNoCheck !== undefined) process.env.PI_GOMEMORY_NO_UPDATE_CHECK = prevNoCheck;
+  else delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ });
+
+ const handlers = new Map();
+ const notices = [];
+ registerStatus({
+  on: (ev, fn) => {
+   const list = handlers.get(ev) ?? [];
+   list.push(fn);
+   handlers.set(ev, list);
+  },
+  registerCommand() {},
+  exec: async () => ({ code: 0, stdout: '', stderr: '' }),
+ });
+ const ctx = {
+  ui: {
+   theme: mockTheme,
+   setFooter() {},
+   setStatus() {},
+   setWorkingIndicator() {},
+   setHiddenThinkingLabel() {},
+   notify: (msg, level) => notices.push({ msg, level }),
+  },
+ };
+
+ process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE = 'warning\tNo se pudo comprobar actualización de: mem.\x1b[31m';
+ for (const fn of handlers.get('session_start') ?? []) await fn({}, ctx);
+ assert.equal(notices.length, 1);
+ assert.equal(notices[0].level, 'warning');
+ assert.match(notices[0].msg, /No se pudo comprobar actualización de: mem\./);
+ assert.ok(!notices[0].msg.includes('\x1b'), 'debe neutralizar secuencias de control');
+ assert.equal(process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE, undefined, 'debe consumirse una sola vez');
+
+ // Un segundo session_start (p. ej. /reload) no repite el aviso ya mostrado.
+ for (const fn of handlers.get('session_start') ?? []) await fn({}, ctx);
+ assert.equal(notices.length, 1);
+ for (const fn of handlers.get('session_shutdown') ?? []) await fn({}, ctx);
+});
+
+test('HCD-131 /componentes: muestra errores de sonda, estado actualizable, guía para pi-gomemory y refresca el aviso tras sync', async (t) => {
+ const prevNoCheck = process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ t.after(() => {
+  if (prevNoCheck !== undefined) process.env.PI_GOMEMORY_NO_UPDATE_CHECK = prevNoCheck;
+  else delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ });
+
+ const commands = new Map();
+ const notices = [];
+ const selectLog = [];
+ let depsStatusCalls = 0;
+ let synced = false;
+ registerStatus({
+  on() {},
+  registerCommand: (name, def) => commands.set(name, def.handler),
+  exec: async (_cmd, args) => {
+   if (args[0] === 'components' && args[1] === '--json') {
+    return {
+     code: 0,
+     stdout: JSON.stringify([
+      { name: 'pi-gomemory', kind: 'self', required: true, installed: true, current: 'v2.0.0', latest: 'v2.0.1', outdated: true, error: '' },
+      { name: 'pi', kind: 'tool', required: true, installed: true, current: '1.10.0', latest: '1.10.0', outdated: false, error: '' },
+      { name: 'mem', kind: 'tool', required: true, installed: true, current: '2.71.0', latest: '2.72.0', outdated: true, error: '' },
+      { name: 'codegraph', kind: 'tool', required: false, installed: true, current: '1.6.7', latest: '', outdated: false, error: 'timeout consultando github' },
+     ]),
+     stderr: '',
+    };
+   }
+   if (args[0] === 'sync') {
+    synced = true;
+    return {
+     code: 0,
+     stdout: JSON.stringify([{ name: 'mem', action: 'updated', from: '2.71.0', to: '2.72.0' }]),
+     stderr: '',
+    };
+   }
+   if (args[0] === 'deps-status') {
+    depsStatusCalls += 1;
+    if (synced) return { code: 0, stdout: '', stderr: '' };
+    return { code: 10, stdout: '', stderr: '  mem 2.71.0 → 2.72.0 (mem update -y)\n' };
+   }
+   return { code: 0, stdout: '', stderr: '' };
+  },
+ });
+
+ let step = 0;
+ const ctx = {
+  ui: {
+   notify: (msg, level) => notices.push({ msg, level }),
+   setStatus() {},
+   select: async (_title, options) => {
+    selectLog.push(options);
+    step += 1;
+    if (step === 1) return options.find((o) => o.includes('pi-gomemory'));
+    return options.find((o) => o.startsWith('✓ Aplicar'));
+   },
+  },
+ };
+
+ await commands.get('componentes')('', ctx);
+ assert.ok(selectLog.length >= 2, 'debe volver al selector tras elegir pi-gomemory');
+ const opts = selectLog[0];
+ assert.ok(opts.some((o) => o.includes('mem') && o.includes('2.71.0 → 2.72.0') && /actualización disponible/i.test(o)), `mem debe marcar actualización: ${JSON.stringify(opts)}`);
+ assert.ok(opts.some((o) => o.includes('codegraph') && /error al comprobar: timeout consultando github/i.test(o)), `codegraph debe mostrar el error de sonda: ${JSON.stringify(opts)}`);
+ assert.ok(opts.some((o) => o.includes('pi 1.10.0') && /al día/i.test(o)), `pi debe indicar al día: ${JSON.stringify(opts)}`);
+ assert.ok(opts.some((o) => o.includes('pi-gomemory') && o.includes('v2.0.0 → v2.0.1')), `pi-gomemory debe mostrar salto de versión: ${JSON.stringify(opts)}`);
+ assert.ok(notices.some((n) => n.msg.includes('pi-gomemory-setup update')), `al elegir pi-gomemory debe indicar el comando: ${JSON.stringify(notices)}`);
+ assert.ok(depsStatusCalls >= 1, 'tras sync debe refrescar el estado de actualizaciones sin salir de Pi');
+});

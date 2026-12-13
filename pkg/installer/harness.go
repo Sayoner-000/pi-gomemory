@@ -42,7 +42,17 @@ update_check_disabled() {
   [ -n "$v" ] && [ "$v" != "0" ] && [ "$v" != "false" ]
 }
 if ! update_check_disabled && command -v pi-gomemory-setup &>/dev/null; then
-  pi-gomemory-setup auto-update || true
+  AUTO_UPDATE_REPORT="$(mktemp "${TMPDIR:-/tmp}/pi-gomemory-autoupdate.XXXXXX" 2>/dev/null || true)"
+  if [ -n "${AUTO_UPDATE_REPORT}" ]; then
+    PI_GOMEMORY_AUTO_UPDATE_REPORT="${AUTO_UPDATE_REPORT}" pi-gomemory-setup auto-update || true
+    if [ -s "${AUTO_UPDATE_REPORT}" ]; then
+      IFS= read -r PI_GOMEMORY_STARTUP_UPDATE_NOTICE < "${AUTO_UPDATE_REPORT}" || true
+      export PI_GOMEMORY_STARTUP_UPDATE_NOTICE
+    fi
+    rm -f "${AUTO_UPDATE_REPORT}" || true
+  else
+    pi-gomemory-setup auto-update || true
+  fi
 fi
 
 #     Las versiones del banner se leen después de auto-update: si la persona
