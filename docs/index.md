@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.1.0](releases/v2.1.0.md)
+Muestra qué componentes tienen actualización disponible en sesión y al arrancar Pi, corrige la vista previa de `/settings` en cabecera y verifica en borrador los nueve assets de cada release (HCD-130, HCD-131).
+
 [Notas de v2.0.0](releases/v2.0.0.md)
 La instalación y las actualizaciones oficiales requieren una atestación válida. Incluye la ruta de migración desde v1.48.4 (HCD-129).
 
