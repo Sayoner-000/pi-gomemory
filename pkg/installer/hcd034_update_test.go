@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -70,9 +71,13 @@ func TestHCD034C10(t *testing.T) {
 	const limit = 1 << 20
 	withMaxBinaryBytes(t, limit)
 
+	shim := t.TempDir()
+	writeInstallShGH(t, shim)
+	t.Setenv("PATH", shim)
 	tarball := tarballWithMember(t, limit+1, bytes.Repeat([]byte("a"), limit+1))
 	h := sha256.Sum256(tarball)
-	srv := newDownloadServer(t, "v9.9.9", tarball, hex.EncodeToString(h[:]))
+	digest := hex.EncodeToString(h[:])
+	srv := newDownloadServer(t, "v9.9.9", tarball, digest, "pi-gomemory-setup_v9.9.9_linux_amd64.tar.gz\t"+digest+"\n")
 	defer srv.Close()
 
 	target := filepath.Join(t.TempDir(), "pi-gomemory-setup")
@@ -81,8 +86,8 @@ func TestHCD034C10(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := DownloadAndReplace(UpdateConfig{BaseURL: srv.URL, Tag: "v9.9.9", GOOS: "linux", GOARCH: "amd64", Target: target})
-	if err == nil {
-		t.Fatal("DownloadAndReplace debía fallar con un ejecutable mayor que el límite")
+	if err == nil || !strings.Contains(err.Error(), "fuera de rango") {
+		t.Fatalf("DownloadAndReplace debía rechazar por tamaño: %v", err)
 	}
 	got, _ := os.ReadFile(target)
 	if !bytes.Equal(got, old) {

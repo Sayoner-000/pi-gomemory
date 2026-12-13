@@ -1,0 +1,69 @@
+name: Preparar candidato de release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Etiqueta estable existente para el commit de esta ejecución
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ inputs.tag }}
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Exigir el repositorio oficial y main protegido
+        run: |
+          test "$GITHUB_REPOSITORY" = Sayoner-000/pi-gomemory
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Comprobar el tag remoto
+        run: bash scripts/check-release-ref.sh "$GITHUB_REF" "$GITHUB_REF_PROTECTED" "$GITHUB_SHA" "$RELEASE_TAG"
+
+  package:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Compilar los paquetes oficiales
+        run: bash scripts/build-release.sh "$RELEASE_TAG"
+      - name: Revalidar el tag y las sumas antes de firmar
+        run: |
+          bash scripts/check-release-ref.sh "$GITHUB_REF" "$GITHUB_REF_PROTECTED" "$GITHUB_SHA" "$RELEASE_TAG"
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - name: Verificar los cuatro paquetes sin credenciales
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: bash scripts/prepare-release-bundles.sh "$RELEASE_TAG" dist "$BUNDLE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidato-${{ env.RELEASE_TAG }}
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0

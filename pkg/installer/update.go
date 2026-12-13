@@ -221,8 +221,8 @@ type UpdateConfig struct {
 	Timeout time.Duration
 }
 
-// DownloadAndReplace descarga el tarball de la release, lo verifica contra SHA256SUMS
-// y reemplaza el binario Target de forma atómica. Si la verificación falla, Target no cambia.
+// DownloadAndReplace verifica la suma y la procedencia antes de extraer y
+// reemplazar Target de forma atómica. Si la verificación falla, Target no cambia.
 func DownloadAndReplace(cfg UpdateConfig) error {
 	if cfg.Tag == "" || cfg.Target == "" {
 		return errors.New("update: falta la versión o el binario destino")
@@ -256,8 +256,16 @@ func DownloadAndReplace(cfg UpdateConfig) error {
 		return fmt.Errorf("descargar %s: %w", name, err)
 	}
 	got := sha256.Sum256(tarball)
-	if !strings.EqualFold(hex.EncodeToString(got[:]), want) {
+	digest := hex.EncodeToString(got[:])
+	if !strings.EqualFold(digest, want) {
 		return fmt.Errorf("checksum incorrecto para %s: se rechaza la actualización", name)
+	}
+	bundle, err := httpGet(client, base+name+".bundle.jsonl", maxReleaseBundleBytes)
+	if err != nil {
+		return fmt.Errorf("descargar atestación de %s: %w", name, err)
+	}
+	if err := verifyReleaseProvenance(name, digest, tarball, bundle, cfg.Timeout); err != nil {
+		return fmt.Errorf("verificar procedencia de %s: %w", name, err)
 	}
 
 	bin, err := extractBinary(tarball, "pi-gomemory-setup")

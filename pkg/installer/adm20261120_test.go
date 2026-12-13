@@ -1,8 +1,6 @@
 package installer
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,27 +21,11 @@ func TestADM20261120InstallShStagingCleanup(t *testing.T) {
 	}
 	root := t.TempDir()
 
-	// Release local sintética servida por file://.
-	release := filepath.Join(root, "release")
-	pkgDir := filepath.Join(root, "pkg")
-	writeExec(t, filepath.Join(pkgDir, "pi-gomemory-setup"), "exit 0")
-	osName, arch := hostReleaseTarget(t)
-	tarball := "pi-gomemory-setup_vSYNTH_" + osName + "_" + arch + ".tar.gz"
-	if err := os.MkdirAll(release, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command("tar", "-czf", filepath.Join(release, tarball), "-C", pkgDir, "pi-gomemory-setup").CombinedOutput(); err != nil {
-		t.Fatalf("tar: %v\n%s", err, out)
-	}
-	data, err := os.ReadFile(filepath.Join(release, tarball))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256(data)
-	writeFile(t, filepath.Join(release, "SHA256SUMS"), hex.EncodeToString(sum[:])+"  "+tarball+"\n")
-
-	// chmod falla siempre: el temporal ya se copió a INSTALL_DIR y set -e aborta.
+	// La descarga sintética pasa la verificación para alcanzar chmod y su limpieza.
+	release, tarball, digest := makeInstallShRelease(t, root, "exit 0")
+	writeFile(t, filepath.Join(release, tarball+".bundle.jsonl"), tarball+"\t"+digest+"\n")
 	shim := filepath.Join(root, "shim")
+	writeInstallShGH(t, shim)
 	writeExec(t, filepath.Join(shim, "chmod"), "echo 'chmod sintético: fallo' >&2\nexit 1")
 
 	installDir := filepath.Join(root, "bin")
@@ -61,7 +43,7 @@ func TestADM20261120InstallShStagingCleanup(t *testing.T) {
 		"PATH="+shim+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"HOME="+root,
 		"PI_GOMEMORY_BIN_DIR="+installDir,
-		"PI_GOMEMORY_VERSION=vSYNTH",
+		"PI_GOMEMORY_VERSION="+installTestVersion,
 		"PI_GOMEMORY_BASE_URL=file://"+release,
 	)
 	out, err := cmd.CombinedOutput()

@@ -7,6 +7,7 @@ Esta guía describe cómo instalar pi-gomemory en macOS y Linux.
 | Herramienta | Estado | Nota |
 |---|---|---|
 | macOS o Linux | Obligatorio | arm64 o amd64 |
+| [GitHub CLI](https://cli.github.com/) (`gh`) | Releases verificadas | Usa 2.107.0 o posterior. Instálalo desde el canal oficial o un gestor de paquetes de confianza. No requiere iniciar sesión. |
 | Node.js 22.19+ y npm | Obligatorio para Pi | Si faltan cuando hay que instalar Pi, la instalación se detiene y explica cómo instalarlos |
 | Pi (`pi`) | Obligatorio | Si falta, se instala desde `https://pi.dev/install.sh` |
 | [gomemory](https://github.com/Sayoner-000/gomemory) (`mem`) | Obligatorio | Si falta, se instala con su `scripts/install.sh` |
@@ -14,25 +15,66 @@ Esta guía describe cómo instalar pi-gomemory en macOS y Linux.
 | [Herdr](https://github.com/herdrdev/herdr) (`herdr`) | Opcional | Si falta, se instala con `https://herdr.dev/install.sh` |
 | Go 1.27+ | Solo para compilar | Requerido si instalas desde el código fuente |
 
-No hace falta instalar nada de esto antes. Desde v1.26.0 el primer paso de la instalación trae las herramientas que falten y actualiza las que estén desactualizadas.
+Instala `gh` antes de descargar una release. El instalador trae las herramientas del harness que falten; si tiene que instalar Pi, comprueba primero Node.js y npm.
 
-## Instalación rápida (recomendada)
+## Instalación verificada
 
-Descarga el binario precompilado de la última release para tu arquitectura, lo ubica en `~/.local/bin/pi-gomemory-setup` y ejecuta la configuración inicial:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
-```
-
-Desde v1.26.0 el script no lleva una versión fija. Lee la etiqueta de la redirección de `https://github.com/Sayoner-000/pi-gomemory/releases/latest` y verifica el binario con `SHA256SUMS`, como antes. Para instalar una versión concreta:
+1. En [GitHub Releases](https://github.com/Sayoner-000/pi-gomemory/releases), elige una release con atestaciones. Descarga a una carpeta vacía el paquete `pi-gomemory-setup_<tag>_<sistema>_<arquitectura>.tar.gz` que corresponda a tu equipo y el archivo del mismo nombre con `.bundle.jsonl` al final. v1.48.4 y las versiones anteriores no ofrecen esta comprobación.
+2. Abre Bash en esa carpeta y ejecuta el bloque. Escribe la etiqueta de la release que elegiste. El bloque detecta el sistema y la arquitectura.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | PI_GOMEMORY_VERSION=v1.44.0 bash
+(
+  set -euo pipefail
+  read -r -p 'Etiqueta de la release descargada (vX.Y.Z): ' tag
+  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Etiqueta no válida.' >&2; exit 1; }
+  system=$(uname -s | tr '[:upper:]' '[:lower:]')
+  case "$system" in darwin|linux) ;; *) echo 'Sistema no compatible.' >&2; exit 1 ;; esac
+  case "$(uname -m)" in
+    aarch64|arm64) arch=arm64 ;;
+    x86_64|amd64) arch=amd64 ;;
+    *) echo 'Arquitectura no compatible.' >&2; exit 1 ;;
+  esac
+  package="pi-gomemory-setup_${tag}_${system}_${arch}.tar.gz"
+  bin_dir="${PI_GOMEMORY_BIN_DIR:-$HOME/.local/bin}"
+  [[ "$bin_dir" == /* ]] || { echo 'Usa un directorio de binarios absoluto.' >&2; exit 1; }
+  clean_home=$(mktemp -d)
+  stage=
+  trap 'rm -rf -- "$clean_home"; if [ -n "$stage" ]; then rm -f -- "$stage"; fi' EXIT
+  if command -v sha256sum >/dev/null; then
+    sum=$(sha256sum "$package")
+  else
+    sum=$(shasum -a 256 "$package")
+  fi
+  if ! env -i PATH="$PATH" HOME="$clean_home" GH_PROMPT_DISABLED=1 \
+    gh attestation verify "$package" --bundle "$package.bundle.jsonl" \
+    --repo Sayoner-000/pi-gomemory \
+    --cert-identity 'https://github.com/Sayoner-000/pi-gomemory/.github/workflows/release.yml@refs/heads/main' \
+    --source-ref refs/heads/main --deny-self-hosted-runners --format json \
+    --jq '.[].verificationResult.statement.subject[] | [.name, .digest.sha256] | @tsv' | \
+    grep -Fx -- "$(printf '%s\t%s' "$package" "${sum%% *}")" >/dev/null; then
+    echo 'No se pudo verificar la procedencia. No se ha instalado el paquete.' >&2
+    exit 1
+  fi
+  mkdir -p -- "$bin_dir"
+  stage=$(mktemp "$bin_dir/.pi-gomemory-setup.XXXXXX")
+  tar -xOzf "$package" pi-gomemory-setup > "$stage"
+  chmod 755 "$stage"
+  mv -f -- "$stage" "$bin_dir/pi-gomemory-setup"
+  PI_GOMEMORY_BIN_DIR="$bin_dir" "$bin_dir/pi-gomemory-setup" install
+)
 ```
 
-Si la etiqueta no se puede resolver, el script se detiene y sugiere `PI_GOMEMORY_VERSION`. Al compilar desde el código fuente no consulta la red.
+La atestación es una firma que vincula el nombre y el SHA-256 del paquete a la compilación de GitHub Actions. Esto verifica el origen, no que el programa esté libre de fallos. Puede requerir red incluso con el archivo `.bundle.jsonl` local. Si falla, no extraigas el paquete ni uses `SHA256SUMS` como sustituto. El archivo `install.sh` descargado por separado no queda autenticado por la atestación del paquete.
 
-### Herramientas: se instalan si faltan y se actualizan si están viejas
+3. Ejecuta `pi-gomemory-setup version` para comprobar la versión instalada. Si la terminal no encuentra el comando, [ajusta tu `PATH`](#ajuste-de-path).
+
+## Migrar desde v1.48.4
+
+- No ejecutes `pi-gomemory-setup update` para este salto: esa versión verifica la suma, no la firma. Si necesitas abrir Pi antes de migrar, usa `PI_GOMEMORY_NO_UPDATE_CHECK=1 pi-gomemory`.
+- Si ya tienes `PI_GOMEMORY_BIN_DIR` definido, consérvalo. Si no, consulta `bin_dir` en `~/.pi-gomemory/manifest.json` y exporta `PI_GOMEMORY_BIN_DIR` con esa ruta si no es la predeterminada (`~/.local/bin`). Confirma que ahí están `pi-gomemory` y `pi-gomemory-setup`; así renuevas el binario que usa tu launcher.
+- Sigue la [instalación verificada](#instalación-verificada). Comprueba `"${PI_GOMEMORY_BIN_DIR:-$HOME/.local/bin}/pi-gomemory-setup" version` y abre el launcher del mismo directorio. Deja de usar `PI_GOMEMORY_NO_UPDATE_CHECK=1` solo después de confirmar la nueva versión, si quieres recuperar las actualizaciones automáticas. Los clientes que no migren siguen usando la comprobación antigua.
+
+## Instalación y actualización de herramientas
 
 El paso `[1/9]` ejecuta `sync`. Busca `pi`, `mem`, `codegraph` y `herdr` en el `PATH` y en `~/.local/bin`, `~/.pi/agent/bin`, `~/.gomemory/bin` y `/usr/local/bin` (además de `PI_GOMEMORY_BIN_DIR`), consulta su última versión publicada y, para cada una, hace lo que haga falta:
 
@@ -43,11 +85,11 @@ El paso `[1/9]` ejecuta `sync`. Busca `pi`, `mem`, `codegraph` y `herdr` en el `
 | `codegraph` | `install.sh` de colbymchenry/codegraph, con `CODEGRAPH_BIN_DIR` igual | `codegraph upgrade` | avisa y sigue |
 | `herdr` | `https://herdr.dev/install.sh`, con `HERDR_INSTALL_DIR` igual | `herdr update` | avisa y sigue |
 
-Con terminal, antes de empezar se muestra la lista numerada con la versión instalada, la publicada y si es obligatoria u opcional. Escribe los números que quieras marcar o desmarcar y pulsa Enter. `pi` y `mem` no se desmarcan; en modo lite las opcionales aparecen desmarcadas. Sin terminal, o si pulsas Enter sin cambios, se usa la selección por defecto. La lista se lee de `/dev/tty`, así que funciona con `curl | bash`.
+Con terminal, antes de empezar se muestra la lista numerada con la versión instalada, la publicada y si es obligatoria u opcional. Escribe los números que quieras marcar o desmarcar y pulsa Enter. `pi` y `mem` no se desmarcan; en modo lite las opcionales aparecen desmarcadas. Sin terminal, o si pulsas Enter sin cambios, se usa la selección por defecto. La lista se lee de `/dev/tty`.
 
 Antes de instalar `pi` se comprueba que haya Node.js 22.19 o superior y npm. Si faltan, la instalación se detiene sin lanzar el instalador de Pi y explica cómo instalarlos.
 
-Cada script se descarga solo por HTTPS a un directorio temporal junto a tu directorio de binarios y se ejecuta con la entrada en `/dev/null`, así no consume el resto de `install.sh` cuando lo lanzas con `curl | bash`. Las actualizaciones también se ejecutan sin entrada. Cada instalador tiene 10 minutos; si se pasa, cuenta como fallo.
+Cada script se descarga por HTTPS a un directorio temporal junto a tu directorio de binarios y se ejecuta con la entrada en `/dev/null`. Las actualizaciones también se ejecutan sin entrada. Cada instalador tiene 10 minutos; si se pasa, cuenta como fallo.
 
 `sync` consulta la red aunque `PI_GOMEMORY_NO_UPDATE_CHECK` esté puesta, porque lo pides tú, y al terminar reescribe la caché de versiones (`~/.pi/agent/pi-gomemory-deps.json`).
 
@@ -78,27 +120,9 @@ Es solo para desarrollo (HCD-109). Sin `DEV=1`, `make install` se niega y recomi
 
 La próxima vez que abras `pi-gomemory`, `auto-update` reemplaza el build local por la release oficial. Para conservarlo mientras desarrollas, exporta `PI_GOMEMORY_NO_UPDATE_CHECK=1`.
 
-## Descarga manual de binarios
+## Después de instalar
 
-Los binarios de cada versión se publican en [GitHub Releases](https://github.com/Sayoner-000/pi-gomemory/releases):
-
-1. Descarga el archivo `.tar.gz` para tu sistema y `SHA256SUMS`:
-   * `pi-gomemory-setup_v1.48.4_darwin_arm64.tar.gz` (Apple Silicon)
-   * `pi-gomemory-setup_v1.48.4_darwin_amd64.tar.gz` (Intel Mac)
-   * `pi-gomemory-setup_v1.48.4_linux_amd64.tar.gz` (Linux x86_64)
-   * `pi-gomemory-setup_v1.48.4_linux_arm64.tar.gz` (Linux ARM64)
-
-2. Verifica la suma, extrae el binario y muévelo a tu carpeta de ejecutables:
-
-```bash
-shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf pi-gomemory-setup_v1.48.4_darwin_arm64.tar.gz
-mkdir -p ~/.local/bin
-mv pi-gomemory-setup ~/.local/bin/
-pi-gomemory-setup install
-```
-
-Después de instalar, comprueba que `pi-gomemory-setup version` devuelve `v1.48.4` y ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
+Ejecuta `/reload` en Pi para cargar las extensiones actualizadas. Desde `v1.22.0`, `install` también activa `hideThinkingBlock: true` (`Ctrl+T`) en `~/.pi/agent/settings.json` cuando esa clave no existe, respetando cualquier preferencia previa del usuario.
 
 Desde `v1.39.0`, `install` y `update` abren un asistente visual interactivo en terminal para elegir paleta de tema con vista previa en vivo, estilo de glifos (`auto`, `nerd`, `unicode`), Nerd Fonts embebidas, herramientas y servidores MCP. En ejecuciones desatendidas puedes pasar `--yes` o `--no-wizard`, junto con `--theme=<paleta>`, `--glyphs=<auto|nerd|unicode>`, `--fonts` o `--no-fonts`.
 
@@ -144,9 +168,9 @@ Desde v1.35.0 una instalación de `mem` sin marcas de procedencia no tiene prior
 
 ## Actualización
 
-En cada arranque, el launcher `pi-gomemory` comprueba pi-gomemory, `pi`, `mem`, `codegraph` y `herdr` (`pi-cc-extensions` salió del catálogo en HCD-097). La consulta corre en segundo plano, vuelve a la red como mucho una vez por hora, y el aviso usa la última versión publicada según la consulta anterior, comparada con la que tienes instalada en ese momento. Una release nueva se anuncia, como mucho, una hora después de publicarse. En una terminal interactiva pregunta si quieres actualizar (10 s; sin respuesta, no actualiza).
+Al arrancar, `pi-gomemory` llama a `auto-update` antes de abrir Pi. Consulta las versiones de pi-gomemory, `pi`, `mem`, `codegraph` y `herdr` como mucho una vez por hora e instala las actualizaciones sin preguntar. Si falla una actualización, el launcher muestra el aviso y abre Pi.
 
-Dentro de Pi, el pie muestra `↑ actualizaciones disponibles` abajo a la derecha mientras haya algo desactualizado; con `/tokens` apagado, el aviso pasa al pie por defecto de Pi. Solo informa: para instalar, responde a la pregunta del launcher, ejecuta `deps-update` o usa `/componentes`. Este comando muestra cada componente con su versión instalada y la publicada, deja marcar o desmarcar las herramientas opcionales y ejecuta `sync` con lo marcado (plazo de 60 minutos). Si se actualizó `pi`, te pide reiniciar Pi.
+Dentro de Pi, el pie muestra `↑ actualizaciones disponibles` mientras haya algo desactualizado. Con `/tokens` apagado, el aviso pasa al pie por defecto de Pi. Para instalar, ejecuta `deps-update` o usa `/componentes`. Este comando muestra cada componente con su versión instalada y la publicada, deja marcar o desmarcar las herramientas opcionales y ejecuta `sync` con lo marcado (plazo de 60 minutos). Si se actualizó `pi`, te pide reiniciar Pi.
 
 ```bash
 pi-gomemory-setup version       # versión instalada
@@ -155,12 +179,12 @@ pi-gomemory-setup sync          # instala lo que falta y actualiza lo desactuali
 pi-gomemory-setup sync --yes --skip=herdr   # sin lista y sin herdr; también --only=a,b y --json
 pi-gomemory-setup deps-status   # lo desactualizado: última publicada según la consulta frente a la versión instalada real (sale con 10)
 pi-gomemory-setup deps-update   # pi-gomemory con update; las herramientas, en un solo sync; los paquetes fijados, con pi install
-pi-gomemory-setup update        # descarga la release, verifica SHA256SUMS, reinstala y ejecuta sync
+pi-gomemory-setup update        # verifica suma y procedencia, reinstala y ejecuta sync
 ```
 
 `sync --only` y `--skip` no pueden dejar fuera `pi` ni `mem`. Combinar las dos opciones, o nombrar algo que no es una herramienta (por ejemplo `pi-gomemory` o un paquete fijado), termina con código 2.
 
-Si el checksum no coincide, la actualización se rechaza y el binario actual no cambia. Para desactivar las comprobaciones automáticas (launcher, pie de Pi, `check-update` y `deps-refresh`), exporta `PI_GOMEMORY_NO_UPDATE_CHECK=1`. Desde v1.13.7 todos aplican la misma regla: sin definir, vacía, `0` o `false` (sin distinguir mayúsculas) dejan la comprobación activa, y cualquier otro valor la desactiva. Desde v1.13.5, `update` consulta siempre, aunque esa variable esté puesta, porque lo pides tú.
+Desde la primera release con atestaciones, el actualizador rechaza el paquete si no coincide la suma, falta `gh` o no puede verificar la firma. El binario actual queda intacto. Para desactivar las comprobaciones automáticas (launcher, pie de Pi, `check-update` y `deps-refresh`), exporta `PI_GOMEMORY_NO_UPDATE_CHECK=1`. Desde v1.13.7 todos aplican la misma regla: sin definir, vacía, `0` o `false` (sin distinguir mayúsculas) dejan la comprobación activa, y cualquier otro valor la desactiva. Desde v1.13.5, `update` consulta siempre, aunque esa variable esté puesta, porque lo pides tú.
 
 `deps-install` ya no instala nada desde v1.28.0, cuando se retiró codebase-memory-mcp: indica cómo actualizar cada herramienta con su propio comando y sale con 2. Con una release nueva, `update` vuelve a ejecutar `install` sin mostrar la lista, y ese `install` ejecuta `sync` una vez. Si pi-gomemory ya está al día, `update` ejecuta `sync` directamente. Si no puede consultar la última release, termina con error y sugiere `pi-gomemory-setup sync`.
 

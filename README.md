@@ -41,15 +41,16 @@ consultas de versiones requieren red. Al iniciar cada sesión, la extensión
 
 ## Inicio rápido
 
-En macOS o Linux:
+En macOS o Linux, instala primero [GitHub CLI (`gh`)](https://cli.github.com/)
+desde su canal oficial o un gestor de paquetes de confianza. Sigue la
+[instalación verificada](docs/installation.md#instalación-verificada): descarga
+el paquete de tu plataforma y su atestación, y comprueba la firma **antes de
+extraer o ejecutar** el binario. No necesitas iniciar sesión en `gh`.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
-```
-
-El script resuelve la última release, descarga el binario de tu plataforma,
-verifica su SHA256 contra `SHA256SUMS` y ejecuta la instalación. Para fijar una
-versión, exporta antes `PI_GOMEMORY_VERSION=vX.Y.Z`.
+**Si tienes v1.48.4**, no uses `pi-gomemory-setup update` para este salto. Si
+necesitas abrir Pi antes, ejecuta `PI_GOMEMORY_NO_UPDATE_CHECK=1 pi-gomemory`.
+Sigue la [migración](docs/installation.md#migrar-desde-v1484) para conservar tu
+directorio de binarios.
 
 En una terminal interactiva, `install` y `update` abren un asistente visual para
 elegir tema con vista previa en vivo, glifos, Nerd Fonts, herramientas y
@@ -95,7 +96,7 @@ conserva estas herramientas y te dice cómo quitar cada una.
 <summary><b>Compilar desde el código fuente</b></summary>
 
 Requiere Go 1.27 o superior. Es solo para desarrollo: la instalación normal
-llega por el canal oficial (`install.sh` o `pi-gomemory-setup update`).
+usa la [instalación verificada](docs/installation.md#instalación-verificada).
 
 ```bash
 git clone https://github.com/Sayoner-000/pi-gomemory.git
@@ -397,8 +398,10 @@ Cada vez que abres `pi-gomemory`, el launcher ejecuta
 `pi-gomemory-setup auto-update` antes de abrir Pi. Comprueba pi-gomemory, `pi`,
 `mem`, `codegraph` y `herdr` (consulta la red como mucho una vez por hora, con
 un límite de 8 s) e instala sin preguntar lo que esté desactualizado, siempre
-por el canal oficial de cada componente. pi-gomemory sale de GitHub Releases con
-SHA256SUMS verificado. Si no hay red o algo falla, Pi se abre igualmente.
+por el canal oficial de cada componente. Desde la primera release con
+atestaciones, el actualizador verifica la procedencia del paquete de
+pi-gomemory. Si la verificación falla, conserva el binario anterior y Pi se abre
+con un aviso.
 
 `pi-gomemory-setup update` termina comprobando que el binario y el manifiesto
 quedaron en la release nueva y muestra un resumen de los componentes. `install`
@@ -425,8 +428,9 @@ Wayland. En Linux y WSLg son dependencias del sistema; ver
 
 ## Seguridad y privacidad
 
-- El binario y cada release se verifican contra `SHA256SUMS`; `update` rechaza
-  ejecutables incompletos.
+- En las releases con atestación, el actualizador exige tanto el SHA-256 como
+  una firma que vincule el paquete al workflow oficial. Los clientes antiguos
+  no adquieren esta protección hasta [migrar](docs/installation.md#migrar-desde-v1484).
 - La memoria vive en gomemory, fuera del repositorio; `uninstall` no la toca.
 - `uninstall` queda acotado a su `HOME`, conserva lo que cambió después del
   plan y mantiene el manifiesto si algo falla.
@@ -448,10 +452,10 @@ La suite de Go ejecuta las extensiones con Node.js y falla si falta `node`.
 
 `install.sh` acepta `PI_GOMEMORY_VERSION`, `PI_GOMEMORY_BIN_DIR`,
 `PI_GOMEMORY_BASE_URL`, `PI_GOMEMORY_LATEST_URL` y `PI_GOMEMORY_SKIP_DEPS`.
-`PI_GOMEMORY_BASE_URL=file://$PWD/dist` prueba el instalador contra un `dist/`
-local. `bash scripts/clean-install-check.sh` ejecuta la instalación completa en
-un HOME temporal y comprueba que `pi`, `mem`, `codegraph` y `herdr` respondan
-(requiere red).
+`PI_GOMEMORY_BASE_URL=file://$PWD/dist` permite probar la descarga desde un
+lote local, pero sigue exigiendo una atestación oficial. Para probar el build
+local sin descargarlo, `bash scripts/clean-install-check.sh` ejecuta la
+instalación en un `HOME` temporal (requiere red para las dependencias).
 
 ## Documentación
 

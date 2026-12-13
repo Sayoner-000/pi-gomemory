@@ -16,7 +16,7 @@ C_SUCCESS="\033[38;2;46;204;113m"
 REPO="Sayoner-000/pi-gomemory"
 INSTALL_DIR="${PI_GOMEMORY_BIN_DIR:-${HOME}/.local/bin}"
 # Sin PI_GOMEMORY_VERSION se instala la última release (HCD-076): la etiqueta
-# concreta se resuelve solo al descargar y se verifica con SHA256SUMS.
+# concreta se resuelve solo al descargar. Se comprueban suma y procedencia.
 VERSION="${PI_GOMEMORY_VERSION:-}"
 LATEST_URL="${PI_GOMEMORY_LATEST_URL:-https://github.com/${REPO}/releases/latest}"
 
@@ -70,6 +70,11 @@ if [ -f "./go.mod" ] && grep -q '^module pi-gomemory$' ./go.mod && command -v go
   echo -e "${C_SUCCESS}✓ Binario ${LOCAL_VERSION} compilado en: ${SETUP_BIN}${C_RESET}"
 else
   # Opción B: Descargar release desde GitHub (o desde PI_GOMEMORY_BASE_URL)
+  if ! command -v gh &>/dev/null; then
+    echo -e "${C_ERROR}✗ Se requiere GitHub CLI (gh) para verificar el paquete. Instálalo desde https://cli.github.com/ o desde tu gestor de paquetes de confianza.${C_RESET}" >&2
+    exit 1
+  fi
+  VERSION_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]*)?$'
   if [ -z "${VERSION}" ]; then
     echo -e "${C_MUTED}==> Resolviendo la última release desde ${LATEST_URL}...${C_RESET}"
     LOCATION=""
@@ -80,11 +85,14 @@ else
     fi
     VERSION="${LOCATION##*/releases/tag/}"
     VERSION="${VERSION%/}"
-    if ! [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.+-][0-9A-Za-z.+-]*)?$ ]]; then
+    if ! [[ "${VERSION}" =~ ${VERSION_PATTERN} ]]; then
       echo -e "${C_ERROR}✗ No se pudo resolver la última release desde ${LATEST_URL}. Fija una versión con PI_GOMEMORY_VERSION=vX.Y.Z y repite.${C_RESET}" >&2
       exit 1
     fi
     echo -e "${C_MUTED}    Última release: ${VERSION}${C_RESET}"
+  elif ! [[ "${VERSION}" =~ ${VERSION_PATTERN} ]]; then
+    echo -e "${C_ERROR}✗ Fija una versión válida con PI_GOMEMORY_VERSION=vX.Y.Z.${C_RESET}" >&2
+    exit 1
   fi
   TARBALL="pi-gomemory-setup_${VERSION}_${OS}_${ARCH}.tar.gz"
   BASE_URL="${PI_GOMEMORY_BASE_URL:-https://github.com/${REPO}/releases/download/${VERSION}}"
@@ -120,6 +128,26 @@ else
   fi
   if [ -z "${EXPECTED}" ] || [ "${EXPECTED}" != "${ACTUAL}" ]; then
     echo -e "${C_ERROR}✗ La suma SHA256 de ${TARBALL} no coincide con SHA256SUMS; se aborta.${C_RESET}" >&2
+    exit 1
+  fi
+
+  BUNDLE="${TARBALL}.bundle.jsonl"
+  if ! download "${BASE_URL}/${BUNDLE}" "${TMP_DIR}/${BUNDLE}"; then
+    echo -e "${C_ERROR}✗ No se pudo descargar la atestación de ${TARBALL}; se aborta.${C_RESET}" >&2
+    exit 1
+  fi
+
+  echo -e "${C_MUTED}==> Verificando procedencia...${C_RESET}"
+  mkdir "${TMP_DIR}/gh-home"
+  # Solo cuentan los sujetos que devuelve gh después de verificar la firma.
+  # Cada fila conserva nombre y digest del mismo sujeto, sin necesitar jq aparte.
+  if ! env -i PATH="${PATH}" HOME="${TMP_DIR}/gh-home" GH_PROMPT_DISABLED=1 \
+    gh attestation verify "${TMP_DIR}/${TARBALL}" --bundle "${TMP_DIR}/${BUNDLE}" \
+    --repo "${REPO}" --cert-identity "https://github.com/${REPO}/.github/workflows/release.yml@refs/heads/main" \
+    --source-ref refs/heads/main --deny-self-hosted-runners --format json \
+    --jq '.[].verificationResult.statement.subject[] | [.name, .digest.sha256] | @tsv' | \
+    grep -Fx -- "$(printf '%s\t%s' "${TARBALL}" "${ACTUAL}")" >/dev/null; then
+    echo -e "${C_ERROR}✗ No se pudo verificar la procedencia de ${TARBALL}; se aborta. Comprueba la conexión y que gh admite attestation verify.${C_RESET}" >&2
     exit 1
   fi
 
