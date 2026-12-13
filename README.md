@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/Sayoner-000/pi-gomemory/releases/latest"><img src="https://img.shields.io/github/v/release/Sayoner-000/pi-gomemory?color=blue" alt="Última release publicada"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/actions/workflows/ci.yml"><img src="https://github.com/Sayoner-000/pi-gomemory/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -473,6 +474,7 @@ instalación en un `HOME` temporal (requiere red para las dependencias).
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v2.1.0](docs/releases/v2.1.0.md): Muestra en Pi qué componentes tienen actualización disponible y re-comprueba en sesión, traslada el resumen del `auto-update` de arranque, corrige la vista previa de cabecera en `/settings` y verifica en borrador los nueve assets de release (HCD-130, HCD-131).
 - [v2.0.0](docs/releases/v2.0.0.md): Exige verificar la procedencia de los paquetes oficiales antes de extraerlos (HCD-129).
 - [v1.48.4](docs/releases/v1.48.4.md): Reanuda actualizaciones desatendidas que quedaron incompletas y protege `ui.json` al cambiar la cabecera o la vista de herramientas (HCD-128).
 - [v1.48.3](docs/releases/v1.48.3.md): mantenimiento sin cambios de comportamiento. Retira código sin usar y evita fallos falsos por SIGPIPE en los scripts de prueba (`HCD-127`).

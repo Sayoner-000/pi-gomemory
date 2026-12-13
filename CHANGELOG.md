@@ -6,6 +6,17 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.1.0] - 2026-12-13
+
+### Added
+- El pie de Pi y las notificaciones muestran los componentes concretos con actualización disponible y sus versiones (`mem`, `pi-gomemory`, `codegraph`, `herdr` o `pi`), conviviendo con `PLAN` en anchos compactos. La comprobación se repite en sesión cada 15 minutos (`PI_GOMEMORY_UPDATE_POLL_MS`) sin salir de Pi y deduplica avisos (HCD-131).
+- El launcher `pi-gomemory` traslada a Pi el resumen del `auto-update` de arranque (actualizados, fallos o errores de sonda) mediante un archivo temporal que borra antes de `exec pi`, evitando que la pantalla completa oculte ese resultado (HCD-131).
+- `/componentes` indica de forma explícita si cada herramienta está al día, tiene actualización disponible o falló al consultarse, orienta con `pi-gomemory-setup update` al seleccionar `pi-gomemory` y actualiza el aviso del pie tras `sync` (HCD-131).
+
+### Fixed
+- `/settings` → **Header style** deja de escribir `~/.pi-gomemory/ui.json` durante la vista previa o al cancelar con `Esc`, y notifica con advertencia si falla el guardado en lugar de silenciar el error (H-01, HCD-130).
+- `.github/workflows/release.yml` añade el job `draft` (`needs: package`, `contents: write` acotado solo a ese job) y `scripts/publish-release-draft.sh` para subir y verificar en borrador los nueve assets (cuatro tarballs, cuatro `.bundle.jsonl` y `SHA256SUMS`) sin autopublicar ni sobrescribir releases ya publicadas (C-001, HCD-130).
+
 ## [v2.0.0] - 2026-12-13
 
 ### Security

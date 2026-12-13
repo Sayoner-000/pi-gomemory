@@ -440,6 +440,7 @@ export interface FooterLine2Data {
 	version?: string;
 	planStatus?: string;
 	updatesAvailable?: boolean;
+	updatesLabel?: string;
 	extraStatuses?: string[];
 }
 
@@ -519,8 +520,9 @@ export function renderFooterLine2(
 		rightParts.push(chip ? chip + (hint.length ? dot + theme.fg("muted", hint.join(" · ")) : "")
 			: HAS_ANSI_RE.test(data.planStatus) ? data.planStatus : theme.fg("muted", data.planStatus));
 	}
+	const updateText = data.updatesLabel?.trim() || UPDATES_LABEL;
 	if (data.updatesAvailable) {
-		rightParts.push(styled(theme, UPDATES_LABEL, "warning", true));
+		rightParts.push(styled(theme, updateText, "warning", true));
 	}
 	for (const extra of data.extraStatuses ?? []) {
 		const clean = String(extra ?? "").trim();
@@ -530,10 +532,16 @@ export function renderFooterLine2(
 
 	const compactPath = [data.cwdLabel, data.gitBranch].filter(Boolean).join(" · ");
 	const pathChip = (max: number) => theme.fg("muted", truncateToWidth(compactPath, max, "…"));
-	const update = data.updatesAvailable ? styled(theme, UPDATES_LABEL, "warning", true) : "";
+	const update = data.updatesAvailable ? styled(theme, updateText, "warning", true) : "";
+	const planAndUpdate = [plan, update].filter(Boolean).join(dot);
 	return fitFooter(width, [
-		[left, rightParts.join(dot)], [pathChip(27), [plan, update].filter(Boolean).join(dot)],
-		[pathChip(27), plan || update], [pathChip(12), plan || update], ["", plan || update],
+		[left, rightParts.join(dot)],
+		[pathChip(27), planAndUpdate],
+		[pathChip(12), planAndUpdate],
+		["", planAndUpdate],
+		[pathChip(27), plan || update],
+		[pathChip(12), plan || update],
+		["", plan || update],
 	], planLabel || compactPath);
 }
 
@@ -542,6 +550,80 @@ export const UPDATES_LABEL = "↑ actualizaciones disponibles";
 const UPDATES_STATUS_KEY = "gomemory-updates";
 /** `pi-gomemory-setup deps-status` sale con 10 cuando hay algo desactualizado. */
 const DEPS_OUTDATED_EXIT = 10;
+/** Intervalo de comprobación en sesión (HCD-131); deps-refresh respeta el TTL de 1 h. */
+export const DEFAULT_UPDATE_POLL_MS = 15 * 60 * 1000;
+
+export interface OutdatedDep {
+	name: string;
+	current: string;
+	latest: string;
+	command: string;
+}
+
+export function resolveUpdatePollMs(env: NodeJS.ProcessEnv = process.env): number {
+	const raw = String(env.PI_GOMEMORY_UPDATE_POLL_MS ?? "").trim();
+	const n = Number(raw);
+	if (!raw || !Number.isFinite(n) || n < 10) return DEFAULT_UPDATE_POLL_MS;
+	return Math.floor(n);
+}
+
+export function parseDepsStatusNotice(stderr: string): OutdatedDep[] {
+	const plain = String(stderr ?? "").replace(/\x1b\[[0-9;]*m/g, "");
+	const out: OutdatedDep[] = [];
+	for (const line of plain.split(/\r?\n/)) {
+		const m = /^\s*([A-Za-z0-9._-]+)\s+(\S+)\s*(?:→|->)\s*(\S+)(?:\s+\(([^)]+)\))?/.exec(line);
+		if (!m) continue;
+		out.push({
+			name: m[1],
+			current: m[2],
+			latest: m[3],
+			command: (m[4] ?? "").trim(),
+		});
+	}
+	return out;
+}
+
+export function formatUpdatesFooterLabel(items: readonly OutdatedDep[]): string {
+	if (items.length === 0) return UPDATES_LABEL;
+	if (items.length === 1) {
+		const d = items[0];
+		const hint = d.name === "pi-gomemory" ? "" : " · /componentes";
+		return `↑ ${d.name} ${d.current}→${d.latest}${hint}`;
+	}
+	const names = items.map((d) => d.name).join(", ");
+	const hasTools = items.some((d) => d.name !== "pi-gomemory");
+	return `↑ actualizar: ${names}${hasTools ? " · /componentes" : ""}`;
+}
+
+export function formatUpdatesNotification(items: readonly OutdatedDep[]): string {
+	if (items.length === 0) return "";
+	const list = items.map((d) => `${d.name} (${d.current} → ${d.latest})`).join(", ");
+	const hasSelf = items.some((d) => d.name === "pi-gomemory");
+	const hasTools = items.some((d) => d.name !== "pi-gomemory");
+	const action =
+		hasSelf && hasTools
+			? "Usa /componentes para actualizar herramientas o pi-gomemory-setup update para pi-gomemory."
+			: hasSelf
+				? "Actualiza en tu terminal con: pi-gomemory-setup update."
+				: "Usa /componentes para actualizar sin salir de Pi.";
+	return `Actualizaciones disponibles: ${list}. ${action}`;
+}
+
+export function parseStartupUpdateNotice(
+	raw: string | undefined,
+): { level: "info" | "warning" | "error"; message: string } | null {
+	if (!raw) return null;
+	const tab = raw.indexOf("\t");
+	const rawLevel = tab >= 0 ? raw.slice(0, tab).trim().toLowerCase() : "info";
+	const rawMsg = tab >= 0 ? raw.slice(tab + 1) : raw;
+	const clean = rawMsg
+		.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+		.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
+		.trim();
+	if (!clean) return null;
+	const level = rawLevel === "warning" || rawLevel === "error" ? rawLevel : "info";
+	return { level, message: clean };
+}
 
 /** `pi-gomemory-setup skills-sync --check` sale con 10 si hay skills desfasadas (HCD-080). */
 const SKILLS_DRIFT_EXIT = 10;
@@ -578,10 +660,19 @@ type ComponentRow = {
 };
 type SyncRow = { name: string; action: string; from: string; to: string; error?: string };
 
+function sanitizeComponentError(raw: string): string {
+	const clean = String(raw ?? "")
+		.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+		.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
+		.trim();
+	return clean.length > 80 ? `${clean.slice(0, 79)}…` : clean;
+}
+
 function componentVersion(c: ComponentRow): string {
 	if (!c.installed) return c.latest ? `no instalado → ${c.latest}` : "no instalado";
-	if (c.outdated) return `${c.current} → ${c.latest}`;
-	return c.current || "versión desconocida";
+	if (c.error) return `${c.current || "?"} · error al comprobar: ${sanitizeComponentError(c.error)}`;
+	if (c.outdated) return `${c.current} → ${c.latest} (actualización disponible)`;
+	return c.current ? `${c.current} (al día)` : "versión desconocida";
 }
 
 const SYNC_ACTIONS: Record<string, string> = {
@@ -1085,6 +1176,11 @@ export function updateCheckDisabled(env: NodeJS.ProcessEnv = process.env): boole
 export default function (pi: ExtensionAPI) {
 	let customFooterEnabled = true;
 	let updatesAvailable = false;
+	let updatesLabel = UPDATES_LABEL;
+	let currentOutdatedDeps: OutdatedDep[] = [];
+	let lastNotifiedUpdatesKey = "";
+	let updatesPollTimer: ReturnType<typeof setInterval> | null = null;
+	let updatesCheckInFlight = false;
 	let requestRender: (() => void) | null = null;
 	let modelActivity: ModelActivity | null = null;
 	observeModelActivity(pi, (next) => {
@@ -1135,34 +1231,54 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	/** Publica el aviso: en el pie propio si está activo; si no, en el pie por defecto con setStatus. */
-	function showUpdates(ctx: any, available: boolean) {
+	function showUpdates(ctx: any, available: boolean, items: readonly OutdatedDep[] = currentOutdatedDeps) {
 		updatesAvailable = available;
-		ctx.ui?.setStatus?.(UPDATES_STATUS_KEY, !customFooterEnabled && available ? UPDATES_LABEL : undefined);
+		currentOutdatedDeps = available ? [...items] : [];
+		updatesLabel = available ? formatUpdatesFooterLabel(currentOutdatedDeps) : UPDATES_LABEL;
+		ctx.ui?.setStatus?.(UPDATES_STATUS_KEY, !customFooterEnabled && available ? updatesLabel : undefined);
+		if (available && currentOutdatedDeps.length > 0) {
+			const key = currentOutdatedDeps.map((d) => `${d.name}@${d.latest}`).join("|");
+			if (key !== lastNotifiedUpdatesKey) {
+				lastNotifiedUpdatesKey = key;
+				ctx.ui?.notify?.(formatUpdatesNotification(currentOutdatedDeps), "info");
+			}
+		} else if (!available) {
+			lastNotifiedUpdatesKey = "";
+		}
 		requestRender?.();
+	}
+
+	async function readUpdatesStatus(): Promise<{ available: boolean; items: OutdatedDep[] }> {
+		try {
+			const r = await pi.exec("pi-gomemory-setup", ["deps-status"], { timeout: 10_000 });
+			if (r.code !== DEPS_OUTDATED_EXIT) return { available: false, items: [] };
+			return { available: true, items: parseDepsStatusNotice(String(r.stderr ?? "")) };
+		} catch {
+			return { available: false, items: [] }; // setup ausente o con error: no se afirma nada
+		}
 	}
 
 	/**
 	 * Consulta el estado de la última comprobación (rápido, local), refresca en
 	 * segundo plano (red, respeta la caché de 1 h) y vuelve a consultar: una
-	 * release nueva aparece en la misma apertura sin retrasar el arranque.
+	 * release nueva aparece en la misma sesión sin retrasar el arranque.
 	 */
 	async function checkUpdates(ctx: any) {
-		if (updateCheckDisabled()) return;
-		const outdated = async () => {
-			try {
-				const r = await pi.exec("pi-gomemory-setup", ["deps-status"], { timeout: 10_000 });
-				return r.code === DEPS_OUTDATED_EXIT;
-			} catch {
-				return false; // setup ausente o con error: no se afirma nada
-			}
-		};
-		showUpdates(ctx, await outdated());
+		if (updateCheckDisabled() || updatesCheckInFlight) return;
+		updatesCheckInFlight = true;
 		try {
-			await pi.exec("pi-gomemory-setup", ["deps-refresh"], { timeout: 60_000 });
-		} catch {
-			// sin red: se mantiene el resultado anterior
+			const before = await readUpdatesStatus();
+			showUpdates(ctx, before.available, before.items);
+			try {
+				await pi.exec("pi-gomemory-setup", ["deps-refresh"], { timeout: 60_000 });
+			} catch {
+				// sin red: se mantiene el resultado anterior
+			}
+			const after = await readUpdatesStatus();
+			showUpdates(ctx, after.available, after.items);
+		} finally {
+			updatesCheckInFlight = false;
 		}
-		showUpdates(ctx, await outdated());
 	}
 
 	/**
@@ -1387,6 +1503,7 @@ export default function (pi: ExtensionAPI) {
 							version,
 							planStatus,
 							updatesAvailable,
+							updatesLabel,
 							extraStatuses,
 						},
 						contentWidth,
@@ -1441,8 +1558,21 @@ export default function (pi: ExtensionAPI) {
 		} catch {
 			// entorno de test sin pi-coding-agent
 		}
+		// HCD-131: mostrar una sola vez el resumen del auto-update de arranque que exec pi tapa.
+		if (ctx.ui && process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE) {
+			const notice = parseStartupUpdateNotice(process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE);
+			delete process.env.PI_GOMEMORY_STARTUP_UPDATE_NOTICE;
+			if (notice) ctx.ui.notify?.(notice.message, notice.level);
+		}
 		// Sin esperar: la consulta en red nunca retrasa el arranque de la sesión.
-		if (ctx.ui) void checkUpdates(ctx);
+		if (ctx.ui && !updateCheckDisabled()) {
+			void checkUpdates(ctx);
+			if (updatesPollTimer) clearInterval(updatesPollTimer);
+			updatesPollTimer = setInterval(() => {
+				void checkUpdates(ctx);
+			}, resolveUpdatePollMs());
+			(updatesPollTimer as any)?.unref?.();
+		}
 		// Local y rápido, pero tampoco retrasa el arranque (HCD-080). Con
 		// PI_GOMEMORY_NO_UPDATE_CHECK no se consulta nada (HCD-037, C-02).
 		// HCD-084: después, las skills externas (skills.sh) en segundo plano,
@@ -1468,6 +1598,12 @@ export default function (pi: ExtensionAPI) {
 		requestRender = null;
 		refreshGitStatsNow = null;
 		turnStartedAt = null;
+		if (updatesPollTimer) {
+			clearInterval(updatesPollTimer);
+			updatesPollTimer = null;
+		}
+		updatesCheckInFlight = false;
+		lastNotifiedUpdatesKey = "";
 		restoreThinkingPatch?.();
 		restoreThinkingPatch = null;
 	});
@@ -1493,13 +1629,26 @@ export default function (pi: ExtensionAPI) {
 			const toolLabel = (c: ComponentRow) =>
 				`${selected.get(c.name) ? "[x]" : "[ ]"} ${c.name} ${componentVersion(c)} · ${c.required ? "obligatorio" : "opcional"}`;
 			const otherLabel = (c: ComponentRow) =>
-				`· ${c.name} ${componentVersion(c)} · ${c.kind === "self" ? "se actualiza con pi-gomemory-setup update" : "paquete fijado (install)"}`;
+				`${c.outdated ? "↑" : "·"} ${c.name} ${componentVersion(c)} · ${c.kind === "self" ? "se actualiza con pi-gomemory-setup update" : "paquete fijado (install)"}`;
 			for (;;) {
 				const toolOpts = tools.map(toolLabel);
-				const options = [...toolOpts, ...others.map(otherLabel), APPLY, CANCEL];
+				const otherOpts = others.map(otherLabel);
+				const options = [...toolOpts, ...otherOpts, APPLY, CANCEL];
 				const choice = await ctx.ui.select("Componentes del meta-harness: elige para marcar o desmarcar", options);
 				if (!choice || choice === CANCEL) return;
 				if (choice === APPLY) break;
+				const otherIdx = otherOpts.indexOf(choice);
+				if (otherIdx >= 0) {
+					const other = others[otherIdx];
+					if (other.kind === "self") {
+						const detail = other.outdated ? ` (${other.current} → ${other.latest})` : "";
+						ctx.ui.notify(
+							`Para actualizar pi-gomemory${detail}, ejecuta en tu terminal: pi-gomemory-setup update`,
+							"info",
+						);
+					}
+					continue;
+				}
 				const i = toolOpts.indexOf(choice);
 				if (i < 0) continue;
 				const c = tools[i];
@@ -1537,6 +1686,11 @@ export default function (pi: ExtensionAPI) {
 			// pi se reconcilia siempre (obligatorio): el aviso depende de lo que pasó.
 			if (results.some((s) => s.name === "pi" && (s.action === "updated" || s.action === "installed"))) {
 				ctx.ui.notify("Reinicia Pi para usar la versión nueva de pi.", "warning");
+			}
+			// HCD-131: sync ya reescribió la caché; actualizar de inmediato el aviso del pie.
+			if (!updateCheckDisabled()) {
+				const refreshed = await readUpdatesStatus();
+				showUpdates(ctx, refreshed.available, refreshed.items);
 			}
 		},
 	});
