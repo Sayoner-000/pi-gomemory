@@ -5,10 +5,10 @@
   </picture>
 </p>
 
-<h3 align="center">Pi Coding Agent con memoria persistente y grafo de código, listo en un solo comando</h3>
+<h3 align="center">Pi Coding Agent con memoria persistente y grafo de código</h3>
 
 <p align="center">
-  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/tag/v1.48.4"><img src="https://img.shields.io/badge/version-1.48.4-blue" alt="Versión 1.48.4"></a>
+  <a href="https://github.com/Sayoner-000/pi-gomemory/releases/latest"><img src="https://img.shields.io/github/v/release/Sayoner-000/pi-gomemory?color=blue" alt="Última release publicada"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
@@ -277,7 +277,7 @@ agente carga el MCP o CodeGraph), sin ejecutar esos agentes.
 | Comando | Qué hace |
 | :--- | :--- |
 | `install [--yes] [--no-wizard] [--theme=<paleta>] [--glyphs=<auto\|nerd\|unicode>] [--fonts\|--no-fonts]` | Instalación completa con asistente visual (o desatendida con `--yes`) |
-| `update` (mismas banderas) | Descarga la última release, verifica `SHA256SUMS` y abre el asistente precargado |
+| `update` (mismas banderas) | Comprueba la suma y la procedencia del paquete oficial antes de extraerlo y abrir el asistente precargado |
 | `doctor` | Diagnóstico de Pi, MCP, temas, Nerd Fonts, launcher y otros agentes |
 | `mcp` | Solo los servidores MCP |
 | `codemode <on\|off\|status>` | Modo codemode híbrido o directo en Pi y MCP |
@@ -467,12 +467,13 @@ instalación en un `HOME` temporal (requiere red para las dependencias).
 | [`docs/known-issues.md`](docs/known-issues.md) | Limitaciones conocidas |
 | [`docs/SPLASH.md`](docs/SPLASH.md) | Revisión independiente Splash |
 | [`docs/PORTAPAPELES.md`](docs/PORTAPAPELES.md) | Portapapeles en macOS, X11, Wayland y WSLg |
-| [`docs/Guia-PI-GOMEMORY-v1.48.html`](docs/Guia-PI-GOMEMORY-v1.48.html) | Guía HTML: instalación, interfaz, HCD y mantenimiento |
+| [`docs/Guia-PI-GOMEMORY.html`](docs/Guia-PI-GOMEMORY.html) | Guía HTML: instalación, interfaz, HCD y mantenimiento |
 | [`CHANGELOG.md`](CHANGELOG.md) | Cambios por release |
 
 <details>
 <summary><b>Notas de release</b></summary>
 
+- [v2.0.0](docs/releases/v2.0.0.md): Exige verificar la procedencia de los paquetes oficiales antes de extraerlos (HCD-129).
 - [v1.48.4](docs/releases/v1.48.4.md): Reanuda actualizaciones desatendidas que quedaron incompletas y protege `ui.json` al cambiar la cabecera o la vista de herramientas (HCD-128).
 - [v1.48.3](docs/releases/v1.48.3.md): mantenimiento sin cambios de comportamiento. Retira código sin usar y evita fallos falsos por SIGPIPE en los scripts de prueba (`HCD-127`).
 - [v1.48.2](docs/releases/v1.48.2.md): cierra los siete hallazgos de la auditoría del 2026-12-12. Los renderers neutralizan las secuencias de control, `theme`, `sync`, `install` y `doctor` dejan de ocultar errores, el toolchain pasa a `go1.27.5` y se añade el primer CI (`go vet`, `go test -race`, `govulncheck` y `gitleaks`).

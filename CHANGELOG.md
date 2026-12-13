@@ -6,10 +6,16 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.0.0] - 2026-12-13
+
+### Security
+- La instalación y las actualizaciones verifican la atestación de GitHub Actions antes de extraer un paquete oficial. Se exige que el nombre y el SHA-256 correspondan al mismo sujeto firmado por el workflow de releases en `main`. Si la comprobación falla, no se reemplaza el binario; al arrancar, Pi se abre con un aviso (HCD-129).
+- El canal oficial requiere GitHub CLI de confianza (2.107.0 o posterior, sin iniciar sesión). Si vienes de v1.48.4, sigue la [migración verificada](docs/installation.md#migrar-desde-v1484) sin usar su actualizador.
+
 ## [v1.48.4] - 2026-12-12
 
 ### Removed
-- Las seis guías HTML anteriores se retiran de la documentación vigente. Solo queda la [guía actual](docs/Guia-PI-GOMEMORY-v1.48.html).
+- Las seis guías HTML anteriores se retiran de la documentación vigente. La [guía de esa release](https://github.com/Sayoner-000/pi-gomemory/blob/v1.48.4/docs/Guia-PI-GOMEMORY-v1.48.html) queda en el historial.
 
 ### Fixed
 - `update --yes` reanuda la instalación sin repetir la descarga cuando el binario oficial ya está actualizado y falta el manifiesto o conserva otra versión (HCD-128).

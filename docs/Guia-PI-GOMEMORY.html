@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2322e3f7'/%3E%3Cstop offset='.55' stop-color='%232c8ff0'/%3E%3Cstop offset='1' stop-color='%236b56d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M20 1C24 9 38 21 38 31a18 16.5 0 0 1-36 0C2 21 16 9 20 1Z'/%3E%3C/svg%3E">
-<title>Guía del harness pi-gomemory v1.48.4</title>
+<title>Guía del harness pi-gomemory v2.0.0</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -407,7 +407,7 @@
 <body>
 
 <nav class="printbar" aria-label="Documento">
-  <a class="brand" href="#portada"><svg class="logo" viewBox="0 0 40 48" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22e3f7"/><stop offset=".55" stop-color="#2c8ff0"/><stop offset="1" stop-color="#6b56d4"/></linearGradient></defs><path fill="url(#lg1)" d="M20 1C24 9 38 21 38 31a18 16.5 0 0 1-36 0C2 21 16 9 20 1Z"/><ellipse cx="13" cy="24" rx="3" ry="6" fill="#fff" opacity=".35"/></svg><b>Guía <em>pi-gomemory</em></b><small>v1.48.0 · Pi 1.10.0 · gomemory 2.71.2</small></a>
+  <a class="brand" href="#portada"><svg class="logo" viewBox="0 0 40 48" aria-hidden="true"><defs><linearGradient id="lg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22e3f7"/><stop offset=".55" stop-color="#2c8ff0"/><stop offset="1" stop-color="#6b56d4"/></linearGradient></defs><path fill="url(#lg1)" d="M20 1C24 9 38 21 38 31a18 16.5 0 0 1-36 0C2 21 16 9 20 1Z"/><ellipse cx="13" cy="24" rx="3" ry="6" fill="#fff" opacity=".35"/></svg><b>Guía <em>pi-gomemory</em></b><small>v2.0.0 · Pi 1.10.0 · gomemory 2.71.2</small></a>
   <div class="toc">
     <a href="#cap-1"><span>1</span>Qué es</a>
     <a href="#cap-2"><span>2</span>Requisitos</a>
@@ -438,7 +438,7 @@
 <div class="page cover" id="portada">
   <div class="cover-top">
     <div class="brand"><svg class="logo" viewBox="0 0 40 48" aria-hidden="true"><defs><linearGradient id="lg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22e3f7"/><stop offset=".55" stop-color="#2c8ff0"/><stop offset="1" stop-color="#6b56d4"/></linearGradient></defs><path fill="url(#lg2)" d="M20 1C24 9 38 21 38 31a18 16.5 0 0 1-36 0C2 21 16 9 20 1Z"/><ellipse cx="13" cy="24" rx="3" ry="6" fill="#fff" opacity=".35"/></svg><b>Guía <em>pi-gomemory</em></b></div>
-    <div class="cover-edition"><strong>Edición 4</strong>pi-gomemory 1.48.0 · Pi 1.10.0</div>
+    <div class="cover-edition"><strong>Edición 4</strong>pi-gomemory 2.0.0 · Pi 1.10.0</div>
   </div>
 
   <div class="cover-art" aria-hidden="true"><img src="../assets/pi-gomemory-dark.webp" alt=""></div>
@@ -453,32 +453,32 @@
     <div class="cover-route">
       <div class="eco-block"><div class="eco-label">Agente</div><div class="eco-title">Pi</div><div class="eco-ver">pi 1.10.0 · dentro de Herdr</div></div>
       <div class="eco-link" aria-hidden="true"></div>
-      <div class="eco-block main"><div class="eco-label">Harness</div><div class="eco-title">pi-gomemory</div><div class="eco-ver">v1.48.4 · instalador autocontenido</div></div>
+      <div class="eco-block main"><div class="eco-label">Harness</div><div class="eco-title">pi-gomemory</div><div class="eco-ver">v2.0.0 · instalador autocontenido</div></div>
       <div class="eco-link" aria-hidden="true"></div>
       <div class="eco-block"><div class="eco-label">Memoria</div><div class="eco-title">gomemory</div><div class="eco-ver">mem 2.71.2 · HCD</div></div>
       <div class="eco-link" aria-hidden="true"></div>
       <div class="eco-block"><div class="eco-label">Estructura</div><div class="eco-title">Grafo de código</div><div class="eco-ver">CodeGraph 1.6.7</div></div>
     </div>
 
-    <p class="cover-tags"><span>curl | bash con SHA256</span><span>embed.FS</span><span>actualización automática</span><span>9 temas + Herdr</span><span>/header</span><span>Nerd Fonts embebidas</span><span>/plan</span><span>/tasks</span><span>/context</span><span>/sidebar</span><span>autocompact 200k</span><span>splash_review</span><span>doctor</span><span>uninstall con manifiesto</span></p>
+    <p class="cover-tags"><span>paquetes con atestación</span><span>embed.FS</span><span>actualización automática</span><span>9 temas + Herdr</span><span>/header</span><span>Nerd Fonts embebidas</span><span>/plan</span><span>/tasks</span><span>/context</span><span>/sidebar</span><span>autocompact 200k</span><span>splash_review</span><span>doctor</span><span>uninstall con manifiesto</span></p>
 
     <div class="cover-meta">
       <p><strong>Propósito</strong>Que Pi recuerde decisiones entre sesiones, consulte el grafo antes de leer archivos a ciegas y siga el protocolo HCD sin que lo montes a mano</p>
-      <p><strong>Versiones comprobadas</strong>pi-gomemory 1.48.0 · Pi 1.10.0 · gomemory 2.71.2 · CodeGraph 1.6.7</p>
+      <p><strong>Versiones de referencia</strong>pi-gomemory 2.0.0 · Pi 1.10.0 · gomemory 2.71.2 · CodeGraph 1.6.7</p>
       <p><strong>Plataformas</strong>macOS y Linux, amd64 y arm64</p>
-      <p><strong>Estado</strong>La v1.48 incorpora la cabecera adaptable al tema con mascota pixel-art y el wordmark trazado del logotipo oficial, con bordes suavizados desde v1.48.1 (<code>/header</code> y <code>/settings</code> → <strong>Header style</strong>), sincroniza los 18 tokens de UI de Herdr v0.9.5 y armoniza las paletas <code>claude</code> y <code>emerald</code> sin tonos violetas. La v1.48.2 cierra los siete hallazgos de la auditoría del 2026-12-12 y añade el primer CI. La v1.48.3 retira código sin usar y evita fallos falsos en los scripts de prueba. La v1.48.4 repara el reintento de actualización y la escritura de preferencias de <code>/header</code> y <code>/toolview</code>. Consulta los <a href="known-issues.md">problemas conocidos</a> y las notas de <a href="releases/v1.48.0.md">v1.48.0</a>, <a href="releases/v1.48.1.md">v1.48.1</a>, <a href="releases/v1.48.2.md">v1.48.2</a>, <a href="releases/v1.48.3.md">v1.48.3</a> y <a href="releases/v1.48.4.md">v1.48.4</a>.</p>
+      <p><strong>Novedad en v2.0.0</strong>La instalación y las actualizaciones oficiales exigen una atestación válida. Si vienes de v1.48.4, sigue la <a href="https://github.com/Sayoner-000/pi-gomemory/blob/main/docs/installation.md#migrar-desde-v1484">migración verificada</a>. Consulta las <a href="releases/v2.0.0.md">notas de esta versión</a> y los <a href="known-issues.md">problemas conocidos</a>.</p>
     </div>
   </div>
 </div>
 
 <!-- ═══ SUMARIO ═══ -->
 <div class="page summary" id="sumario">
-  <div class="summary-head"><h2>Conte<span>nido</span></h2><p>Quince capítulos, de la instalación a una sesión real. Los comandos son los que acepta la versión 1.48.0.</p></div>
+  <div class="summary-head"><h2>Conte<span>nido</span></h2><p>Quince capítulos, de la instalación a una sesión real. Los comandos corresponden a pi-gomemory v2.0.0.</p></div>
   <nav class="pool" aria-label="Capítulos">
     <div class="pool-col">
       <a href="#cap-1"><span class="pool-n" aria-hidden="true">1</span><span class="pool-t">Qué es pi-gomemory</span><span class="pool-s">Pi de serie, el harness y un solo binario</span></a>
       <a href="#cap-2"><span class="pool-n" aria-hidden="true">2</span><span class="pool-t">Requisitos</span><span class="pool-s">Lo obligatorio y lo opcional</span></a>
-      <a href="#cap-3"><span class="pool-n" aria-hidden="true">3</span><span class="pool-t">Instalar, paso a paso</span><span class="pool-s">Script, asistente visual, binario manual y el primer doctor</span></a>
+      <a href="#cap-3"><span class="pool-n" aria-hidden="true">3</span><span class="pool-t">Instalar, paso a paso</span><span class="pool-s">Instalación verificada, asistente visual y el primer doctor</span></a>
       <a href="#cap-4"><span class="pool-n" aria-hidden="true">4</span><span class="pool-t">Qué toca en tu máquina</span><span class="pool-s">Rutas, fusión de JSON y lo que no modifica</span></a>
       <a href="#cap-5"><span class="pool-n" aria-hidden="true">5</span><span class="pool-t">El launcher</span><span class="pool-s">Qué hace <code>pi-gomemory</code> antes de abrir Pi</span></a>
       <a href="#cap-6"><span class="pool-n" aria-hidden="true">6</span><span class="pool-t">Memoria y grafo dentro de Pi</span><span class="pool-s">Contexto por sesión, MCP y codemode</span></a>
@@ -498,8 +498,9 @@
 
   <section class="edition" aria-label="Esta edición">
     <div><h3>Sobre esta <span>edición</span></h3>
-    <p>Guía de pi-gomemory v1.48.4.</p></div>
+    <p>Guía de pi-gomemory v2.0.0.</p></div>
     <ul>
+      <li><strong>Procedencia de las releases.</strong> Comprueba la atestación antes de extraer o ejecutar el paquete. Capítulos 3 y 13.</li>
       <li><strong>Cabecera adaptable con el logotipo.</strong> Mascota pixel-art remapeada al tema + wordmark trazado del logotipo oficial en sextantes, con 4 estilos en <code>/settings</code> → <strong>Header style</strong> y <code>/header</code>. Capítulo 9.</li>
       <li><strong>Herdr sincronizado (18 tokens).</strong> Las 9 paletas sincronizan todos los tokens de UI de Herdr v0.9.5 y <code>claude</code>/<code>emerald</code> prescinden de tonos violetas. Capítulo 8.</li>
       <li><strong>Ruta HCD y actividad del modelo.</strong> El pie separa la ruta del carril HCD y el estado del turno; el input queda centrado con bordes de media fila. Capítulo 9.</li>
@@ -528,8 +529,8 @@
 
   <div class="section-header"><h3>Cómo encaja todo</h3></div>
   <div class="flow" aria-label="Flujo de instalación">
-    <span class="fl-node">install.sh</span><span class="fl-arrow">→</span>
-    <span class="fl-node">verifica SHA256</span><span class="fl-arrow">→</span>
+    <span class="fl-node">paquete y bundle</span><span class="fl-arrow">→</span>
+    <span class="fl-node">verifica la atestación</span><span class="fl-arrow">→</span>
     <span class="fl-node hl">pi-gomemory-setup</span><span class="fl-arrow">→</span>
     <span class="fl-node">~/.pi/agent · ~/.pi-gomemory/skills</span><span class="fl-arrow">→</span>
     <span class="fl-node">~/.local/bin/pi-gomemory</span><span class="fl-arrow">→</span>
@@ -552,6 +553,7 @@
     <thead><tr><th>Herramienta</th><th>Estado</th><th>Para qué sirve</th></tr></thead>
     <tbody>
       <tr><td>macOS o Linux</td><td><span class="badge b-rose">obligatorio</span></td><td>Hay binarios para amd64 y arm64 en cada release.</td></tr>
+      <tr><td><a href="https://cli.github.com/">GitHub CLI</a> (<code>gh</code>)</td><td><span class="badge b-rose">releases oficiales</span></td><td>Versión 2.107.0 o posterior. Instálalo desde un canal de confianza para verificar la procedencia. No hace falta iniciar sesión.</td></tr>
       <tr><td>Pi (<code>pi</code>)</td><td><span class="badge b-rose">obligatorio</span></td><td>El agente. Si falta, el instalador lo trae desde <code>pi.dev</code>, tras comprobar Node.js 22.19 o superior y npm. Si esa instalación falla, se detiene.</td></tr>
       <tr><td><a href="https://github.com/Sayoner-000/gomemory">gomemory</a> (<code>mem</code>)</td><td><span class="badge b-rose">obligatorio</span></td><td>Memoria del proyecto, contexto de arranque y motor HCD.</td></tr>
       <tr><td><a href="https://github.com/colbymchenry/codegraph">CodeGraph</a> (<code>codegraph</code>)</td><td><span class="badge b-gray">opcional</span></td><td>Grafo AST en SQLite para más de 30 lenguajes. Si falla su instalación, avisa y sigue.</td></tr>
@@ -570,14 +572,14 @@
 
 <!-- ═══ 3 ═══ -->
 <div class="page" id="cap-3">
-  <div class="chapter" style="--rot:80deg"><div class="chapter-inner"><span class="dropnum">3</span><div><h2>Instalar, <span>paso a paso</span></h2><p class="pg-sub">Tres caminos que terminan igual: el binario en <code>~/.local/bin</code> y el harness montado.</p></div></div></div>
+  <div class="chapter" style="--rot:80deg"><div class="chapter-inner"><span class="dropnum">3</span><div><h2>Instalar, <span>paso a paso</span></h2><p class="pg-sub">Verifica el paquete antes de ejecutar el instalador.</p></div></div></div>
 
   <ol class="steps">
     <li>
-      <h4>Ejecuta el script de instalación <span class="badge b-mint">recomendado</span></h4>
-      <p class="why">Descarga el binario de tu plataforma desde GitHub Releases, comprueba su SHA256 contra <code>SHA256SUMS</code> y lanza la instalación completa. Si la suma no coincide, se detiene.</p>
-      <div class="code"><div class="code-head"><span>bash</span><button class="copy" type="button">Copiar</button></div><pre>curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash</pre></div>
-      <p class="check"><code>pi-gomemory-setup</code> queda en <code>~/.local/bin</code> y el resumen de la instalación termina sin errores.</p>
+      <h4>Verifica e instala el paquete oficial <span class="badge b-mint">recomendado</span></h4>
+      <p class="why">Descarga el tarball de tu plataforma y su <code>.bundle.jsonl</code>. Sigue la <a href="https://github.com/Sayoner-000/pi-gomemory/blob/main/docs/installation.md#instalaci%C3%B3n-verificada">receta de instalación verificada</a> para comprobar la procedencia con <code>gh</code> antes de extraer o ejecutar nada.</p>
+      <p>Si vienes de v1.48.4, no uses su <code>update</code>. Sigue la <a href="https://github.com/Sayoner-000/pi-gomemory/blob/main/docs/installation.md#migrar-desde-v1484">migración</a> para pausar la actualización automática y conservar el directorio de binarios.</p>
+      <p class="check"><code>pi-gomemory-setup</code> queda en tu directorio de binarios (<code>~/.local/bin</code> por defecto) y el resumen de la instalación termina sin errores.</p>
     </li>
     <li>
       <h4>Elige tu aspecto en el asistente visual</h4>
@@ -592,22 +594,13 @@ cd pi-gomemory
 make install DEV=1</pre></div>
     </li>
     <li>
-      <h4>O descarga el binario a mano</h4>
-      <p class="why">Para máquinas sin acceso directo a GitHub o cuando prefieres verificar cada paso. Elige el tarball de tu sistema: <code>darwin_arm64</code>, <code>darwin_amd64</code>, <code>linux_amd64</code> o <code>linux_arm64</code>.</p>
-      <div class="code"><div class="code-head"><span>bash</span><button class="copy" type="button">Copiar</button></div><pre>shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf pi-gomemory-setup_v1.48.4_darwin_arm64.tar.gz
-mkdir -p ~/.local/bin
-mv pi-gomemory-setup ~/.local/bin/
-pi-gomemory-setup install</pre></div>
-    </li>
-    <li>
       <h4>Comprueba el resultado con doctor</h4>
       <p class="why">Revisa binarios, versiones, tema, fuentes, servidores MCP, skills, extensiones y launcher. Cada línea dice qué falta y, si aplica, qué comando lo arregla.</p>
       <div class="code"><div class="code-head"><span>salida esperada (resumida)</span><button class="copy" type="button">Copiar</button></div><pre>pi-gomemory-setup doctor
 
   <span class="ok">✓</span> Binario pi                       /Users/usuario/.local/bin/pi
   <span class="ok">✓</span> Binario mem                      /Users/usuario/.local/bin/mem
-  <span class="ok">✓</span> Versión pi-gomemory              v1.48.4 (release oficial) · manifiesto v1.48.4
+  <span class="ok">✓</span> Versión pi-gomemory              v2.0.0 (release oficial) · manifiesto v2.0.0
   <span class="ok">✓</span> Tema gomemory en Pi              ~/.pi/agent/themes/gomemory.json
   <span class="ok">✓</span> Nerd Fonts y glifos              4 fuentes detectadas · glifos=auto
   <span class="ok">✓</span> Modo codemode                    híbrido (codemode on)
@@ -625,7 +618,7 @@ pi-gomemory</pre></div>
     </li>
   </ol>
 
-  <div class="infobox"><span class="lbl">Variables de install.sh</span><p><code>PI_GOMEMORY_VERSION</code> fija una versión concreta, <code>PI_GOMEMORY_BIN_DIR</code> cambia la carpeta de destino y <code>PI_GOMEMORY_BASE_URL</code> apunta a otra fuente de descarga, por ejemplo <code>file://$PWD/dist</code> para probar un build local.</p></div>
+  <div class="infobox"><span class="lbl">Variables de install.sh</span><p><code>PI_GOMEMORY_VERSION</code> fija una etiqueta concreta, <code>PI_GOMEMORY_BIN_DIR</code> cambia la carpeta de destino y <code>PI_GOMEMORY_BASE_URL</code> cambia la fuente de descarga, sin omitir la verificación de procedencia.</p></div>
   <div class="infobox amber"><span class="lbl">Anthropic</span><p>Si inicias sesión en Pi con tu suscripción de Claude, las solicitudes se facturan por token como uso extra, fuera de los límites de tu plan. En la primera instalación, pi-gomemory te lo avisa y desactiva el aviso de arranque de Pi si no habías elegido esa preferencia. Puedes reactivarlo en <code>/settings</code>.</p></div>
 
   <div class="footer"><span>Guía pi-gomemory · Edición 4</span><span>Capítulo 3</span></div>
@@ -994,8 +987,9 @@ pi-gomemory-setup check-update       <span class="c"># ¿hay release nueva? (cac
 pi-gomemory-setup deps-status        <span class="c"># lo desactualizado; sale con código 10 si hay algo</span>
 pi-gomemory-setup deps-update        <span class="c"># actualiza cada componente con su comando oficial</span>
 pi-gomemory-setup components         <span class="c"># versión instalada y publicada de cada componente</span>
-pi-gomemory-setup update             <span class="c"># descarga, verifica SHA256SUMS, reinstala y comprueba el resultado</span></pre></div>
-  <p>Si el checksum no coincide, <code>update</code> rechaza la descarga y el binario actual no cambia. Al terminar verifica que el binario y el manifiesto quedaron en la versión nueva. <code>install</code> se niega a dejar una versión más vieja que la instalada, salvo con <code>--allow-downgrade</code>. Después de actualizar, ejecuta <code>/reload</code> en Pi para cargar las extensiones nuevas.</p>
+pi-gomemory-setup update             <span class="c"># descarga, verifica la procedencia, reinstala y comprueba el resultado</span></pre></div>
+  <p>Si la suma no coincide o no puede verificarse la atestación, <code>update</code> deja el binario intacto. La actualización al arrancar también lo conserva y abre Pi con un aviso. Tras una actualización correcta, se comprueba que el binario y el manifiesto quedaron en la versión nueva. Ejecuta <code>/reload</code> en Pi para cargar las extensiones nuevas.</p>
+  <p><code>install</code> se niega a dejar una versión más vieja que la instalada, salvo con <code>--allow-downgrade</code>.</p>
 
   <div class="section-header"><h3>Reinstalar por partes</h3></div>
   <div class="table-wrap"><table>
@@ -1112,7 +1106,7 @@ pi-gomemory-setup install                     <span class="c"># reinstalación l
       <li><a href="https://github.com/Sayoner-000/pi-gomemory">Sayoner-000/pi-gomemory</a> · repositorio y releases</li>
       <li><a href="https://github.com/Sayoner-000/gomemory">Sayoner-000/gomemory</a> · memoria y HCD</li>
       <li><a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> · CodeGraph</li>
-      <li><a href="releases/v1.48.4.md">releases/v1.48.4.md</a> · notas de esta versión</li>
+      <li><a href="releases/v2.0.0.md">releases/v2.0.0.md</a> · notas de esta versión</li>
       <li><a href="architecture.md">architecture.md</a> · embebido, fusión y extensiones</li>
       <li><a href="installation.md">installation.md</a> · instalación y desinstalación</li>
       <li><a href="usage.md">usage.md</a> · comandos y paneles</li>
