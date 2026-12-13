@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -349,4 +350,154 @@ test("HCD-119: inyecta Header style junto a Theme en /settings con vista previa 
 		else process.env.HOME = prevHome;
 		rmSync(home, { recursive: true, force: true });
 	}
+});
+
+test("HCD-130: /settings previsualiza y cancela sin escribir ui.json y notifica errores de guardado", async (t) => {
+	class FakeSettingsSelector {
+		constructor() {
+			this.list = {
+				items: [
+					{ id: "theme", label: "Theme", currentValue: "nord" },
+				],
+			};
+		}
+		getSettingsList() {
+			return this.list;
+		}
+	}
+	class FakeSelectList {
+		constructor(items, maxVisible, theme) {
+			this.items = items;
+			this.maxVisible = maxVisible;
+			this.theme = theme;
+			this.selectedIndex = 0;
+		}
+		setSelectedIndex(index) {
+			this.selectedIndex = index;
+		}
+	}
+
+	globalThis.__hcd130BannerHost = {
+		SettingsSelectorComponent: FakeSettingsSelector,
+		SelectList: FakeSelectList,
+	};
+	const hooks = registerHooks({
+		resolve(specifier, context, next) {
+			if (specifier === "@earendil-works/pi-coding-agent") {
+				return { url: "hcd130://pi-coding-agent", shortCircuit: true };
+			}
+			if (specifier === "@earendil-works/pi-tui") {
+				return { url: "hcd130://pi-tui", shortCircuit: true };
+			}
+			return next(specifier, context);
+		},
+		load(url, context, next) {
+			if (url === "hcd130://pi-coding-agent") {
+				return {
+					format: "module",
+					shortCircuit: true,
+					source: "export const SettingsSelectorComponent = globalThis.__hcd130BannerHost.SettingsSelectorComponent; export const getSelectListTheme = () => ({});",
+				};
+			}
+			if (url === "hcd130://pi-tui") {
+				return {
+					format: "module",
+					shortCircuit: true,
+					source: 'export const SelectList = globalThis.__hcd130BannerHost.SelectList; export const visibleWidth = (s) => s.replace(/\\x1b\\[[0-9;]*m/g, "").length; export const truncateToWidth = (s) => s;',
+				};
+			}
+			return next(url, context);
+		},
+	});
+
+	const home = mkdtempSync(join(tmpdir(), "pi-gomemory-hcd130-"));
+	const prevHome = process.env.HOME;
+	process.env.HOME = home;
+	const handlers = new Map();
+	const commands = new Map();
+	const notifications = [];
+	let headerFactory;
+	let renderCount = 0;
+	const ctx = {
+		mode: "tui",
+		cwd: "/fixture/project",
+		ui: {
+			setHeader: (f) => { headerFactory = f; },
+			setStatus: () => {},
+			notify: (msg, level) => notifications.push([msg, level]),
+		},
+	};
+
+	t.after(async () => {
+		await handlers.get("session_shutdown")?.({}, ctx);
+		hooks.deregister();
+		delete globalThis.__hcd130BannerHost;
+		if (prevHome === undefined) delete process.env.HOME;
+		else process.env.HOME = prevHome;
+		rmSync(home, { recursive: true, force: true });
+	});
+
+	const uiDir = join(home, ".pi-gomemory");
+	const uiPath = join(uiDir, "ui.json");
+	mkdirSync(uiDir, { recursive: true });
+	const initialRaw = '{"theme":"nord","header_style":"mascot"}\n';
+	writeFileSync(uiPath, initialRaw, "utf8");
+
+	registerBanner({
+		on: (name, h) => handlers.set(name, h),
+		registerCommand: (name, def) => commands.set(name, def),
+		exec: async () => ({ code: 1, stdout: "" }),
+	});
+	await handlers.get("session_start")({}, ctx);
+	const header = headerFactory({ requestRender: () => { renderCount++; } }, {});
+
+	const selector = new FakeSettingsSelector();
+	const headerEntry = selector.getSettingsList().items.find((item) => item.id === "header-style");
+	assert.ok(headerEntry?.submenu, "Header style debe exponer submenú en /settings");
+
+	// (a) Vista previa y cancelación con ui.json válido: sin escritura y sin notificaciones.
+	let doneVal = "unset";
+	const sub1 = headerEntry.submenu("mascot", (v) => { doneVal = v; });
+	const rendersBeforePreview = renderCount;
+	sub1.onSelectionChange({ value: "minimal" });
+	assert.equal(readFileSync(uiPath, "utf8"), initialRaw, "onSelectionChange no debe escribir ui.json");
+	assert.equal(header.render(80).length, 9, "la vista previa debe renderizar el estilo minimal");
+	assert.ok(renderCount > rendersBeforePreview, "la vista previa debe solicitar repintado");
+	assert.equal(notifications.length, 0, "la vista previa no debe emitir notificaciones");
+
+	const rendersBeforeCancel = renderCount;
+	sub1.onCancel();
+	assert.equal(readFileSync(uiPath, "utf8"), initialRaw, "onCancel no debe escribir ui.json");
+	assert.ok(header.render(80).length > 10, "onCancel debe restaurar el estilo previo");
+	assert.ok(renderCount > rendersBeforeCancel, "onCancel debe solicitar repintado");
+	assert.equal(doneVal, undefined);
+	assert.equal(notifications.length, 0, "onCancel no debe emitir notificaciones");
+
+	// (b) Confirmación con onSelect: persiste solo header_style y notifica info.
+	const sub2 = headerEntry.submenu("mascot", (v) => { doneVal = v; });
+	sub2.onSelect({ value: "signal" });
+	assert.deepEqual(JSON.parse(readFileSync(uiPath, "utf8")), { theme: "nord", header_style: "signal" });
+	assert.equal(doneVal, "signal");
+	assert.ok(notifications.some(([m, level]) => level === "info" && m.includes("signal")));
+
+	// (c) Con ui.json corrupto: preview/cancel siguen renderizando y onSelect avisa con warning.
+	const corruptRaw = '{"theme":';
+	writeFileSync(uiPath, corruptRaw, "utf8");
+	notifications.length = 0;
+	const sub3 = headerEntry.submenu("signal", (v) => { doneVal = v; });
+	const rendersBeforeCorruptPreview = renderCount;
+	sub3.onSelectionChange({ value: "minimal" });
+	assert.equal(readFileSync(uiPath, "utf8"), corruptRaw, "preview con JSON corrupto no debe alterar ui.json");
+	assert.equal(header.render(80).length, 9, "preview con JSON corrupto debe seguir cambiando la cabecera");
+	assert.ok(renderCount > rendersBeforeCorruptPreview, "preview con JSON corrupto debe llamar requestRender");
+	assert.equal(notifications.length, 0);
+
+	sub3.onCancel();
+	assert.equal(readFileSync(uiPath, "utf8"), corruptRaw, "cancel con JSON corrupto no debe alterar ui.json");
+	assert.equal(notifications.length, 0);
+
+	const sub4 = headerEntry.submenu("signal", (v) => { doneVal = v; });
+	sub4.onSelect({ value: "block" });
+	assert.equal(readFileSync(uiPath, "utf8"), corruptRaw, "onSelect con JSON corrupto debe conservar ui.json");
+	assert.ok(notifications.some(([, level]) => level === "warning"), "onSelect fallido debe emitir warning en ui.notify");
 });

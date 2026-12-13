@@ -67,3 +67,25 @@ jobs:
           path: dist/
           if-no-files-found: error
           compression-level: 0
+
+  draft:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Revalidar el tag remoto antes de preparar el borrador
+        run: bash scripts/check-release-ref.sh "$GITHUB_REF" "$GITHUB_REF_PROTECTED" "$GITHUB_SHA" "$RELEASE_TAG"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidato-${{ env.RELEASE_TAG }}
+          path: dist
+      - name: Subir y verificar las cuatro parejas en el borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-release-draft.sh "$RELEASE_TAG" dist "$GITHUB_REPOSITORY"

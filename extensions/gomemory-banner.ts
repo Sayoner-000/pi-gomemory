@@ -675,15 +675,20 @@ export default function (pi: ExtensionAPI) {
   let requestHeaderRender: (() => void) | undefined;
   let restoreSettingsPatch: (() => void) | undefined;
 
-  const applyHeaderStyle = (style: HeaderStyle, ui: ExtensionContext["ui"]) => {
-    try {
-      activeHeaderStyle = writeHeaderStyle(style);
-    } catch {
-      ui?.notify?.("No se pudo guardar la cabecera en ~/.pi-gomemory/ui.json.", "warning");
-      return;
+  const applyHeaderStyle = (style: HeaderStyle, persist: boolean, ui?: ExtensionContext["ui"]) => {
+    const normalized = normalizeHeaderStyle(style);
+    if (persist) {
+      try {
+        activeHeaderStyle = writeHeaderStyle(normalized);
+      } catch {
+        ui?.notify?.("No se pudo guardar la cabecera en ~/.pi-gomemory/ui.json.", "warning");
+        return;
+      }
+    } else {
+      activeHeaderStyle = normalized;
     }
     requestHeaderRender?.();
-    ui?.notify?.(`Cabecera cambiada a ${style}.`, "info");
+    if (persist) ui?.notify?.(`Cabecera cambiada a ${normalized}.`, "info");
   };
 
   pi.registerCommand?.("header", {
@@ -695,7 +700,7 @@ export default function (pi: ExtensionAPI) {
           ctx.ui?.notify?.(`Estilo de cabecera no válido: "${arg}". Usa: ${HEADER_STYLES.join(", ")}.`, "warning");
           return;
         }
-        applyHeaderStyle(arg as HeaderStyle, ctx.ui);
+        applyHeaderStyle(arg as HeaderStyle, true, ctx.ui);
         return;
       }
       if (typeof ctx.ui?.select !== "function") {
@@ -706,7 +711,7 @@ export default function (pi: ExtensionAPI) {
       const picked = await ctx.ui.select("Estilo de cabecera (pi-gomemory)", choices);
       if (!picked) return;
       const chosen = normalizeHeaderStyle(String(picked).split(" ")[0]);
-      applyHeaderStyle(chosen, ctx.ui);
+      applyHeaderStyle(chosen, true, ctx.ui);
     },
   });
 
@@ -750,9 +755,9 @@ export default function (pi: ExtensionAPI) {
       const getSelectListTheme = (host as any)?.getSelectListTheme;
       restoreSettingsPatch = injectHeaderStyleSetting(host.SettingsSelectorComponent, {
         getCurrent: () => activeHeaderStyle,
-        onPreview: (style) => applyHeaderStyle(style, false),
-        onSelect: (style) => applyHeaderStyle(style, true),
-        onCancel: (previous) => applyHeaderStyle(previous, false),
+        onPreview: (style) => applyHeaderStyle(style, false, ctx.ui),
+        onSelect: (style) => applyHeaderStyle(style, true, ctx.ui),
+        onCancel: (previous) => applyHeaderStyle(previous, false, ctx.ui),
         createSubmenu: SelectListCtor && getSelectListTheme
           ? (items, current, callbacks) => {
             const selectList = new SelectListCtor(items, Math.min(items.length, 4), getSelectListTheme());
