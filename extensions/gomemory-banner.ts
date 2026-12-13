@@ -11,7 +11,7 @@ export const HEADER_STYLES: readonly HeaderStyle[] = ["mascot", "block", "signal
 const HEADER_STYLE_META: Record<HeaderStyle, { label: string; description: string }> = {
 	mascot: { label: "mascot", description: "Mascota pixel-art oficial + wordmark del logotipo adaptados al tema" },
 	block: { label: "block", description: "Wordmark pi-gomemory trazado del logotipo oficial (pi- + go + memory)" },
-	signal: { label: "signal", description: "Emblema Operate PI ◆ GOMEMORY con barra ━┃─ de DESIGN.md" },
+	signal: { label: "signal", description: "Emblema Operate PI ◆ GOMEMORY con láser pixelado del tema" },
 	minimal: { label: "minimal", description: "Solo tarjeta compacta sin arte superior" },
 };
 
@@ -305,6 +305,57 @@ function renderSextantWordmark(noColor: boolean, theme?: HeaderTheme): string[] 
 	return lines;
 }
 
+// Láser bajo el wordmark (propuesta «mascota pixelada y láser»): estela de píxeles que se
+// enciende, trazo fino y cabeza brillante, en la fila media de sextantes para que tenga la
+// misma retícula que el logotipo. El subtítulo termina justo bajo la `y` de `memory` y el
+// láser ocupa el resto del ancho desde el inicio del wordmark.
+const LASER_GAP = 3;
+const LOGO_WORDMARK_INK_WIDTH = Math.max(...LOGO_WORDMARK_GRID.map(row => Math.ceil(row.replace(/\.+$/, "").length / 2)));
+const LASER_WIDTH = LOGO_WORDMARK_INK_WIDTH - LASER_GAP - "Harness Continual Development".length;
+const LASER_DOT = sextantChar(4); // un solo subpíxel medio: punto de la estela
+const LASER_BEAM = sextantChar(12); // fila media completa: trazo del haz
+const LASER_HEAD = "█";
+
+function laserCells(length: number): Array<{ ch: string; t: number }> {
+	const trail = Math.max(1, Math.round(length * 0.28));
+	return Array.from({ length }, (_, i) => {
+		if (i === length - 1) return { ch: LASER_HEAD, t: 1 };
+		// Estela: puntos espaciados al principio y cada vez más densos hasta fundirse en el haz.
+		if (i < trail) return { ch: i < trail / 2 && i % 2 === 1 ? " " : LASER_DOT, t: i / trail };
+		return { ch: LASER_BEAM, t: 1 };
+	});
+}
+
+// `tagline` vacío pinta solo el haz (signal, que lleva su propio subtítulo espaciado).
+export function renderLaserRow(noColor: boolean, theme?: HeaderTheme, length = LASER_WIDTH, tagline: string = HCD_TAGLINE): string {
+	const gap = tagline ? " ".repeat(LASER_GAP) : "";
+	const cells = laserCells(length);
+	if (noColor) return cells.map(c => c.ch).join("") + gap + tagline;
+	const accentRgb = resolveThemeRgb(theme, "accent");
+	if (!accentRgb && theme?.fg) {
+		// Tema sin RGB legible: solo tokens (estela tenue, haz en accent, cabeza en text).
+		const trail = cells.filter(c => c.ch !== LASER_BEAM && c.ch !== LASER_HEAD).map(c => c.ch).join("");
+		const beam = cells.filter(c => c.ch === LASER_BEAM).map(c => c.ch).join("");
+		return theme.fg("dim", trail) + theme.fg("accent", beam) + theme.bold(theme.fg("text", LASER_HEAD)) + (tagline ? gap + theme.fg("muted", tagline) : "");
+	}
+	const accent = accentRgb ?? [34, 227, 247];
+	const backdrop = resolveThemeRgb(theme, "scrollbarTrack") ?? [9, 17, 35];
+	const text = resolveThemeRgb(theme, "text") ?? [229, 244, 255];
+	// Núcleo caliente: casi blanco teñido del acento, como la cabeza de la propuesta.
+	const hot = mixRgb(text, accent, 0.85);
+	const paint = (rgb: RGBTuple, s: string, bold = false) => `\x1b[${bold ? "1;" : ""}38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${s}\x1b[0m`;
+	const out = cells.map((c, i) => {
+		if (c.ch === " ") return c.ch;
+		if (c.ch === LASER_HEAD) return paint(hot, c.ch, true);
+		if (c.ch === LASER_DOT) return paint(mixRgb(accent, backdrop, 0.2 + 0.6 * c.t), c.ch);
+		// Haz: se aviva hacia la cabeza (resplandor) en las últimas celdas.
+		const toHead = length - 1 - i;
+		return paint(toHead <= 2 ? mixRgb(hot, accent, 0.6 - toHead * 0.2) : accent, c.ch, toHead <= 2);
+	});
+	const taglineRgb = mixRgb(text, accent, 0.6);
+	return out.join("") + (tagline ? gap + paint(taglineRgb, tagline) : "");
+}
+
 const MASCOT_LOCKUP_GAP = 3;
 const MASCOT_LOCKUP_WIDTH = MASCOT_WIDTH + MASCOT_LOCKUP_GAP + LOGO_WORDMARK_WIDTH;
 
@@ -315,24 +366,14 @@ export function renderBanner(width: number, noColor = false, theme?: HeaderTheme
 	const totalWidth = sideBySide ? MASCOT_LOCKUP_WIDTH : MASCOT_WIDTH;
 	const margin = " ".repeat(Math.floor((width - totalWidth) / 2));
 	const colorMap = noColor ? undefined : buildMascotColorMap(theme);
-	const fg = (token: string, text: string, fallback: string, bold = false) => {
-		if (noColor) return text;
-		if (theme?.fg) return bold ? theme.bold(theme.fg(token, text)) : theme.fg(token, text);
-		return ink(text, bold ? `1;${fallback}` : fallback, false);
-	};
 	const rightRows = new Map<number, string>();
 	if (sideBySide) {
 		// Wordmark (filas 2–7) y subtítulo (fila 9) forman un bloque cuyo centro coincide con el
-		// del cuerpo de la mascota (filas 0–11), sin contar la sombra.
+		// del cuerpo de la mascota (filas 0–11), sin contar la sombra. El láser recorre `pi-go`.
 		renderSextantWordmark(noColor, theme).forEach((row, i) => {
 			rightRows.set(2 + i, row);
 		});
-		rightRows.set(
-			9,
-			noColor
-				? `━━━━━━━━━━━━━━   ${HCD_TAGLINE}`
-				: fg("accent", "━━━━━━━━━━━━━━", CYAN) + "   " + fg("muted", HCD_TAGLINE, SLATE),
-		);
+		rightRows.set(9, renderLaserRow(noColor, theme));
 	}
 	return MASCOT_DARK_LINES.map((line, idx) => {
 		const plainLen = Array.from(line.replace(ANSI_SGR_RE, "")).length;
@@ -391,7 +432,8 @@ export function renderHeaderArt(
 	if (normalized === "block") {
 		if (width < LOGO_WORDMARK_WIDTH) return paintCompactWordmark(width, noColor, theme);
 		const margin = " ".repeat(Math.floor((width - LOGO_WORDMARK_WIDTH) / 2));
-		return renderSextantWordmark(noColor, theme).map(row => (margin + row).trimEnd());
+		const rows = renderSextantWordmark(noColor, theme).map(row => (margin + row).trimEnd());
+		return [...rows, "", margin + renderLaserRow(noColor, theme)];
 	}
 
 	// signal
@@ -403,14 +445,13 @@ export function renderHeaderArt(
 		if (noColor) return (margin + piPart + dia + goPart + memPart).trimEnd();
 		return margin + fg("muted", piPart, SLATE) + fg("accent", dia, CYAN, true) + fg("accent", goPart, CYAN, true) + fg("text", memPart, TEXT, true);
 	});
-	const bar = noColor
-		? "━━━━━━━━━━━━━━━━━━━━━━┃────────────────────────────────"
-		: fg("accent", "━━━━━━━━━━━━━━━━━━━━━━", CYAN) + fg("text", "┃", TEXT, true) + fg("dim", "────────────────────────────────", EDGE);
+	// Láser de `P` a `Y`, como en mascot y block, en lugar de la antigua barra ━┃─.
+	const bar = margin + renderLaserRow(noColor, theme, SIGNAL_WIDTH, "");
 	const subPlain = "◆   H A R N E S S   C O N T I N U A L   ◆";
 	const sub = noColor
 		? subPlain
 		: fg("accent", "◆", CYAN, true) + "   " + fg("muted", "H A R N E S S   C O N T I N U A L", SLATE) + "   " + fg("accent", "◆", CYAN, true);
-	return [...titleRows, center(SIGNAL_WIDTH, bar), center(subPlain.length, sub)];
+	return [...titleRows, bar, center(subPlain.length, sub)];
 }
 
 type HeaderSubmenuCallbacks = {
@@ -544,13 +585,41 @@ type HeaderTheme = {
   getBgAnsi?(token: string): string;
 };
 
-export function renderHeaderDetails(width: number, noColor: boolean, details: HeaderDetails, layout?: HeaderLayout, theme?: HeaderTheme): string[] {
+const HEADER_PANEL_MIN = 70;
+
+// Primera columna con tinta de la mascota: sus filas empiezan con un hueco común.
+const MASCOT_INSET = Math.min(...MASCOT_DARK_LINES.filter(Boolean).map(line => line.replace(ANSI_SGR_RE, "").search(/\S/)));
+
+type ArtBox = { start: number; width: number };
+
+// Caja con tinta del arte de `renderHeaderArt` a este ancho de terminal (columna inicial y
+// ancho), con las mismas fórmulas de margen que el arte. `undefined` si cae al wordmark
+// compacto, la mascota va sola o no hay arte: la tarjeta vuelve a su ancho mínimo centrado.
+export function headerArtBox(style: HeaderStyle, width: number): ArtBox | undefined {
+  const normalized = normalizeHeaderStyle(style);
+  const centered = (w: number) => ({ start: Math.floor((width - w) / 2), width: w });
+  if (normalized === "mascot" && width >= MASCOT_LOCKUP_WIDTH) {
+    const box = centered(MASCOT_LOCKUP_WIDTH);
+    return { start: box.start + MASCOT_INSET, width: box.width - MASCOT_INSET };
+  }
+  if (normalized === "block" && width >= LOGO_WORDMARK_WIDTH) return centered(LOGO_WORDMARK_WIDTH);
+  if (normalized === "signal" && width >= SIGNAL_WIDTH) return centered(SIGNAL_WIDTH);
+  return undefined;
+}
+
+export function renderHeaderDetails(width: number, noColor: boolean, details: HeaderDetails, layout?: HeaderLayout, theme?: HeaderTheme, art?: ArtBox): string[] {
   if (width < 1) return [];
+  // La tarjeta mide lo mismo que el arte de arriba y comparte sus bordes; si el arte es más
+  // estrecho que el mínimo (signal), la tarjeta se centra sobre el eje del arte.
   // On very narrow terminals give the four border/padding cells back to the content.
-  const panel = Math.min(width, 70);
+  const fits = art && art.start >= 0 && art.start + art.width <= width;
+  const panel = Math.min(width, Math.max(HEADER_PANEL_MIN, fits ? art.width : 0));
   const framed = panel >= 28;
   const column = panel - (framed ? 4 : 0);
-  const margin = " ".repeat(Math.floor((width - panel) / 2));
+  const left = fits
+    ? Math.max(0, Math.min(width - panel, art.start - Math.floor((panel - art.width) / 2)))
+    : Math.floor((width - panel) / 2);
+  const margin = " ".repeat(left);
   const color = !noColor && Boolean(layout);
   const measure = layout?.visibleWidth ?? ((text: string) => Array.from(text).length);
   const clip = layout?.truncateToWidth ?? ((text: string, max: number) => {
@@ -794,7 +863,7 @@ export default function (pi: ExtensionAPI) {
             ...renderHeaderDetails(width, noColor, {
               version, branch, path, skills, extensions: visibleExtensions, mcp,
               glyphs: noColor ? undefined : activeBannerGlyphs,
-            }, layout, theme as HeaderTheme | undefined),
+            }, layout, theme as HeaderTheme | undefined, headerArtBox(activeHeaderStyle, width)),
           ];
         },
         invalidate() {},

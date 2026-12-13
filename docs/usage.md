@@ -266,7 +266,9 @@ Desde v1.48.0 (HCD-119), la portada de Pi reemplaza la gota ASCII fija por cuatr
 
 - `mascot` *(predeterminado)*: mascota pixel-art oficial de gomemory en medios bloques (`▀ ▄ █`, 15 filas, fondo transparente) con remapeo dinámico de sus 7 colores RGB al tema activo; desde 107 columnas añade a su derecha, centrados en vertical respecto a la mascota, el wordmark `pi-gomemory` trazado del logotipo oficial (`pi-` en `muted`, `go` en `accent` con degradado hacia un tono más profundo, `memory` en `text`) y el subtítulo `Harness Continual Development`. Desde v1.48.1 el wordmark usa sextantes (U+1FB00–U+1FB3B) con los bordes fundidos hacia el fondo del tema; para verlo bien hace falta una terminal que los dibuje de forma nativa, como Ghostty, kitty o WezTerm.
 - `block`: el mismo wordmark del logotipo, centrado (6 filas × 79 columnas).
-- `signal`: emblema `PI ◆ GOMEMORY` con barra `━┃─` y subtítulo.
+- `signal`: emblema `PI ◆ GOMEMORY` con láser y subtítulo.
+
+Desde v2.2.0, `mascot`, `block` y `signal` dibujan bajo el wordmark un láser pixelado en sextantes (estela de puntos, haz fino y cabeza brillante) con los colores del tema. En `mascot` y `block` el subtítulo termina bajo la `y` de `memory`; en `signal` el láser sustituye a la barra `━┃─`. La tarjeta de detalles toma el ancho del arte y comparte sus bordes (106 columnas en `mascot`, 79 en `block`); en `signal` y `minimal` mide 70 columnas centradas.
 - `minimal`: solo la tarjeta compacta de detalles, sin arte superior.
 
 Puedes cambiar el estilo en vivo desde `/settings` → **Header style** (con vista previa inmediata y `Esc` para cancelar) o ejecutando `/header [mascot|block|signal|minimal]`. La preferencia se guarda en `~/.pi-gomemory/ui.json` (`header_style`) y se puede sobreescribir en una sesión con `PI_GOMEMORY_HEADER`. En terminales estrechas hace fallback limpio sin desbordar el ancho, y `NO_COLOR=1` elimina el color.

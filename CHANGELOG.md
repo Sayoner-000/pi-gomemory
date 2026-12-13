@@ -6,6 +6,14 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.2.0] - 2026-12-13
+
+### Added
+- Las cabeceras `mascot`, `block` y `signal` muestran un láser pixelado bajo el wordmark: estela de puntos que se enciende, haz fino y cabeza brillante, en sextantes y con los colores del tema activo. En `mascot` y `block` el láser arranca en la `p` y el subtítulo `Harness Continual Development` termina bajo la `y` de `memory`. En `signal` sustituye la barra `━┃─` y va de la `P` a la `Y`.
+
+### Changed
+- La tarjeta de detalles de la portada toma el ancho del arte de la cabecera y comparte sus bordes: 106 columnas en `mascot` y 79 en `block`. En `signal`, cuyo emblema es más estrecho, mantiene 70 columnas centradas en el eje del arte. Antes la tarjeta medía siempre 70 y quedaba desplazada respecto al wordmark.
+
 ## [v2.1.0] - 2026-12-13
 
 ### Added
