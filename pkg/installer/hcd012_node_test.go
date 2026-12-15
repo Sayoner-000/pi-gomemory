@@ -73,6 +73,12 @@ func runNodeExt(t *testing.T, files []string, script string) string {
 	}
 	writeFile(t, filepath.Join(dir, "gomemory-splash-prompt.md"), readAsset(t, "config/splash.md"))
 	writeFile(t, filepath.Join(dir, "lib", "gomemory-render.ts"), readAsset(t, "extensions/lib/gomemory-render.ts"))
+	// HCD-133: gomemory-status.ts importa el láser de la cabecera; en la instalación real
+	// todas las extensiones van juntas, así que el banner y su lib acompañan siempre.
+	if _, err := os.Stat(filepath.Join(dir, "gomemory-banner.ts")); err != nil {
+		writeFile(t, filepath.Join(dir, "gomemory-banner.ts"), readAsset(t, "extensions/gomemory-banner.ts"))
+	}
+	writeFile(t, filepath.Join(dir, "lib", "gomemory-ui-prefs.ts"), readAsset(t, "extensions/lib/gomemory-ui-prefs.ts"))
 	writeFile(t, filepath.Join(dir, "test.mjs"), script)
 	cmd := exec.Command(node, "test.mjs")
 	cmd.Dir = dir

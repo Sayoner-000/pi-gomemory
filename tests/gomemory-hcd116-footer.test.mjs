@@ -59,8 +59,11 @@ test('actividad del modelo: streaming, herramientas paralelas, fin y ancho', () 
 
 test('ruta HCD: carril, avance, retroceso y ancho', () => {
 	const render = (lane, stage, width = 180) => renderHcdRoute(unit(lane, stage), width, theme, glyphs);
-	assert.equal(render('fast', 'implement'), '/hcd → ✓ define → ✓ tasks → ● implement → ○ verify → ○ close');
-	assert.equal(render('full', 'approve'), '/hcd → ✓ define → ✓ clarify → ● approve → ○ slice → ○ tasks → ○ implement → ○ verify → ○ close');
+	// HCD-133: sin píldora /hcd; la ruta empieza en la primera etapa del carril.
+	assert.equal(render('fast', 'implement'), '✓ define → ✓ tasks → ● implement → ○ verify → ○ close');
+	assert.equal(render('full', 'approve'), '✓ define → ✓ clarify → ● approve → ○ slice → ○ tasks → ○ implement → ○ verify → ○ close');
+	assert.equal(render('full', 'implement', 40), '… → ● implement → …');
+	for (let width = 1; width < 120; width++) assert.doesNotMatch(render('full', 'implement', width), /\/hcd/);
 	assert.match(render('fast', 'clarify'), /✓ define → ● clarify → ○ tasks/);
 	assert.match(render('fast', 'verify'), /✓ implement → ● verify/);
 	assert.match(render('fast', 'implement', 18), /● implement/);
@@ -80,7 +83,7 @@ test('ajuste visual HCD: cápsulas separadas, nombres del motor y margen adaptab
 	};
 	const route = renderHcdRoute(unit('full', 'close'), 160, colors, glyphs);
 	const pills = Array.from(route.matchAll(/\x1b\[48;[^m]+m\x1b\[38;[^m]+m\x1b\[1m ([^\x1b]+) \x1b\[0m/g), (m) => m[1]);
-	assert.deepEqual(pills, ['/hcd', '✓ define', '✓ clarify', '✓ approve', '✓ slice', '✓ tasks', '✓ implement', '✓ verify', '● close']);
+	assert.deepEqual(pills, ['✓ define', '✓ clarify', '✓ approve', '✓ slice', '✓ tasks', '✓ implement', '✓ verify', '● close']);
 	assert.match(route, /\x1b\[48;2;50;28;84m[^\n]*● close/);
 	assert.deepEqual(status.footerPadding(132, 36), { inset: 1, sectionGap: true, metricsGap: true });
 	assert.deepEqual(status.footerPadding(38, 30), { inset: 1, sectionGap: false, metricsGap: true });
