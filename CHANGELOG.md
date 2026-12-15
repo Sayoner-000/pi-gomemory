@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.2.1] - 2026-12-14
+
+### Changed
+- `extensions/gomemory-context.ts` (`piBlock`) se alinea con `gomemory` v2.73.0 y reduce la sobregestión en Pi: pide impacto con CodeGraph antes de editar código (no antes de proponer ni al abrir un HCD), limita Modo plan a `/plan` con traspaso vía `mem hcd start --from-plan`, refleja `hcd_git_flow=off` (`gitlab-release`) y el tope de una ronda completa más `--recheck` en `splash_review`, y acota `socratica_questions` a `/plan`, Socrática y `hcd-clarify` (HCD-132).
+- `skills/*/SKILL.md` (las diez skills de HCD, `defensive-qa-audit` y `atomic-decomposition`) y `skills/provenance.json` se sincronizan con el tag `v2.73.0` de `gomemory` (19/21 skills con `source` canónico verificado; `atomic-decomposition` y `constitution` mantienen `source: ""` y `mem_version: ""` por generarse en Go). `TestHCD095EmbeddedProvenance` valida el tag, los `source` canónicos y los marcadores v2.73.0 también en CI sin `../gomemory` (HCD-132).
+
+### Fixed
+- `extensions/gomemory-context.ts` deja de emitir el aviso «Impacto no verificado» de CodeGraph al editar o escribir archivos de documentación (`.md`, `.mdx`, `.markdown`, `.html`, `.htm`, `.txt`), que CodeGraph no indexa.
+
 ## [v2.2.0] - 2026-12-13
 
 ### Added
