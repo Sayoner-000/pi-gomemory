@@ -23,6 +23,11 @@ export const SECTION = "gomemory";
 export const MAX_CONTEXT_BYTES = 24576;
 export const MEM_TIMEOUT_MS = 3000;
 export const TRUNCATION_LINE = "… contexto recortado: llama get_context() para el resto";
+const DOC_PATH_RE = /\.(?:md|mdx|markdown|html|htm|txt)$/i;
+
+export function isDocPath(path: string): boolean {
+	return DOC_PATH_RE.test(path.trim());
+}
 const PLAN_STATE_KEY = Symbol.for("pi-gomemory.plan");
 
 function isPlanModeActive(): boolean {
@@ -65,11 +70,11 @@ export function piBlock(selectedTools: unknown[] = []): string {
 		);
 	}
 	lines.push(
-		"- Impacto obligatorio (siempre, con o sin /plan): antes de editar código, proponer cambios o abrir una unidad HCD, comprueba en solo lectura el índice del proyecto con `codegraph status --strict --json` y consulta CodeGraph como grafo único (`codegraph_explore` o `codegraph explore`) para identificar símbolos, llamadores y archivos afectados. Un índice al día no garantiza cobertura completa. Si el índice está ausente, desfasado o no verificable, o el grafo no cubre alguna ruta, declara la cobertura parcial y distingue lo comprobado de lo pendiente.",
-		"- HCD: comprueba la unidad activa con 'mem hcd show'; mide primero el impacto del proyecto con codegraph; ejecuta las comprobaciones en bash para ver el rojo o el verde y registra la evidencia con 'mem hcd verify'. Mientras queden tareas pendientes, una tarea caducada (stale) cuenta como progreso: no la reverifiques por caducidad. Al cierre, sin pendientes, revalida todas las caducadas en una sola llamada con 'mem hcd verify --stale' sin comando (reejecuta el último comando verde de cada caducada). Una verificación por llamada Bash (sin bucles ni funciones que agrupen verificaciones) para permitir intervención entre comprobaciones y actualizar el panel de tareas de Pi.",
-		"- Modo plan: antes de redactar un plan o abrir un HCD, llama a get_plan_context() o 'mem plan-context', valida el impacto del proyecto en solo lectura con codegraph (codegraph_explore), entrega el Mapa de impacto y el árbol de tareas atómicas y detente.",
-		"- Splash: ejecuta la tool splash_review con la ruta del documento y una lente opcional. No le envíes historial ni memoria, no la sustituyas por una autoevaluación y no tomes un fallo de ejecución por una revisión aprobada.",
-		"- Preguntas y decisiones interactivas: siempre que debas hacer 1–3 preguntas con opciones a la persona (despliegues, releases, arquitectura, Socrática, /plan, hcd-clarify o cualquier flujo), usa la tool socratica_questions en vez de listar opciones en texto plano: mode='decision' (por defecto) para uso general; mode='refine'|'scrutiny'|'specify' en Socrática (pasando socratica_flow_answers a socratica_flow(action='answer') y usando socratica_review en el Paso 4 antes de aprobar o ejecutar); mode='plan' en /plan; mode='hcd' en hcd-clarify con una sola pregunta a la vez. Si alguna devuelve ui_unavailable, recurre al flujo en texto.",
+		"- Impacto antes de editar: antes de editar código, comprueba en solo lectura el índice con `codegraph status --strict --json` y consulta `codegraph_explore` (o `codegraph explore`). Si el índice está ausente, desfasado o no verificable, o el grafo no cubre alguna ruta, declara la cobertura parcial.",
+		"- HCD en Pi: sigue el motor `mem hcd` (git desacoplado, `hcd_git_flow=off`; ramas, commits y PR van por `gitlab-release`). Ejecuta una verificación `mem hcd verify` por llamada Bash (sin agrupar en bucles) para actualizar el panel `/tasks` de Pi; al cierre, revalida caducadas con `mem hcd verify --stale`.",
+		"- Modo plan: solo al planificar (`/plan`), llama a `get_plan_context()` o `mem plan-context`, valida impacto en solo lectura con `codegraph_explore`, entrega el Mapa de impacto y el árbol atómico y detente. Al aprobarse el plan, pásalo a HCD con `mem hcd start --from-plan` sin re-descomponer.",
+		"- Splash: usa la tool `splash_review` (ruta del documento y lente opcional; sin historial ni memoria, sin autoevaluación y sin tomar un fallo por aprobación), respetando el tope de 1 ronda completa y `--recheck` de gomemory.",
+		"- Preguntas interactivas: usa `socratica_questions` solo en `/plan` (`mode='plan'`), Socrática (`mode='refine'|'scrutiny'|'specify'`, `socratica_flow` y `socratica_review` en el Paso 4) y `hcd-clarify` (`mode='hcd'`, una pregunta a la vez). Si devuelve `ui_unavailable`, recurre a texto.",
 		"- Si gomemory no respondió al iniciar la sesión, usa la CLI 'mem' (mem context, mem search) o get_context().",
 	);
 	return lines.join("\n");
@@ -193,6 +198,7 @@ export default function (pi: ExtensionAPI) {
 		if (event?.toolName !== "edit" && event?.toolName !== "write") return;
 		const cwd = cwdOf(ctx);
 		const path = event?.input?.path;
+		if (typeof path === "string" && isDocPath(path)) return;
 		const project = cwd ? projectPath(cwd) : undefined;
 		if (!project || typeof path !== "string" || !impact.get(project)?.has(resolve(project, path))) {
 			ctx?.ui?.notify?.(`Impacto no verificado para ${typeof path === "string" ? path : "la ruta solicitada"} en este proyecto y sesión; consulta CodeGraph antes de editar.`, "warning");

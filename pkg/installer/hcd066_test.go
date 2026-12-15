@@ -282,9 +282,10 @@ console.log(fails.length ? "FAIL " + fails.join(" | ") : "PASS");
 	}
 }
 
-// HCD-066 T7: el protocolo base de Pi (gomemory-context.ts) debe exigir medir
-// el impacto completo del proyecto con codegraph y codebase-memory SIEMPRE,
-// independientemente de si /plan está activo o no, antes de cualquier cambio o HCD.
+// HCD-066 T7 (actualizado en HCD-132/P6): el protocolo base de Pi
+// (gomemory-context.ts) mantiene una viñeta dedicada de impacto con CodeGraph
+// antes de editar código (sin exigirlo antes de proponer ni de abrir un HCD),
+// y nunca nombra tools mcp__ concretas (C-04 HCD-045).
 func TestHCD066AlwaysOnImpactProtocol(t *testing.T) {
 	t.Parallel()
 
@@ -293,12 +294,15 @@ import { piBlock } from "./gomemory-context.ts";
 
 const fails = [];
 const block = piBlock([]);
-const impactLine = block.split("\n").find((l) => /impacto obligatorio/i.test(l));
+const impactLine = block.split("\n").find((l) => /^- Impacto antes de editar:/i.test(l));
 if (!impactLine) {
-	fails.push("falta viñeta dedicada de Impacto obligatorio independiente de /plan");
+	fails.push("falta viñeta dedicada de Impacto antes de editar");
 } else {
-	for (const tok of ["con o sin /plan", "codegraph_explore", "HCD"]) {
+	for (const tok of ["antes de editar código", "codegraph status --strict --json", "codegraph_explore"]) {
 		if (!impactLine.includes(tok)) fails.push("viñeta de impacto omite " + tok);
+	}
+	if (/proponer cambios|abrir una unidad HCD/i.test(impactLine)) {
+		fails.push("viñeta de impacto no debe exigir impacto antes de proponer o abrir HCD (P6)");
 	}
 }
 if (/mcp__\w+__\w+/.test(block)) {

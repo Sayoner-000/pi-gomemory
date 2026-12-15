@@ -126,14 +126,14 @@ test("impacto: aviso antes de editar write y guardia plan", async () => {
 	assert.equal(notices.length, 2, "una exploración fallida no acredita cobertura");
 });
 
-test("el prompt base pide evidencia de CodeGraph y declara cobertura parcial, con o sin /plan", async () => {
+test("el prompt base pide evidencia de CodeGraph antes de editar y declara cobertura parcial (P6)", async () => {
 	const { hooks, ctx } = setup(async () => ({ code: 1, stdout: "", stderr: "mem no disponible" }));
 	const event = { systemPromptOptions: { sections: {} } };
 	await hooks.get("before_agent_start")(event, ctx);
 	const prompt = event.systemPromptOptions.sections[SECTION];
-	const impact = prompt.split("\n").find((line) => line.startsWith("- Impacto obligatorio"));
-	assert.ok(impact);
-	assert.match(impact, /con o sin \/plan/);
+	const impact = prompt.split("\n").find((line) => line.startsWith("- Impacto antes de editar:"));
+	assert.ok(impact, "debe limitar el impacto a antes de editar");
+	assert.doesNotMatch(impact, /proponer cambios|abrir una unidad HCD|siempre/i);
 	assert.match(impact, /codegraph status --strict --json/);
 	assert.match(impact, /codegraph_explore/);
 	assert.match(impact, /ausente, desfasado o no verificable/);
@@ -205,13 +205,43 @@ test("H-07: before_agent_start reintenta mem context tras un fallo transitorio",
 	assert.ok(turn2.systemPromptOptions.sections[SECTION].includes("# Contexto recuperado"));
 });
 
-test("piBlock documenta las tools interactivas para decisiones generales, Socrática, /plan y hcd-clarify", () => {
+test("impacto: omite el aviso de CodeGraph en archivos de documentación (.md, .html, .txt)", async () => {
+	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "", stderr: "" }));
+	await hooks.get("session_start")({ reason: "startup" }, ctx);
+	for (const docPath of ["docs/usage.md", "docs/Guia-PI-GOMEMORY.html", "CHANGELOG.MD", "notes.txt", "README.mdx"]) {
+		await hooks.get("tool_call")({ toolName: "edit", input: { path: docPath } }, ctx);
+		await hooks.get("tool_call")({ toolName: "write", input: { path: docPath } }, ctx);
+	}
+	assert.equal(notices.length, 0, "no debe avisar sobre archivos de documentación que CodeGraph no indexa");
+	await hooks.get("tool_call")({ toolName: "edit", input: { path: "src/app.ts" } }, ctx);
+	assert.equal(notices.length, 1, "el código sigue avisando sin evidencia de CodeGraph");
+});
+
+test("piBlock alinea HCD, Modo plan, Splash y socratica_questions con gomemory v2.73.0 (P6)", () => {
 	const block = piBlock([]);
-	assert.match(block, /socratica_questions/);
-	assert.match(block, /socratica_review/);
-	assert.match(block, /socratica_flow/);
-	assert.match(block, /mode='decision'/);
-	assert.match(block, /mode='plan'/);
-	assert.match(block, /hcd-clarify/);
-	assert.match(block, /mode='hcd'/);
+	const planLine = block.split("\n").find((line) => line.startsWith("- Modo plan:"));
+	assert.ok(planLine);
+	assert.doesNotMatch(planLine, /abrir un HCD/i, "abrir un HCD no debe forzar modo plan ni detenerse");
+	assert.match(planLine, /--from-plan/);
+
+	const hcdLine = block.split("\n").find((line) => line.startsWith("- HCD en Pi:"));
+	assert.ok(hcdLine);
+	assert.match(hcdLine, /hcd_git_flow=off/);
+	assert.match(hcdLine, /gitlab-release/);
+	assert.match(hcdLine, /mem hcd verify --stale/);
+
+	const splashLine = block.split("\n").find((line) => line.startsWith("- Splash:"));
+	assert.ok(splashLine);
+	assert.match(splashLine, /splash_review/);
+	assert.match(splashLine, /--recheck/);
+
+	const questionsLine = block.split("\n").find((line) => line.startsWith("- Preguntas interactivas:"));
+	assert.ok(questionsLine);
+	assert.match(questionsLine, /socratica_questions/);
+	assert.match(questionsLine, /socratica_review/);
+	assert.match(questionsLine, /socratica_flow/);
+	assert.match(questionsLine, /mode='plan'/);
+	assert.match(questionsLine, /hcd-clarify/);
+	assert.match(questionsLine, /mode='hcd'/);
+	assert.doesNotMatch(questionsLine, /cualquier flujo|despliegues|releases|mode='decision'/i);
 });

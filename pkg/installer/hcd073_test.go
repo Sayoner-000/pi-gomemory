@@ -50,11 +50,11 @@ const principal = (where, text) => {
 	if (!/codegraph/i.test(text)) fails.push(where + ": falta codegraph");
 	if (/codebase-memory/i.test(text)) fails.push(where + ": no debe exigir codebase-memory");
 };
-principal("impacto", find(/impacto obligatorio/i));
-principal("plan", find(/^- Modo plan/));
+principal("impacto", find(/^- Impacto antes de editar:/i));
+principal("plan", find(/^- Modo plan:/));
 principal("IMPACT_PROTOCOL", IMPACT_PROTOCOL);
-const hcd = find(/^- HCD:/);
-if (!/una verificación por llamada/i.test(hcd) || !/panel de tareas/i.test(hcd)) fails.push("HCD: falta una verificación por llamada Bash para el panel de tareas");
+const hcd = find(/^- HCD en Pi:/);
+if (!/una verificación .*por llamada Bash/i.test(hcd) || !/panel .*\/tasks/i.test(hcd)) fails.push("HCD: falta una verificación por llamada Bash para el panel /tasks");
 if (/codegraph y codebase-memory/.test(hcd)) fails.push("HCD: sigue exigiendo los dos grafos");
 console.log(fails.length ? "FAIL " + fails.join(" | ") : "PASS");
 `)
