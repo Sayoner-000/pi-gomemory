@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.2.1](releases/v2.2.1.md)
+Alinea `piBlock` con `gomemory` v2.73.0 sin sobregestión y sincroniza las skills embebidas y `skills/provenance.json` con `v2.73.0` (HCD-132).
+
 [Notas de v2.2.0](releases/v2.2.0.md)
 Láser pixelado bajo el wordmark en las cabeceras `mascot`, `block` y `signal`, y tarjeta de detalles alineada con el logo.
 

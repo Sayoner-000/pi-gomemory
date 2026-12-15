@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -108,15 +109,48 @@ func TestHCD095EmbeddedProvenance(t *testing.T) {
 	if len(meta.Skills) != count {
 		t.Fatal("manifest inventory differs")
 	}
-	if meta.Version != "" {
+	if meta.Tag != "v2.73.0" {
+		t.Fatalf("provenance tag = %q, want v2.73.0", meta.Tag)
+	}
+	synthesized := map[string]bool{
+		"atomic-decomposition": true,
+		"constitution":         true,
+	}
+	for name, entry := range meta.Skills {
+		if !synthesized[name] && entry.Source == "" {
+			t.Fatalf("canonical skill %s missing source in %s", name, meta.Tag)
+		}
+	}
+	gomemoryRepo := filepath.Join("..", "gomemory")
+	_, hasGomemoryRepo := os.Stat(filepath.Join(gomemoryRepo, ".git"))
+	if meta.Version != "" || hasGomemoryRepo == nil {
 		for name, entry := range meta.Skills {
-			raw, err := exec.Command("git", "-C", filepath.Join("..", "gomemory"), "show", meta.Tag+":"+entry.Source).Output()
+			if entry.Source == "" {
+				continue
+			}
+			raw, err := exec.Command("git", "-C", gomemoryRepo, "show", "refs/tags/"+meta.Tag+":"+entry.Source).Output()
 			if err != nil {
 				t.Fatalf("tag evidence %s: %v", name, err)
 			}
 			sum := sha256.Sum256(raw)
 			if hex.EncodeToString(sum[:]) != entry.Hash {
-				t.Fatalf("not identical to tag: %s", name)
+				t.Fatalf("not identical to tag %s: %s", meta.Tag, name)
+			}
+		}
+	}
+	for skillPath, markers := range map[string][]string{
+		"skills/hcd/SKILL.md":                  {"hcd_git_flow=off", "--from-plan"},
+		"skills/hcd-approve/SKILL.md":          {"--recheck", "splash_recheck_only"},
+		"skills/hcd-close/SKILL.md":            {"hcd_git_flow=off", "gitlab-release"},
+		"skills/atomic-decomposition/SKILL.md": {"--from-plan"},
+	} {
+		raw, err := fs.ReadFile(EmbeddedAssets, skillPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", skillPath, err)
+		}
+		for _, want := range markers {
+			if !strings.Contains(string(raw), want) {
+				t.Fatalf("%s missing v2.73.0 marker %q", skillPath, want)
 			}
 		}
 	}

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "tag": "v2.64.0",
+  "tag": "v2.73.0",
   "mem_version": "",
   "skills": {
     "adversarial-consensus-review": {
@@ -8,7 +8,7 @@
       "source": "infrastructure/templates/adversarial-consensus-review/SKILL.md"
     },
     "atomic-decomposition": {
-      "sha256": "9235664e0338e383b16982333abb54d1bf814a645fffa96d273e385b3404664f",
+      "sha256": "44c6c224df6f1e46c0bcc51d7bdf49d1a02a29441f3c1f5fb2ae35e51074bf1c",
       "source": ""
     },
     "constitution": {
@@ -17,50 +17,50 @@
     },
     "data-intensive-design": {
       "sha256": "a9bd02280ee117ea4561b55aff13206238eafb8319045099ed21371856556395",
-      "source": ""
+      "source": "infrastructure/templates/data-intensive-design/SKILL.md"
     },
     "defensive-qa-audit": {
-      "sha256": "6aed009ef18e88a81f0cb52806546e8eaf06ca92bdea7eec5a9263fc944712ac",
-      "source": ""
+      "sha256": "a80662d6e018c7447369c7d8e9761e4ee6fc616b3874f9eaa5ad04bb0943faa9",
+      "source": "infrastructure/templates/defensive-qa-audit/SKILL.md"
     },
     "hcd": {
-      "sha256": "b7a6688a256791aad60e8c9749f217c583f9e4fdaadf119880b922a35c9c6920",
+      "sha256": "489b6160aa41660a59078ce70709f0932c5a30580468bb96a00abb497235a83d",
       "source": "infrastructure/templates/hcd/hcd/SKILL.md"
     },
     "hcd-analyze": {
-      "sha256": "aab2838e3938220fa06a8a8c2e37ac72170875019119d57b3e4a8941e9d0101a",
+      "sha256": "2a3ecaf98081dc82d41bfb4fc24e4b22b2fac5a1af66214974df41ac395106d6",
       "source": "infrastructure/templates/hcd/hcd-analyze/SKILL.md"
     },
     "hcd-approve": {
-      "sha256": "739e75ad84657455b9d3c43db414359ebc56d21cdbada7195b239f3de8c1f4ab",
+      "sha256": "fc687758464a3440b2ef313497ff26312e5e9566f987c68dbe23a6969b71c837",
       "source": "infrastructure/templates/hcd/hcd-approve/SKILL.md"
     },
     "hcd-clarify": {
-      "sha256": "f599d01e1a2d321246a29aa33582bbedf8e0b53ef7af4000d9b1b6f865118371",
+      "sha256": "14a261b6579fc6922ba946e31a8234318a00007c2a9e546ff94bc5232532ed9a",
       "source": "infrastructure/templates/hcd/hcd-clarify/SKILL.md"
     },
     "hcd-close": {
-      "sha256": "6545e2ba77e189d554b9d4b153f094ef4ea00e310f8b1030a4b624a23dbbbbfa",
+      "sha256": "14c8cd2742a65a426589774ac2f17d5114abb043ca32ac8af1c0c00f7660e237",
       "source": "infrastructure/templates/hcd/hcd-close/SKILL.md"
     },
     "hcd-define": {
-      "sha256": "938a4f39cfe452de685e1dc14dafc019f0f66dd626ab40855d162e7007a474a1",
+      "sha256": "23128f404a9acf146617574489f7267d0536c39d441cd244ba214d01c631adae",
       "source": "infrastructure/templates/hcd/hcd-define/SKILL.md"
     },
     "hcd-implement": {
-      "sha256": "05570a8ddafc04333b2ca2457ec5e592bbd9263743896be0e142d85efa81198a",
+      "sha256": "f3f44e4b644a63b16c4b44ac8206d66152118e3d92d48411bce2b80f46b76c62",
       "source": "infrastructure/templates/hcd/hcd-implement/SKILL.md"
     },
     "hcd-slice": {
-      "sha256": "1bec0cab2a80021f3c5438fed6892f592062fb99ed50ed969f40df544f729288",
+      "sha256": "885dc762ecb1864cfee9a0b72ea377d1fbd8b31175855c7f2b3c89b955f27d50",
       "source": "infrastructure/templates/hcd/hcd-slice/SKILL.md"
     },
     "hcd-tasks": {
-      "sha256": "c8efcc02f2bc1f23c1378207c4f649d892969096745e37b5500453994f5511fa",
+      "sha256": "cd1720c549ab4224188df21ae14ce9effea854450c7b4864e4ff4f388bacd49e",
       "source": "infrastructure/templates/hcd/hcd-tasks/SKILL.md"
     },
     "hcd-verify": {
-      "sha256": "dd75462e50091577de23271650356938bed53abd6cab5aeeb93c136f557cc193",
+      "sha256": "fb54d7c1f96f9840b185f9bbcfd0bb4e746091fd33b656bc748541bf9ec2ef28",
       "source": "infrastructure/templates/hcd/hcd-verify/SKILL.md"
     },
     "instincts": {
