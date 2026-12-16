@@ -6,6 +6,16 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.3.0] - 2026-12-15
+
+### Added
+- Con una unidad HCD activa, el pie dibuja bajo la ruta un riel láser de progreso: estela bajo las etapas completadas, haz hasta la actual, cabeza `█` bajo su cápsula y una marca `·` por etapa pendiente, con los colores del tema y alineado con la ruta que cabe en el ancho. La cabeza recorre el riel al cambiar de etapa y salta directa con movimiento reducido (HCD-133).
+- En reposo, la cabeza del riel late con 8 tonos cada 175 ms (ciclo de 1,4 s) y opacidad entre 1 y 0,7. Queda fija con movimiento reducido, `NO_COLOR` o temas sin RGB. Un único temporizador sirve al recorrido y al latido (HCD-134).
+
+### Changed
+- La ruta HCD del pie deja de empezar por la píldora `/hcd` y arranca en la primera etapa del carril (HCD-133).
+- La cápsula de la etapa activa usa fondo `accent` aclarado con un 15 % de `text` y texto `scrollbarTrack` en negrita, en lugar de los colores de mensaje del tema, que apenas la distinguían. Contraste comprobado en las 9 paletas integradas; sin truecolor conserva el estilo anterior (HCD-134).
+
 ## [v2.2.1] - 2026-12-14
 
 ### Changed

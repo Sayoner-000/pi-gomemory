@@ -215,8 +215,10 @@ Alterna la visibilidad de la barra inferior con el consumo acumulado de tokens d
 ### Pie de estado
 Con una unidad activa, el pie muestra la ruta de su carril, incluso si ocultas `/tasks`. Cada etapa usa el nombre del motor y una marca: `✓` completada, `●` actual, `○` pendiente.
 
-- **Completo:** `/hcd → define → clarify → approve → slice → tasks → implement → verify → close`.
-- **Rápido:** `/hcd → define → tasks → implement → verify → close`. Si el motor activa `clarify`, aparece después de `define`.
+- **Completo:** `define → clarify → approve → slice → tasks → implement → verify → close`.
+- **Rápido:** `define → tasks → implement → verify → close`. Si el motor activa `clarify`, aparece después de `define`.
+
+Desde v2.3.0 la ruta ya no empieza por `/hcd` y la etapa actual se resalta con fondo `accent` y texto oscuro en negrita. Debajo, un riel láser marca el avance: estela bajo las etapas completadas, haz hasta la actual, cabeza `█` bajo su cápsula y `·` bajo cada pendiente. La cabeza recorre el riel al cambiar de etapa y, en reposo, late cada 175 ms. Con `GOMEMORY_NO_MOTION`, `GOMEMORY_REDUCED_MOTION` o `--no-motion` queda fija; con `NO_COLOR`, sin color. En terminales de 256 colores la etapa actual conserva el estilo anterior y la cabeza no late (HCD-133 y HCD-134).
 
 Una cápsula separada muestra la actividad que Pi observa en el turno: espera, razonamiento, texto o herramientas. Desaparece al terminar el turno y no cambia la etapa HCD. Las filas inferiores conservan las métricas de contexto y tokens junto con `mem`, y los datos del proyecto con `PLAN`. El pie deja más espacio entre filas cuando el panel es alto; desde v1.47.1 también separa la actividad del modelo de `mem` cuando no hay unidad activa. Si el ancho no alcanza, recorta los detalles antes que la etapa actual y la actividad.
 
