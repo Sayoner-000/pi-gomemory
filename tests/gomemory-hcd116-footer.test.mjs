@@ -84,7 +84,9 @@ test('ajuste visual HCD: cápsulas separadas, nombres del motor y margen adaptab
 	const route = renderHcdRoute(unit('full', 'close'), 160, colors, glyphs);
 	const pills = Array.from(route.matchAll(/\x1b\[48;[^m]+m\x1b\[38;[^m]+m\x1b\[1m ([^\x1b]+) \x1b\[0m/g), (m) => m[1]);
 	assert.deepEqual(pills, ['✓ define', '✓ clarify', '✓ approve', '✓ slice', '✓ tasks', '✓ implement', '✓ verify', '● close']);
-	assert.match(route, /\x1b\[48;2;50;28;84m[^\n]*● close/);
+	// HCD-134: la etapa activa ya no usa customMessageBg; va sobre el accent aclarado.
+	assert.doesNotMatch(route, /\x1b\[48;2;50;28;84m/);
+	assert.match(route, /\x1b\[48;2;245;245;255m\x1b\[38;2;0;0;0m\x1b\[1m ● close/);
 	assert.deepEqual(status.footerPadding(132, 36), { inset: 1, sectionGap: true, metricsGap: true });
 	assert.deepEqual(status.footerPadding(38, 30), { inset: 1, sectionGap: false, metricsGap: true });
 	assert.deepEqual(status.footerPadding(132, 18), { inset: 1, sectionGap: false, metricsGap: false });
