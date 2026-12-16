@@ -13,15 +13,18 @@ import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { paintActiveCapsule, paintFooterCapsule, themeFingerprint } from "./lib/gomemory-render.ts";
-import { LASER_PULSE_STEPS, laserPulseLevel, renderLaserRow } from "./gomemory-banner.ts";
+import { resolveGlyphs } from "./gomemory-glyphs.ts";
 
 export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string; powerlineLeft?: string; powerlineRight?: string };
+// HCD-135: importación estática. Con import() dinámico, status y banner pedían los glifos a la
+// vez y, en el cargador de Pi, status recibía el módulo a medio inicializar: el pie perdía los
+// remates Nerd sin aviso.
 let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "", folder: "", hcd: "◆" };
-void import("./gomemory-glyphs.ts")
-	.then((m) => {
-		if (typeof m?.resolveGlyphs === "function") activeGlyphs = m.resolveGlyphs();
-	})
-	.catch(() => {});
+try {
+	activeGlyphs = resolveGlyphs();
+} catch {
+	// Sin glifos resueltos, el pie conserva el respaldo unicode.
+}
 
 export interface FooterTheme {
 	fg(role: string, text: string): string;
@@ -128,7 +131,7 @@ function footerCapsule(theme: FooterTheme, glyphs: StatusGlyphs, kind: "brand" |
 	try {
 		const caps = glyphs.mode === "nerd" && glyphs.powerlineLeft && glyphs.powerlineRight
 			? { left: glyphs.powerlineLeft, right: glyphs.powerlineRight } : undefined;
-		// HCD-134: la etapa activa de la ruta destaca con el accent aclarado (concepto «Riel · 1 fila»).
+		// La etapa activa destaca con el accent aclarado.
 		if (kind === "hcd-active") {
 			const fgOf = (role: string) => theme.getFgAnsi?.(role) ?? "";
 			return paintActiveCapsule(text, fgOf("accent"), fgOf("text"), fgOf("scrollbarTrack"), caps)
@@ -164,22 +167,8 @@ type HcdStage = keyof typeof HCD_STAGES;
 const FAST_STAGES: HcdStage[] = ["define", "tasks", "implement", "verify", "close"];
 const FULL_STAGES: HcdStage[] = ["define", "clarify", "approve", "slice", "tasks", "implement", "verify", "close"];
 
-export type HcdRouteCellState = "done" | "active" | "pending";
-/** Columnas de una cápsula visible de la ruta, relativas al inicio de la ruta. */
-export interface HcdRouteCell {
-	start: number;
-	width: number;
-	state: HcdRouteCellState;
-}
-/** Ruta elegida para el ancho dado y la geometría de sus cápsulas (HCD-133, riel). */
-export interface HcdRouteLayout {
-	text: string;
-	width: number;
-	cells: HcdRouteCell[];
-}
-
-export function hcdRouteLayout(unit: FooterHcdInfo | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): HcdRouteLayout | null {
-	if (!unit || width <= 0 || !Object.hasOwn(HCD_STAGES, unit.stage)) return null;
+export function renderHcdRoute(unit: FooterHcdInfo | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): string {
+	if (!unit || width <= 0 || !Object.hasOwn(HCD_STAGES, unit.stage)) return "";
 	const stage = unit.stage as HcdStage;
 	const lane = unit.lane === "full" ? FULL_STAGES : unit.lane === "fast"
 		? (stage === "clarify" ? ["define", "clarify", ...FAST_STAGES.slice(1)] as HcdStage[] : FAST_STAGES)
@@ -187,110 +176,24 @@ export function hcdRouteLayout(unit: FooterHcdInfo | null, width: number, theme:
 	const active = lane.indexOf(stage);
 	const steps = active < 0 ? [stage] : lane;
 	const index = steps.indexOf(stage);
-	const stateOf = (i: number): HcdRouteCellState => i < index ? "done" : i === index ? "active" : "pending";
 	const chip = (step: HcdStage, i: number, short: boolean) => {
 		const label = `${i < index ? "✓" : i === index ? "●" : "○"} ${short ? HCD_STAGES[step] : step}`;
 		const kind = i === index ? "hcd-active" : i < index ? "hcd-done" : "hcd-pending";
 		return footerCapsule(theme, glyphs, kind, label)
 			?? styled(theme, label, i === index ? "accent" : i < index ? "success" : "muted", i === index);
 	};
-	// Cada pieza es una cápsula (con su estado) o texto de unión; la geometría sale de sumar anchos visibles.
-	type Piece = { text: string; state?: HcdRouteCellState };
-	const build = (pieces: Piece[]): HcdRouteLayout => {
-		let col = 0;
-		const cells: HcdRouteCell[] = [];
-		for (const p of pieces) {
-			const w = visibleWidth(p.text);
-			if (p.state) cells.push({ start: col, width: w, state: p.state });
-			col += w;
-		}
-		return { text: pieces.map((p) => p.text).join(""), width: col, cells };
-	};
-	// HCD-133: sin píldora `/hcd`; toda ceremonia empieza en la primera etapa del carril.
-	const arrow: Piece = { text: theme.fg("dim", " → ") };
-	const dots: Piece = { text: theme.fg("dim", "…") };
-	const join = (pieces: Piece[]) => pieces.flatMap((p, i) => i === 0 ? [p] : [arrow, p]);
-	const route = (short: boolean) => join(steps.map((step, i) => ({ text: chip(step, i, short && i !== index), state: stateOf(i) })));
-	const current: Piece = { text: chip(stage, index, false), state: "active" };
-	const ellipsis = join([...(index > 0 ? [dots] : []), current, ...(index < steps.length - 1 ? [dots] : [])]);
-	for (const pieces of [route(false), route(true), ellipsis, [current], [{ text: chip(stage, index, true), state: "active" as const }]]) {
-		const layout = build(pieces);
-		if (layout.width <= width) return layout;
+	const arrow = theme.fg("dim", " → ");
+	const current = chip(stage, index, false);
+	for (const short of [false, true]) {
+		const route = steps.map((step, i) => i === index ? current : chip(step, i, short)).join(arrow);
+		if (visibleWidth(route) <= width) return route;
 	}
-	const text = truncateToWidth(`● ${HCD_STAGES[stage]}`, width, "…");
-	return { text, width: visibleWidth(text), cells: [] };
-}
-
-export function renderHcdRoute(unit: FooterHcdInfo | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): string {
-	return hcdRouteLayout(unit, width, theme, glyphs)?.text ?? "";
-}
-
-const railCenter = (cell: HcdRouteCell) => cell.start + Math.floor(cell.width / 2);
-
-/** Intervalo entre pasos de la cabeza del riel mientras recorre las celdas. */
-export const RAIL_STEP_MS = 28;
-/** Intervalo entre tonos del latido de la cabeza en reposo (HCD-134: 8 tonos, ciclo de 1,4 s). */
-export const RAIL_PULSE_MS = 175;
-
-/**
- * Siguiente columna de la cabeza del riel: avanza hacia `target` a pasos cada vez
- * más cortos (un quinto de lo que falta, al menos una celda) y llega exacta. Sin
- * posición previa o con movimiento reducido salta directamente al destino.
- */
-export function stepRailHead(current: number | null, target: number | null, reduced: boolean): number | null {
-	if (target === null) return null;
-	if (current === null || reduced) return target;
-	const distance = target - current;
-	if (distance === 0) return target;
-	return current + Math.sign(distance) * Math.max(1, Math.ceil(Math.abs(distance) / 5));
-}
-
-/**
- * Intervalo del temporizador único del riel (HCD-134): recorre cada `RAIL_STEP_MS` hasta el
- * destino y, ya en reposo, late cada `RAIL_PULSE_MS`. Sin unidad, con movimiento reducido
- * (la cabeza salta y queda fija) o sin color en reposo (no hay tono que cambiar), `null`.
- */
-export function railTimerDelay(head: number | null, target: number | null, reduced: boolean, noColor: boolean): number | null {
-	if (target === null || reduced) return null;
-	if (head !== target) return RAIL_STEP_MS;
-	return noColor ? null : RAIL_PULSE_MS;
-}
-
-/** Movimiento reducido según los indicadores de gomemory (`--no-motion` y sus variables). */
-export function railMotionReduced(env: NodeJS.ProcessEnv = process.env, argv: readonly string[] = process.argv): boolean {
-	const on = (value: string | undefined) => Boolean(value) && value !== "0" && value?.toLowerCase() !== "false";
-	return on(env.GOMEMORY_NO_MOTION) || on(env.GOMEMORY_REDUCED_MOTION) || argv.includes("--no-motion");
-}
-
-/** Columna donde descansa la cabeza del riel: bajo el centro de la cápsula activa. */
-export function hcdRailTarget(layout: HcdRouteLayout | null): number | null {
-	const active = layout?.cells.find((c) => c.state === "active");
-	return active ? railCenter(active) : null;
-}
-
-/**
- * Fila del riel (HCD-133): el láser de la cabecera (`renderLaserRow`: estela, haz de
- * sextante y cabeza █) desde la columna 0 hasta `head`, y una marca `·` bajo cada
- * etapa pendiente que quede detrás de la cabeza. Mide como mucho lo que la ruta.
- * `headLevel` (HCD-134) es la opacidad del latido de la cabeza; sin color o sin RGB no aplica.
- */
-export function renderHcdRail(layout: HcdRouteLayout | null, head: number, theme: FooterTheme, noColor = Boolean(process.env.NO_COLOR), headLevel = 1): string {
-	if (!layout || hcdRailTarget(layout) === null) return "";
-	const end = Math.max(0, Math.min(Math.floor(head), layout.width - 1));
-	const marks = layout.cells.filter((c) => c.state === "pending").map(railCenter).filter((col) => col > end);
-	const headerTheme = {
-		fg: (role: string, text: string) => theme.fg(role, text),
-		bold: (text: string) => typeof theme.style === "function" ? theme.style(text, { bold: true }) : text,
-		getFgAnsi: theme.getFgAnsi ? (role: string) => theme.getFgAnsi!(role) : undefined,
-		getBgAnsi: theme.getBgAnsi ? (role: string) => theme.getBgAnsi!(role) : undefined,
-	};
-	let out = renderLaserRow(noColor, headerTheme, end + 1, "", headLevel);
-	let col = end + 1;
-	for (const mark of marks) {
-		out += " ".repeat(mark - col) + (noColor ? "·" : theme.fg("dim", "·"));
-		col = mark + 1;
-	}
-	return out;
+	const dots = theme.fg("dim", "…");
+	const compact = [index > 0 ? dots : "", current, index < steps.length - 1 ? dots : ""].filter(Boolean).join(arrow);
+	if (visibleWidth(compact) <= width) return compact;
+	if (visibleWidth(current) <= width) return current;
+	const tiny = chip(stage, index, true);
+	return visibleWidth(tiny) <= width ? tiny : truncateToWidth(`● ${HCD_STAGES[stage]}`, width, "…");
 }
 
 // Give each footer section room without costing rows in short panes.
@@ -299,12 +202,10 @@ export function footerPadding(width: number, height: number) {
 	return { inset: width >= 32 ? 1 : 0, sectionGap: width >= 64 && tall, metricsGap: tall };
 }
 
-export function layoutFooterRows(progress: string, metrics: string, project: string, hasUnit: boolean, padding: ReturnType<typeof footerPadding>, rail = ""): string[] {
+export function layoutFooterRows(progress: string, metrics: string, project: string, hasUnit: boolean, padding: ReturnType<typeof footerPadding>): string[] {
 	const lines: string[] = [];
 	if (progress) {
 		lines.push(progress);
-		// HCD-133: el riel va pegado a la ruta, con el mismo margen lateral para alinear columnas.
-		if (rail) lines.push(rail);
 		// Aire tras la ruta HCD o la actividad del modelo («Modelo: …»), también sin unidad.
 		if (padding.sectionGap) lines.push("");
 	}
@@ -351,30 +252,24 @@ export function observeModelActivity(pi: Pick<ExtensionAPI, "on">, notify: (acti
 }
 
 export function renderFooterProgress(unit: FooterHcdInfo | null, activity: ModelActivity | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): string {
-	return footerProgress(unit, activity, width, theme, glyphs).text;
-}
-
-/** Fila de progreso y la ruta que lleva al principio (HCD-133: el riel se alinea con ella). */
-export function footerProgress(unit: FooterHcdInfo | null, activity: ModelActivity | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): { text: string; route: HcdRouteLayout | null } {
-	const routeAt = (w: number) => hcdRouteLayout(unit, w, theme, glyphs);
-	const only = (route: HcdRouteLayout | null) => ({ text: route?.text ?? "", route });
-	if (!activity || width <= 0) return only(routeAt(width));
+	const routeAt = (w: number) => renderHcdRoute(unit, w, theme, glyphs);
+	const route = routeAt(width);
+	if (!activity || width <= 0) return route;
 	const [long, short, tiny] = ACTIVITY[activity];
 	const label = (text: string) => footerCapsule(theme, glyphs, "plan", text) ?? styled(theme, text, "text", true);
 	const full = label(`Modelo: ${long}`);
 	const compact = label(`M: ${short}`);
-	const route = routeAt(width);
-	if (!route) return { text: fitFooter(width, [[full, ""], [compact, ""]], `M:${short}`), route: null };
+	if (!route) return fitFooter(width, [[full, ""], [compact, ""]], `M:${short}`);
 	const separator = theme.fg("dim", " · ");
 	for (const chip of [full, compact]) {
-		if (visibleWidth(route.text + separator + chip) <= width) return { text: route.text + separator + chip, route };
+		if (visibleWidth(route + separator + chip) <= width) return route + separator + chip;
 	}
 	const budget = width - visibleWidth(separator + compact);
-	const abbreviated = budget >= 6 ? routeAt(budget) : null;
-	if (abbreviated?.text) return { text: abbreviated.text + separator + compact, route: abbreviated };
+	const abbreviated = budget >= 6 ? routeAt(budget) : "";
+	if (abbreviated) return abbreviated + separator + compact;
 	const minimal = ` · M:${tiny}`;
 	const left = routeAt(width - visibleWidth(minimal));
-	return left?.text ? { text: left.text + minimal, route: left } : only(route);
+	return left ? left + minimal : route;
 }
 
 /**
@@ -1471,51 +1366,6 @@ export default function (pi: ExtensionAPI) {
 			};
 			requestRender = triggerRender;
 
-			// HCD-133: la cabeza del riel recorre las celdas hasta la etapa activa.
-			// HCD-134: en reposo late (8 tonos); un único temporizador sirve a ambos.
-			let railHead: number | null = null;
-			let railTarget: number | null = null;
-			let railShape = "";
-			let railPulse = 0;
-			let railTimer: ReturnType<typeof setTimeout> | null = null;
-			const stopRail = () => {
-				if (railTimer) clearTimeout(railTimer);
-				railTimer = null;
-			};
-			const scheduleRail = () => {
-				if (railTimer || disposed) return;
-				const delay = railTimerDelay(railHead, railTarget, railMotionReduced(), Boolean(process.env.NO_COLOR));
-				if (delay === null) return;
-				railTimer = setTimeout(() => {
-					railTimer = null;
-					if (disposed) return;
-					if (railHead !== railTarget) railHead = stepRailHead(railHead, railTarget, false);
-					else railPulse = (railPulse + 1) % LASER_PULSE_STEPS;
-					scheduleRail();
-					triggerRender();
-				}, delay);
-				(railTimer as any)?.unref?.();
-			};
-			const followRail = (route: HcdRouteLayout | null) => {
-				const target = hcdRailTarget(route);
-				// Otra forma de la ruta (ancho, carril o abreviatura): la cabeza salta, no recorre.
-				const shape = route ? `${route.width}:${route.cells.length}` : "";
-				if (target === null || shape !== railShape) {
-					stopRail();
-					railHead = target;
-				}
-				if (target !== railTarget) {
-					// Nuevo destino: el latido en curso cede al recorrido y vuelve a empezar en el tono pleno.
-					stopRail();
-					railPulse = 0;
-				}
-				railShape = shape;
-				railTarget = target;
-				if (railMotionReduced()) railHead = railTarget;
-				scheduleRail();
-			};
-			const railLevel = () => (railHead !== null && railHead === railTarget ? laserPulseLevel(railPulse) : 1);
-
 			const refreshGitStats = () => {
 				if (disposed || !ctx.cwd) return;
 				gitAbort?.abort();
@@ -1553,7 +1403,6 @@ export default function (pi: ExtensionAPI) {
 			return {
 				dispose() {
 					disposed = true;
-					stopRail();
 					clearInterval(gitTimer);
 					gitAbort?.abort();
 					gitAbort = null;
@@ -1621,9 +1470,7 @@ export default function (pi: ExtensionAPI) {
 					const hcd = hcdState().unit;
 					const padding = footerPadding(width, tui?.terminal?.rows ?? 0);
 					const contentWidth = width - padding.inset * 2;
-					const { text: progress, route } = footerProgress(hcd, modelActivity, contentWidth, theme, activeGlyphs);
-					followRail(route);
-					const rail = renderHcdRail(route, railHead ?? 0, theme, undefined, railLevel());
+					const progress = renderFooterProgress(hcd, modelActivity, contentWidth, theme, activeGlyphs);
 					const line1 = renderFooterLine1(
 						{
 							currentContextTokens,
@@ -1677,7 +1524,7 @@ export default function (pi: ExtensionAPI) {
 						activeGlyphs,
 					);
 
-					return layoutFooterRows(progress, line1, line2, Boolean(hcd), padding, rail);
+					return layoutFooterRows(progress, line1, line2, Boolean(hcd), padding);
 				},
 			};
 		});

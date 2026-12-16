@@ -62,20 +62,20 @@ export function piBlock(selectedTools: unknown[] = []): string {
 	const lines = [
 		"## Protocolo de pi-gomemory en Pi",
 		"",
-		"- Las tools de gomemory (mcp__gomemory__*) y codegraph (codegraph_explore) declaradas en este prompt se llaman directamente.",
+		"- Alcance: responde consultas y análisis sin editar. Implementa solo lo solicitado, sin refactorizar de paso. Preserva lo demás. No repitas comprobaciones vigentes.",
 	];
 	if (codemode) {
 		lines.push(
-			"- Codemode activo: el resto de tools de gomemory (review_*, octopus_*, pack_*, hcd_history, socratica_flow…) no se pierden; se llaman desde la tool 'codemode' con 'tools.<nombre>(args)'. No recurras a grep/find por no verlas como directas. Si una skill nombra una tool que no está declarada (por ejemplo socratica_flow), antes de concluir que una tool no existe búscala desde codemode con searchTools('<nombre>') y llámala por ahí.",
+			"- Codemode activo: llama directamente las tools declaradas. Para las demás (p. ej. socratica_flow), usa searchTools('<nombre>') y tools.<nombre>(args) en codemode.",
 		);
 	}
 	lines.push(
-		"- Impacto antes de editar: antes de editar código, comprueba en solo lectura el índice con `codegraph status --strict --json` y consulta `codegraph_explore` (o `codegraph explore`). Si el índice está ausente, desfasado o no verificable, o el grafo no cubre alguna ruta, declara la cobertura parcial.",
-		"- HCD en Pi: sigue el motor `mem hcd` (git desacoplado, `hcd_git_flow=off`; ramas, commits y PR van por `gitlab-release`). Ejecuta una verificación `mem hcd verify` por llamada Bash (sin agrupar en bucles) para actualizar el panel `/tasks` de Pi; al cierre, revalida caducadas con `mem hcd verify --stale`.",
-		"- Modo plan: solo al planificar (`/plan`), llama a `get_plan_context()` o `mem plan-context`, valida impacto en solo lectura con `codegraph_explore`, entrega el Mapa de impacto y el árbol atómico y detente. Al aprobarse el plan, pásalo a HCD con `mem hcd start --from-plan` sin re-descomponer.",
-		"- Splash: usa la tool `splash_review` (ruta del documento y lente opcional; sin historial ni memoria, sin autoevaluación y sin tomar un fallo por aprobación), respetando el tope de 1 ronda completa y `--recheck` de gomemory.",
-		"- Preguntas interactivas: usa `socratica_questions` solo en `/plan` (`mode='plan'`), Socrática (`mode='refine'|'scrutiny'|'specify'`, `socratica_flow` y `socratica_review` en el Paso 4) y `hcd-clarify` (`mode='hcd'`, una pregunta a la vez). Si devuelve `ui_unavailable`, recurre a texto.",
-		"- Si gomemory no respondió al iniciar la sesión, usa la CLI 'mem' (mem context, mem search) o get_context().",
+		"- Impacto antes de editar: antes de editar código, usa `codegraph status --strict --json` y `codegraph_explore`. Declara cobertura parcial si falta una ruta o el índice está ausente, desfasado o no verificable.",
+		"- HCD en Pi: una verificación `mem hcd verify` por llamada Bash para el panel /tasks; al cierre `mem hcd verify --stale`. `hcd_git_flow=off`: gitlab-release.",
+		"- Modo plan: solo al planificar (/plan), usa get_plan_context() y codegraph_explore en lectura. Entrega Mapa de impacto y árbol atómico; detente. Si se aprueba con HCD: `mem hcd start --from-plan`.",
+		"- Splash: splash_review solo con documento y lente, sin autoevaluación. Una ronda y --recheck; fallo no aprueba.",
+		"- Preguntas interactivas: socratica_questions solo en /plan (mode='plan'), Socrática (refine/scrutiny/specify; paso 4: socratica_flow y socratica_review) y hcd-clarify (mode='hcd', una por vez). ui_unavailable: texto.",
+		"- Si falla gomemory al inicio: `mem context` o get_context().",
 	);
 	return lines.join("\n");
 }
@@ -116,6 +116,7 @@ export default function (pi: ExtensionAPI) {
 	});
 	let pending: Promise<MemContext> | undefined;
 	let warned = false;
+	const impactNotices = new Set<string>();
 	let lastRefreshAt = 0;
 	let refreshInFlight = false;
 	const impact = new Map<string, Set<string>>();
@@ -169,6 +170,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event: any, ctx: any) => {
 		warned = false;
 		impact.clear();
+		impactNotices.clear();
 		pending = load(cwdOf(ctx)); // no se espera: el arranque no se bloquea
 	});
 
@@ -177,11 +179,17 @@ export default function (pi: ExtensionAPI) {
 		const direct = /^(?:mcp__codegraph__)?codegraph_explore$/.test(name);
 		// Solo una invocación simple: no interpretar composición o redirecciones de shell como evidencia.
 		const cli = name === "bash" && /^\s*codegraph\s+explore\s+(?:'[^'\n]*'|"[^"$`\\\n]*"|[\w./:-]+)\s*$/.test(String(event?.input?.command ?? ""));
-		if (event?.isError || (!direct && !cli)) return;
+		if (!direct && !cli) return;
 		const cwd = cwdOf(ctx);
 		if (!cwd) return;
-		const project = projectPath(event?.input?.projectPath || cwd);
-		if (project !== projectPath(cwd)) return;
+		const project = projectPath(cwd);
+		const target = event?.input?.projectPath;
+		if (target && target !== cwd && projectPath(target) !== project) return;
+		if (event?.isError) {
+			// Tras un intento fallido, vuelve a advertir antes de editar.
+			impactNotices.clear();
+			return;
+		}
 		const paths = impact.get(project) ?? new Set<string>();
 		for (const block of event?.content ?? []) {
 			if (block?.type !== "text" || typeof block.text !== "string") continue;
@@ -196,13 +204,20 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_call", async (event: any, ctx: any) => {
 		if (event?.toolName !== "edit" && event?.toolName !== "write") return;
+		if (!ctx?.ui?.notify) return;
 		const cwd = cwdOf(ctx);
 		const path = event?.input?.path;
 		if (typeof path === "string" && isDocPath(path)) return;
 		const project = cwd ? projectPath(cwd) : undefined;
-		if (!project || typeof path !== "string" || !impact.get(project)?.has(resolve(project, path))) {
-			ctx?.ui?.notify?.(`Impacto no verificado para ${typeof path === "string" ? path : "la ruta solicitada"} en este proyecto y sesión; consulta CodeGraph antes de editar.`, "warning");
+		if (project && typeof path === "string" && path) {
+			const file = resolve(project, path);
+			if (impact.get(project)?.has(file)) return;
+			// El aviso no acredita cobertura: solo evita repetir la notificación.
+			const key = JSON.stringify([project, file]);
+			if (impactNotices.has(key)) return;
+			impactNotices.add(key);
 		}
+		ctx.ui.notify(`Impacto no verificado para ${typeof path === "string" ? path : "la ruta solicitada"} en este proyecto y sesión; consulta CodeGraph antes de editar.`, "warning");
 	});
 
 	pi.on("tool_execution_end", async (event: any, ctx: any) => {
@@ -218,6 +233,7 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("before_agent_start", async (event: any, ctx: any) => {
+		impactNotices.clear();
 		const current = (pending ??= load(cwdOf(ctx)));
 		const mem = await current;
 		if ("error" in mem) {

@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.3.1](releases/v2.3.1.md)
+Recupera los iconos de Nerd Font, conserva las cápsulas HCD en una fila y retira el láser de la cabecera y del pie.
+
 [Notas de v2.3.0](releases/v2.3.0.md)
 Riel láser de progreso bajo la ruta HCD del pie, ruta sin `/hcd`, etapa activa resaltada y cabeza del riel que late (HCD-133 y HCD-134).
 

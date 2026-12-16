@@ -148,14 +148,10 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	}
 	const mascotWide = renderHeaderArt("mascot", 110, true);
 	assert.equal(mascotWide.length, 15);
-	// Láser bajo `pi-go`: estela de puntos, haz en la fila media de sextantes y cabeza █; el subtítulo arranca bajo `memory`.
-	const laserRe = /\u{1FB03}( \u{1FB03})+\u{1FB03}*\u{1FB0B}+█ {3}Harness Continual Development$/u;
-	assert.match(mascotWide[9], laserRe);
-	const wordmarkStart = Math.min(...mascotWide.slice(2, 8).map(row => Array.from(row).findIndex(ch => /[\u{1FB00}-\u{1FB3B}]/u.test(ch))));
-	const laserCells = Array.from(mascotWide[9]);
+	assert.match(mascotWide[9], /Harness Continual Development$/);
+	assert.doesNotMatch(mascotWide[9], /[\u{1FB03}\u{1FB0B}]/u);
 	const wordmarkEnd = Math.max(...mascotWide.slice(2, 8).map(row => Array.from(row.trimEnd()).length));
-	assert.equal(laserCells.length, wordmarkEnd, "el subtítulo termina alineado con la `y` de memory");
-	assert.equal(laserCells.indexOf("\u{1FB03}"), wordmarkStart, "el láser arranca alineado con el wordmark");
+	assert.equal(Array.from(mascotWide[9]).length, wordmarkEnd, "el subtítulo termina alineado con la `y` de memory");
 	const sextantRe = /[\u{1FB00}-\u{1FB3B}]/u;
 	assert.ok(mascotWide.slice(2, 8).every(row => sextantRe.test(row)), "el wordmark del lockup ocupa las filas 2–7 en sextantes");
 	const lockupWide = renderHeaderArt("mascot", 140, true);
@@ -213,18 +209,16 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	assert.ok(joinedClaude.includes("38;2;255;123;123m"), "lengua usa error de claude");
 	assert.ok(!joinedClaude.includes("109;207;252m"), "no debe quedar el cian fijo original");
 	assert.ok(!joinedClaude.includes("5;111;224m"), "no debe quedar el azul fijo original");
-	assert.match(mascotClaude[9], /38;2;224;122;95m\u{1FB0B}/u, "el haz del láser usa accent de claude");
-	assert.match(mascotClaude[9], /\x1b\[1;38;2;\d+;\d+;\d+m█/, "la cabeza del láser va en negrita (núcleo caliente)");
-	assert.doesNotMatch(mascotClaude[9], /34;227;247m/, "el láser no conserva el cian fijo con otro tema");
+	assert.ok(mascotClaude[9].includes("Harness Continual Development"));
 
 	const block = renderHeaderArt("block", 80, false, fakeTheme);
 	assert.equal(block.length, 8);
-	assert.ok(block[7].includes("<accent>") && block[7].includes("<dim>") && block[7].includes("Harness Continual Development"), "block añade el láser con tokens si el tema no expone RGB");
+	assert.ok(block[7].includes("<muted>Harness Continual Development"));
 	assert.ok(block.some(line => line.includes("<muted>") && line.includes("<accent>") && line.includes("<text>")));
 	assert.ok(block.every(line => Array.from(cleanTokens(line)).length <= 80));
 	const blockClaude = renderHeaderArt("block", 80, false, claudeTheme);
 	assert.equal(blockClaude.length, 8);
-	assert.match(blockClaude[7], /38;2;224;122;95m\u{1FB0B}/u, "el láser de block usa accent de claude");
+	assert.doesNotMatch(blockClaude[7], /[\u{1FB03}\u{1FB0B}█]/u);
 	assert.ok(blockClaude.join("\n").includes("38;2;184;173;163m"), "block usa muted de claude en pi-");
 	assert.ok(blockClaude.join("\n").includes("38;2;224;122;95m"), "block usa accent de claude en go");
 	assert.ok(blockClaude.join("\n").includes("38;2;245;239;230m"), "block usa text de claude en memory");
@@ -232,22 +226,16 @@ test("HCD-119: la mascota pixel-art remapea los 7 colores al tema activo y las 4
 	assert.equal(blockPlain.length, 8);
 	assert.ok(blockPlain.slice(0, 6).every(row => Array.from(row).length <= 80 && /^[\s█▌▐\u{1FB00}-\u{1FB3B}]*$/u.test(row)));
 	assert.equal(blockPlain[6], "");
-	assert.match(blockPlain[7], laserRe);
+	assert.equal(blockPlain[7].trim(), "Harness Continual Development");
 	assert.ok(Array.from(blockPlain[7]).length <= 80);
 	assert.ok(blockPlain.some(row => sextantRe.test(row)), "block usa el mismo trazo en sextantes que mascot");
 	assert.deepEqual(renderHeaderArt("block", 78, true).length, 1, "por debajo de 79 cols block cae al wordmark compacto");
 
 	const signal = renderHeaderArt("signal", 80, false, fakeTheme);
-	assert.equal(signal.length, 5);
+	assert.equal(signal.length, 4);
 	assert.ok(signal.some(line => line.includes("<muted>") && line.includes("◆") && line.includes("<accent>") && line.includes("<text>")));
-	assert.ok(signal[3].includes("<accent>") && signal[3].includes("\u{1FB0B}") && signal[3].includes("█"), "signal lleva el láser con tokens del tema");
 	const signalPlain = renderHeaderArt("signal", 80, true);
-	const signalStart = Math.min(...signalPlain.slice(0, 3).map(row => row.search(/\S/)));
-	const signalEnd = Math.max(...signalPlain.slice(0, 3).map(row => Array.from(row.trimEnd()).length));
-	const signalLaser = Array.from(signalPlain[3]);
-	assert.equal(signalLaser.findIndex(ch => ch !== " "), signalStart, "el láser de signal arranca en la P");
-	assert.equal(signalLaser.length, signalEnd, "el láser de signal termina en la Y");
-	assert.equal(signalLaser.at(-1), "█");
+	assert.equal(signalPlain[3].trim(), "◆   H A R N E S S   C O N T I N U A L   ◆");
 	assert.ok(signal.some(line => line.includes("H A R N E S S")));
 	assert.ok(signal.every(line => Array.from(cleanTokens(line)).length <= 80));
 

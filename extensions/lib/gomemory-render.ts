@@ -1,5 +1,65 @@
 import { execFile } from "node:child_process";
 
+// Primitivas compartidas por cabecera y pie, sin inicializar ninguna extensión.
+
+export type HeaderTheme = {
+  fg(token: string, text: string): string;
+  bold(text: string): string;
+  inverse?(text: string): string;
+  getFgAnsi?(token: string): string;
+  getBgAnsi?(token: string): string;
+};
+
+export type RGBTuple = readonly [number, number, number];
+
+function parseAnsiRgb(seq: string | undefined): RGBTuple | undefined {
+	if (!seq) return undefined;
+	const match = /\x1b\[(?:38|48);2;(\d+);(\d+);(\d+)m/.exec(seq);
+	if (!match) return undefined;
+	return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+function tryAnsi(fn: (() => string) | undefined): string | undefined {
+	if (!fn) return undefined;
+	try {
+		return fn();
+	} catch {
+		return undefined;
+	}
+}
+
+export function resolveThemeRgb(theme: HeaderTheme | undefined, token: string, preferBg = false): RGBTuple | undefined {
+	if (!theme) return undefined;
+	const primary = preferBg
+		? tryAnsi(() => theme.getBgAnsi?.(token) ?? "")
+		: tryAnsi(() => theme.getFgAnsi?.(token) ?? "");
+	const secondary = preferBg
+		? tryAnsi(() => theme.getFgAnsi?.(token) ?? "")
+		: tryAnsi(() => theme.getBgAnsi?.(token) ?? "");
+	const viaFg = typeof theme.fg === "function" ? tryAnsi(() => theme.fg(token, "x")) : undefined;
+	return parseAnsiRgb(primary) ?? parseAnsiRgb(secondary) ?? parseAnsiRgb(viaFg);
+}
+
+export function mixRgb(a: RGBTuple, b: RGBTuple, weightA: number): RGBTuple {
+	const wb = 1 - weightA;
+	return [
+		Math.round(a[0] * weightA + b[0] * wb),
+		Math.round(a[1] * weightA + b[1] * wb),
+		Math.round(a[2] * weightA + b[2] * wb),
+	];
+}
+
+// Bits del sextante: 1 sup-izq, 2 sup-der, 4 med-izq, 8 med-der, 16 inf-izq, 32 inf-der.
+// Unicode omite los patrones que ya existen como bloques clásicos (vacío, ▌, ▐, █).
+export function sextantChar(bits: number): string {
+	if (bits <= 0) return " ";
+	if (bits >= 63) return "█";
+	if (bits === 21) return "▌";
+	if (bits === 42) return "▐";
+	const offset = bits < 21 ? 1 : bits < 42 ? 2 : 3;
+	return String.fromCodePoint(0x1fb00 + bits - offset);
+}
+
 const CONTEXT_OVERLAYS = Symbol.for("pi-gomemory.context-overlays");
 export function contextOverlays(): WeakSet<object> {
 	const shared = globalThis as typeof globalThis & { [CONTEXT_OVERLAYS]?: WeakSet<object> };

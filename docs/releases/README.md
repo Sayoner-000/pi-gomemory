@@ -2,6 +2,7 @@
 
 Consulta la [última release publicada](https://github.com/Sayoner-000/pi-gomemory/releases/latest) en GitHub. Las notas describen cada entrega; no sustituyen la [referencia de uso actual](../usage.md).
 
+- [v2.3.1](v2.3.1.md)
 - [v2.3.0](v2.3.0.md)
 - [v2.2.1](v2.2.1.md)
 - [v2.2.0](v2.2.0.md)
