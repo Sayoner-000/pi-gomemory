@@ -34,16 +34,9 @@ func TestHCD027MCPModes(t *testing.T) {
 	for _, op := range operations {
 		for _, mode := range []os.FileMode{0600, 0640, 0644} {
 			t.Run(fmt.Sprintf("%s/%04o", op.name, mode), func(t *testing.T) {
-				home := t.TempDir()
-				t.Setenv("HOME", home)
-				// InstallAll runs doctor; never start the real agent from this fixture.
-				fakeBin := t.TempDir()
-				writeExec(t, filepath.Join(fakeBin, "pi"), "exit 0")
-				t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
-				opts := &Options{
-					HomeDir: home, PiAgentDir: filepath.Join(home, ".pi", "agent"),
-					LocalBinDir: filepath.Join(home, ".local", "bin"),
-				}
+				opts := sandbox(t)
+				// Exercise InstallAll without probing tools from the runner's PATH.
+				writeExec(t, filepath.Join(os.Getenv("PATH"), "pi"), "exit 0")
 				servers := map[string]any{
 					"foreign": map[string]any{
 						"command": "synthetic-command",
