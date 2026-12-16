@@ -326,8 +326,35 @@ function laserCells(length: number): Array<{ ch: string; t: number }> {
 	});
 }
 
+// HCD-134: latido de la cabeza del riel (concepto «Riel · 1 fila»: opacidad 1 → mínimo → 1 en
+// 1,4 s, ease-in-out). En terminal son 8 tonos con opacidad coseno; el mínimo 0,7 evita que la
+// cabeza se funda con el haz en el punto más tenue.
+export const LASER_PULSE_STEPS = 8;
+export const LASER_PULSE_FLOOR = 0.7;
+
+/** Opacidad de la cabeza en el paso `step` del latido (1 en el paso 0, el mínimo a mitad de ciclo). */
+export function laserPulseLevel(step: number): number {
+	const phase = (((step % LASER_PULSE_STEPS) + LASER_PULSE_STEPS) % LASER_PULSE_STEPS) / LASER_PULSE_STEPS;
+	return 1 - (1 - LASER_PULSE_FLOOR) * (1 - Math.cos(2 * Math.PI * phase)) / 2;
+}
+
+/**
+ * Color de la cabeza del láser: núcleo caliente (text con un 15 % de accent) mezclado con el
+ * fondo de la terminal según `level` (1 = sin atenuar). Sin RGB legible del tema, `undefined`.
+ */
+export function laserHeadRgb(theme: HeaderTheme | undefined, level = 1): RGBTuple | undefined {
+	const accent = resolveThemeRgb(theme, "accent");
+	if (!accent) return undefined;
+	const text = resolveThemeRgb(theme, "text") ?? [229, 244, 255];
+	const hot = mixRgb(text, accent, 0.85);
+	if (level >= 1) return hot;
+	const backdrop = resolveThemeRgb(theme, "scrollbarTrack") ?? [9, 17, 35];
+	return mixRgb(hot, backdrop, level);
+}
+
 // `tagline` vacío pinta solo el haz (signal, que lleva su propio subtítulo espaciado).
-export function renderLaserRow(noColor: boolean, theme?: HeaderTheme, length = LASER_WIDTH, tagline: string = HCD_TAGLINE): string {
+// `headLevel` (HCD-134) atenúa solo la cabeza para el latido del riel; la cabecera no lo pasa.
+export function renderLaserRow(noColor: boolean, theme?: HeaderTheme, length = LASER_WIDTH, tagline: string = HCD_TAGLINE, headLevel = 1): string {
 	const gap = tagline ? " ".repeat(LASER_GAP) : "";
 	const cells = laserCells(length);
 	if (noColor) return cells.map(c => c.ch).join("") + gap + tagline;
@@ -346,7 +373,7 @@ export function renderLaserRow(noColor: boolean, theme?: HeaderTheme, length = L
 	const paint = (rgb: RGBTuple, s: string, bold = false) => `\x1b[${bold ? "1;" : ""}38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${s}\x1b[0m`;
 	const out = cells.map((c, i) => {
 		if (c.ch === " ") return c.ch;
-		if (c.ch === LASER_HEAD) return paint(hot, c.ch, true);
+		if (c.ch === LASER_HEAD) return paint(headLevel >= 1 ? hot : mixRgb(hot, backdrop, headLevel), c.ch, true);
 		if (c.ch === LASER_DOT) return paint(mixRgb(accent, backdrop, 0.2 + 0.6 * c.t), c.ch);
 		// Haz: se aviva hacia la cabeza (resplandor) en las últimas celdas.
 		const toHead = length - 1 - i;

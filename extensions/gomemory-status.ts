@@ -12,8 +12,8 @@ import { basename, join } from "node:path";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
-import { paintFooterCapsule, themeFingerprint } from "./lib/gomemory-render.ts";
-import { renderLaserRow } from "./gomemory-banner.ts";
+import { paintActiveCapsule, paintFooterCapsule, themeFingerprint } from "./lib/gomemory-render.ts";
+import { LASER_PULSE_STEPS, laserPulseLevel, renderLaserRow } from "./gomemory-banner.ts";
 
 export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string; powerlineLeft?: string; powerlineRight?: string };
 let activeGlyphs: StatusGlyphs = { mode: "unicode", brand: "◆", branch: "", folder: "", hcd: "◆" };
@@ -123,11 +123,17 @@ function styled(theme: FooterTheme, text: string, fg: string, bold = false): str
 	return theme.fg(fg, text);
 }
 
-function footerCapsule(theme: FooterTheme, glyphs: StatusGlyphs, kind: "brand" | "hcd" | "hcd-done" | "hcd-pending" | "plan", text: string): string | undefined {
+function footerCapsule(theme: FooterTheme, glyphs: StatusGlyphs, kind: "brand" | "hcd" | "hcd-active" | "hcd-done" | "hcd-pending" | "plan", text: string): string | undefined {
 	if (process.env.NO_COLOR) return;
 	try {
 		const caps = glyphs.mode === "nerd" && glyphs.powerlineLeft && glyphs.powerlineRight
 			? { left: glyphs.powerlineLeft, right: glyphs.powerlineRight } : undefined;
+		// HCD-134: la etapa activa de la ruta destaca con el accent aclarado (concepto «Riel · 1 fila»).
+		if (kind === "hcd-active") {
+			const fgOf = (role: string) => theme.getFgAnsi?.(role) ?? "";
+			return paintActiveCapsule(text, fgOf("accent"), fgOf("text"), fgOf("scrollbarTrack"), caps)
+				?? footerCapsule(theme, glyphs, "hcd", text);
+		}
 		const background = kind === "brand" ? theme.getFgAnsi?.("accent")
 			: theme.getBgAnsi?.(kind === "hcd" ? "customMessageBg" : "selectedBg");
 		const foreground = theme.getFgAnsi?.(kind === "hcd" ? "customMessageLabel"
@@ -184,7 +190,7 @@ export function hcdRouteLayout(unit: FooterHcdInfo | null, width: number, theme:
 	const stateOf = (i: number): HcdRouteCellState => i < index ? "done" : i === index ? "active" : "pending";
 	const chip = (step: HcdStage, i: number, short: boolean) => {
 		const label = `${i < index ? "✓" : i === index ? "●" : "○"} ${short ? HCD_STAGES[step] : step}`;
-		const kind = i === index ? "hcd" : i < index ? "hcd-done" : "hcd-pending";
+		const kind = i === index ? "hcd-active" : i < index ? "hcd-done" : "hcd-pending";
 		return footerCapsule(theme, glyphs, kind, label)
 			?? styled(theme, label, i === index ? "accent" : i < index ? "success" : "muted", i === index);
 	};
@@ -223,6 +229,8 @@ const railCenter = (cell: HcdRouteCell) => cell.start + Math.floor(cell.width / 
 
 /** Intervalo entre pasos de la cabeza del riel mientras recorre las celdas. */
 export const RAIL_STEP_MS = 28;
+/** Intervalo entre tonos del latido de la cabeza en reposo (HCD-134: 8 tonos, ciclo de 1,4 s). */
+export const RAIL_PULSE_MS = 175;
 
 /**
  * Siguiente columna de la cabeza del riel: avanza hacia `target` a pasos cada vez
@@ -235,6 +243,17 @@ export function stepRailHead(current: number | null, target: number | null, redu
 	const distance = target - current;
 	if (distance === 0) return target;
 	return current + Math.sign(distance) * Math.max(1, Math.ceil(Math.abs(distance) / 5));
+}
+
+/**
+ * Intervalo del temporizador único del riel (HCD-134): recorre cada `RAIL_STEP_MS` hasta el
+ * destino y, ya en reposo, late cada `RAIL_PULSE_MS`. Sin unidad, con movimiento reducido
+ * (la cabeza salta y queda fija) o sin color en reposo (no hay tono que cambiar), `null`.
+ */
+export function railTimerDelay(head: number | null, target: number | null, reduced: boolean, noColor: boolean): number | null {
+	if (target === null || reduced) return null;
+	if (head !== target) return RAIL_STEP_MS;
+	return noColor ? null : RAIL_PULSE_MS;
 }
 
 /** Movimiento reducido según los indicadores de gomemory (`--no-motion` y sus variables). */
@@ -253,8 +272,9 @@ export function hcdRailTarget(layout: HcdRouteLayout | null): number | null {
  * Fila del riel (HCD-133): el láser de la cabecera (`renderLaserRow`: estela, haz de
  * sextante y cabeza █) desde la columna 0 hasta `head`, y una marca `·` bajo cada
  * etapa pendiente que quede detrás de la cabeza. Mide como mucho lo que la ruta.
+ * `headLevel` (HCD-134) es la opacidad del latido de la cabeza; sin color o sin RGB no aplica.
  */
-export function renderHcdRail(layout: HcdRouteLayout | null, head: number, theme: FooterTheme, noColor = Boolean(process.env.NO_COLOR)): string {
+export function renderHcdRail(layout: HcdRouteLayout | null, head: number, theme: FooterTheme, noColor = Boolean(process.env.NO_COLOR), headLevel = 1): string {
 	if (!layout || hcdRailTarget(layout) === null) return "";
 	const end = Math.max(0, Math.min(Math.floor(head), layout.width - 1));
 	const marks = layout.cells.filter((c) => c.state === "pending").map(railCenter).filter((col) => col > end);
@@ -264,7 +284,7 @@ export function renderHcdRail(layout: HcdRouteLayout | null, head: number, theme
 		getFgAnsi: theme.getFgAnsi ? (role: string) => theme.getFgAnsi!(role) : undefined,
 		getBgAnsi: theme.getBgAnsi ? (role: string) => theme.getBgAnsi!(role) : undefined,
 	};
-	let out = renderLaserRow(noColor, headerTheme, end + 1, "");
+	let out = renderLaserRow(noColor, headerTheme, end + 1, "", headLevel);
 	let col = end + 1;
 	for (const mark of marks) {
 		out += " ".repeat(mark - col) + (noColor ? "·" : theme.fg("dim", "·"));
@@ -1452,13 +1472,29 @@ export default function (pi: ExtensionAPI) {
 			requestRender = triggerRender;
 
 			// HCD-133: la cabeza del riel recorre las celdas hasta la etapa activa.
+			// HCD-134: en reposo late (8 tonos); un único temporizador sirve a ambos.
 			let railHead: number | null = null;
 			let railTarget: number | null = null;
 			let railShape = "";
-			let railTimer: ReturnType<typeof setInterval> | null = null;
+			let railPulse = 0;
+			let railTimer: ReturnType<typeof setTimeout> | null = null;
 			const stopRail = () => {
-				if (railTimer) clearInterval(railTimer);
+				if (railTimer) clearTimeout(railTimer);
 				railTimer = null;
+			};
+			const scheduleRail = () => {
+				if (railTimer || disposed) return;
+				const delay = railTimerDelay(railHead, railTarget, railMotionReduced(), Boolean(process.env.NO_COLOR));
+				if (delay === null) return;
+				railTimer = setTimeout(() => {
+					railTimer = null;
+					if (disposed) return;
+					if (railHead !== railTarget) railHead = stepRailHead(railHead, railTarget, false);
+					else railPulse = (railPulse + 1) % LASER_PULSE_STEPS;
+					scheduleRail();
+					triggerRender();
+				}, delay);
+				(railTimer as any)?.unref?.();
 			};
 			const followRail = (route: HcdRouteLayout | null) => {
 				const target = hcdRailTarget(route);
@@ -1468,20 +1504,17 @@ export default function (pi: ExtensionAPI) {
 					stopRail();
 					railHead = target;
 				}
+				if (target !== railTarget) {
+					// Nuevo destino: el latido en curso cede al recorrido y vuelve a empezar en el tono pleno.
+					stopRail();
+					railPulse = 0;
+				}
 				railShape = shape;
 				railTarget = target;
-				if (railHead === railTarget || railTimer) return;
-				if (railMotionReduced()) {
-					railHead = railTarget;
-					return;
-				}
-				railTimer = setInterval(() => {
-					railHead = stepRailHead(railHead, railTarget, false);
-					if (railHead === railTarget) stopRail();
-					triggerRender();
-				}, RAIL_STEP_MS);
-				(railTimer as any)?.unref?.();
+				if (railMotionReduced()) railHead = railTarget;
+				scheduleRail();
 			};
+			const railLevel = () => (railHead !== null && railHead === railTarget ? laserPulseLevel(railPulse) : 1);
 
 			const refreshGitStats = () => {
 				if (disposed || !ctx.cwd) return;
@@ -1590,7 +1623,7 @@ export default function (pi: ExtensionAPI) {
 					const contentWidth = width - padding.inset * 2;
 					const { text: progress, route } = footerProgress(hcd, modelActivity, contentWidth, theme, activeGlyphs);
 					followRail(route);
-					const rail = renderHcdRail(route, railHead ?? 0, theme);
+					const rail = renderHcdRail(route, railHead ?? 0, theme, undefined, railLevel());
 					const line1 = renderFooterLine1(
 						{
 							currentContextTokens,

@@ -137,6 +137,30 @@ export function paintFooterCapsule(
 	return edge(caps.left) + body + edge(caps.right);
 }
 
+/** Peso de `text` sobre el accent en el fondo de la cápsula activa de la ruta HCD (HCD-134). */
+export const ACTIVE_CAPSULE_LIFT = 0.15;
+
+/**
+ * Cápsula de la etapa activa (HCD-134, concepto «Riel · 1 fila»): fondo = accent con un
+ * 15 % de `text` y texto = fondo de la terminal en negrita. Si ese texto no llega a 4,5:1
+ * cae al extremo negro/blanco, como `paintFooterCapsule`. Sin RGB legible devuelve
+ * `undefined` y el llamador usa su respaldo.
+ */
+export function paintActiveCapsule(
+	text: string,
+	accent: string,
+	foreground: string,
+	ink: string,
+	caps?: { left: string; right: string },
+): string | undefined {
+	const a = sgrColor(accent, 38);
+	const t = sgrColor(foreground, 38);
+	if (!a || !t || !a.params.startsWith("2;") || !t.params.startsWith("2;")) return;
+	const bg = mix(a.rgb, t.rgb, ACTIVE_CAPSULE_LIFT);
+	const params = `2;${bg.r};${bg.g};${bg.b}`;
+	return paintFooterCapsule(text, ink, `\x1b[48;${params}m`, 48, caps);
+}
+
 function mix(a: Rgb, b: Rgb, t: number): Rgb {
 	return { r: Math.round(a.r + (b.r - a.r) * t), g: Math.round(a.g + (b.g - a.g) * t), b: Math.round(a.b + (b.b - a.b) * t) };
 }
