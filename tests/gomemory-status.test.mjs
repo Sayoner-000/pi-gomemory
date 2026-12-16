@@ -355,34 +355,24 @@ test('setupFooter integra la ruta HCD, métricas y proyecto, y limpia recursos',
   );
 
   const lines = comp.render(150);
-  // HCD-133: ruta sin /hcd y riel láser justo debajo, con la cabeza ya bajo la etapa activa.
-  assert.equal(lines.length, 4);
-  const [route, rail, l1, l2] = lines.map(stripAnsi);
+  assert.equal(lines.length, 3);
+  const [route, l1, l2] = lines.map(stripAnsi);
   assert.match(route, /^\s*✓ define.*● implement.*○ verify/);
   assert.doesNotMatch(route, /\/hcd/);
-  const headAt = (row) => Array.from(row).indexOf('█');
-  assert.equal(headAt(rail), Array.from(route).indexOf('●') + Math.floor('● implement'.length / 2));
   assert.match(l1, /mem  ━/);
   assert.match(l1, /claude-opus-5-5/);
   assert.match(l2, /pi-gomemory · .*feature\/HCD-097/);
   assert.match(l2, /v1\.39\.1/);
   assert.match(l2, /◆ PLAN ON · Alt\+Ctrl\+P/);
   assert.match(l2, /ready/);
-  assert.ok(lines[3].includes('\x1b[33m◆ PLAN ON · Alt+Ctrl+P\x1b[0m'));
+  assert.ok(lines[2].includes('\x1b[33m◆ PLAN ON · Alt+Ctrl+P\x1b[0m'));
 
   const before = renders;
   hcd.set({ unitId: 'HCD-097', lane: 'fast', stage: 'verify' });
   assert.ok(renders > before, 'debe repintar al cambiar la etapa HCD');
-  const [afterHcd, startRail] = comp.render(150).map(stripAnsi);
+  const [afterHcd] = comp.render(150).map(stripAnsi);
   assert.match(afterHcd, /✓ implement.*● verify/);
-  // La cabeza arranca donde estaba y recorre las celdas hasta verify con el temporizador.
-  const verifyHead = Array.from(afterHcd).indexOf('●') + Math.floor('● verify'.length / 2);
-  assert.equal(headAt(startRail), headAt(rail));
-  const deadline = Date.now() + 2000;
-  while (headAt(stripAnsi(comp.render(150)[1])) !== verifyHead && Date.now() < deadline) {
-   await new Promise((resolve) => setTimeout(resolve, statusMod.RAIL_STEP_MS));
-  }
-  assert.equal(headAt(stripAnsi(comp.render(150)[1])), verifyHead);
+  assert.equal(comp.render(150).length, 3);
   hcd.set(null);
   assert.equal(comp.render(150).length, 2);
 

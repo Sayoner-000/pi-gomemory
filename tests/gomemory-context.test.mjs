@@ -64,12 +64,31 @@ test("contexto: límite UTF-8 del contenido", () => {
 	assert.ok(!section.includes("�"));
 });
 
+test("impacto: un aviso por proyecto y archivo en cada petición", async () => {
+	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "memoria base" }));
+	const edit = (path, context = ctx) => hooks.get("tool_call")({ toolName: "edit", input: { path } }, context);
+	await hooks.get("session_start")({}, ctx);
+	await edit("src/a.ts");
+	await edit("./src/a.ts");
+	await hooks.get("tool_call")({ toolName: "write", input: { path: "src/a.ts" } }, ctx);
+	assert.equal(notices.length, 1);
+	await edit("src/b.ts");
+	await edit("src/a.ts", { ...ctx, cwd: "/other/project" });
+	assert.equal(notices.length, 3);
+	await hooks.get("before_agent_start")({}, ctx);
+	await edit("src/a.ts");
+	assert.equal(notices.length, 4);
+	await hooks.get("session_start")({}, ctx);
+	await edit("src/a.ts");
+	assert.equal(notices.length, 5);
+});
+
 test("impacto: aviso antes de editar", async () => {
-	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "", stderr: "" }));
+	const { hooks, notices, ctx } = setup(async () => ({ code: 0, stdout: "memoria base", stderr: "" }));
 	const result = async (toolName, input, output, context = ctx) => hooks.get("tool_result")({ toolName, input, content: [{ type: "text", text: output }], isError: false }, context);
 	const edit = async (path, context = ctx) => hooks.get("tool_call")({ toolName: "edit", input: { path } }, context);
 	await hooks.get("session_start")({ reason: "startup" }, ctx);
-	assert.equal(await edit("src/a.ts"), undefined);
+	assert.equal(await edit("src/other.ts"), undefined);
 	assert.match(notices.at(-1).msg, /impacto/i);
 	await result("bash", { command: "codegraph status --strict --json" }, '{"initialized":true}');
 	await edit("src/a.ts");
@@ -77,6 +96,7 @@ test("impacto: aviso antes de editar", async () => {
 	await result("mcp__codegraph__codegraph_explore", { query: "src/a.ts" }, '**`src/a.ts`** — source');
 	await edit("src/b.ts");
 	assert.equal(notices.length, 3, "otra ruta no está cubierta");
+	await hooks.get("before_agent_start")({}, ctx); // descarta avisos, no evidencia
 	await edit("src/a.ts");
 	assert.equal(notices.length, 3, "la ruta explorada no avisa");
 	await edit("src/a.ts", { ...ctx, cwd: "/other/project" });
@@ -215,6 +235,42 @@ test("impacto: omite el aviso de CodeGraph en archivos de documentación (.md, .
 	assert.equal(notices.length, 0, "no debe avisar sobre archivos de documentación que CodeGraph no indexa");
 	await hooks.get("tool_call")({ toolName: "edit", input: { path: "src/app.ts" } }, ctx);
 	assert.equal(notices.length, 1, "el código sigue avisando sin evidencia de CodeGraph");
+});
+
+test("alcance: cada turno conserva la petición y recibe una sola regla sin recargar memoria", async () => {
+	const calls = [];
+	const { hooks, ctx } = setup(async (bin, args) => {
+		calls.push([bin, ...args]);
+		return { code: 0, stdout: "memoria base" };
+	});
+	await hooks.get("session_start")({}, ctx);
+	const sections = { project: "reglas del proyecto" };
+	for (const [prompt, rule] of [
+		["¿Qué hace el pie?", /consultas y análisis sin editar/i],
+		["Analiza la regresión", /consultas y análisis sin editar/i],
+		["Planifica la corrección", /árbol atómico; detente/],
+		["Cambia solo el color", /sin refactorizar de paso/i],
+	]) {
+		const event = { prompt, systemPromptOptions: { sections, selectedTools: ["read", "edit"] } };
+		await hooks.get("before_agent_start")(event, ctx);
+		assert.equal(event.prompt, prompt);
+		assert.deepEqual(event.systemPromptOptions.selectedTools, ["read", "edit"]);
+		assert.equal(sections.project, "reglas del proyecto");
+		assert.equal(sections[SECTION].split("- Alcance:").length, 2);
+		assert.match(sections[SECTION], rule);
+	}
+	assert.deepEqual(calls, [["mem", "context"]]);
+});
+
+test("piBlock: alcance mínimo y 30 % menos bytes que v2.3.0", () => {
+	for (const [tools, baseline] of [[[], 1695], [[{ name: "codemode" }], 2133]]) {
+		const block = piBlock(tools);
+		assert.ok(Buffer.byteLength(block) <= baseline * 0.7, `${Buffer.byteLength(block)} bytes`);
+		assert.match(block, /consultas y análisis sin editar/i);
+		assert.match(block, /solo lo solicitado/i);
+		assert.match(block, /codegraph status --strict --json/);
+		assert.equal(block.includes("tools.<nombre>(args)"), tools.length > 0);
+	}
 });
 
 test("piBlock alinea HCD, Modo plan, Splash y socratica_questions con gomemory v2.73.0 (P6)", () => {

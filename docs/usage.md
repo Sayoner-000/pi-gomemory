@@ -218,7 +218,7 @@ Con una unidad activa, el pie muestra la ruta de su carril, incluso si ocultas `
 - **Completo:** `define → clarify → approve → slice → tasks → implement → verify → close`.
 - **Rápido:** `define → tasks → implement → verify → close`. Si el motor activa `clarify`, aparece después de `define`.
 
-Desde v2.3.0 la ruta ya no empieza por `/hcd` y la etapa actual se resalta con fondo `accent` y texto oscuro en negrita. Debajo, un riel láser marca el avance: estela bajo las etapas completadas, haz hasta la actual, cabeza `█` bajo su cápsula y `·` bajo cada pendiente. La cabeza recorre el riel al cambiar de etapa y, en reposo, late cada 175 ms. Con `GOMEMORY_NO_MOTION`, `GOMEMORY_REDUCED_MOTION` o `--no-motion` queda fija; con `NO_COLOR`, sin color. En terminales de 256 colores la etapa actual conserva el estilo anterior y la cabeza no late (HCD-133 y HCD-134).
+La ruta empieza en la primera etapa del carril y ocupa una sola fila. Si falta espacio, el pie abrevia las etapas o muestra solo la actual entre puntos suspensivos. En terminales con color real, la etapa actual se distingue por su fondo `accent` aclarado y el texto en negrita. Los remates redondeados requieren una Nerd Font.
 
 Una cápsula separada muestra la actividad que Pi observa en el turno: espera, razonamiento, texto o herramientas. Desaparece al terminar el turno y no cambia la etapa HCD. Las filas inferiores conservan las métricas de contexto y tokens junto con `mem`, y los datos del proyecto con `PLAN`. El pie deja más espacio entre filas cuando el panel es alto; desde v1.47.1 también separa la actividad del modelo de `mem` cuando no hay unidad activa. Si el ancho no alcanza, recorta los detalles antes que la etapa actual y la actividad.
 
@@ -268,9 +268,9 @@ Desde v1.48.0 (HCD-119), la portada de Pi reemplaza la gota ASCII fija por cuatr
 
 - `mascot` *(predeterminado)*: mascota pixel-art oficial de gomemory en medios bloques (`▀ ▄ █`, 15 filas, fondo transparente) con remapeo dinámico de sus 7 colores RGB al tema activo; desde 107 columnas añade a su derecha, centrados en vertical respecto a la mascota, el wordmark `pi-gomemory` trazado del logotipo oficial (`pi-` en `muted`, `go` en `accent` con degradado hacia un tono más profundo, `memory` en `text`) y el subtítulo `Harness Continual Development`. Desde v1.48.1 el wordmark usa sextantes (U+1FB00–U+1FB3B) con los bordes fundidos hacia el fondo del tema; para verlo bien hace falta una terminal que los dibuje de forma nativa, como Ghostty, kitty o WezTerm.
 - `block`: el mismo wordmark del logotipo, centrado (6 filas × 79 columnas).
-- `signal`: emblema `PI ◆ GOMEMORY` con láser y subtítulo.
+- `signal`: emblema `PI ◆ GOMEMORY` con subtítulo.
 
-Desde v2.2.0, `mascot`, `block` y `signal` dibujan bajo el wordmark un láser pixelado en sextantes (estela de puntos, haz fino y cabeza brillante) con los colores del tema. En `mascot` y `block` el subtítulo termina bajo la `y` de `memory`; en `signal` el láser sustituye a la barra `━┃─`. La tarjeta de detalles toma el ancho del arte y comparte sus bordes (106 columnas en `mascot`, 79 en `block`); en `signal` y `minimal` mide 70 columnas centradas.
+En `mascot` y `block` el subtítulo termina bajo la `y` de `memory`. La tarjeta de detalles toma el ancho del arte y comparte sus bordes (106 columnas en `mascot`, 79 en `block`); en `signal` y `minimal` mide 70 columnas centradas.
 - `minimal`: solo la tarjeta compacta de detalles, sin arte superior.
 
 Puedes cambiar el estilo en vivo desde `/settings` → **Header style** (con vista previa inmediata y `Esc` para cancelar) o ejecutando `/header [mascot|block|signal|minimal]`. La preferencia se guarda en `~/.pi-gomemory/ui.json` (`header_style`) y se puede sobreescribir en una sesión con `PI_GOMEMORY_HEADER`. En terminales estrechas hace fallback limpio sin desbordar el ancho, y `NO_COLOR=1` elimina el color.

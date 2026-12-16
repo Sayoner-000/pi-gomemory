@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.3.1] - 2026-12-15
+
+### Fixed
+- El pie vuelve a mostrar los iconos y remates de Nerd Font desde el primer renderizado, sin depender de la carga de la cabecera.
+
+### Changed
+- La ruta HCD ocupa una sola fila y conserva la cápsula activa resaltada. Se retiran el láser de la cabecera y del pie, el latido y su temporizador.
+- Pi recibe instrucciones más breves para limitar los cambios a lo solicitado. El aviso de impacto no verificado deja de repetirse para el mismo archivo en una petición, salvo que falle la exploración.
+
 ## [v2.3.0] - 2026-12-15
 
 ### Added
