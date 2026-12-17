@@ -11,7 +11,7 @@ import (
 	"testing/fstest"
 )
 
-// repoAssets reproduce el árbol que main.go embebe (skills, extensions, themes, config).
+// repoAssets reproduce el árbol que embed.go embebe (skills, extensions, themes, config).
 func repoAssets(t *testing.T) fs.FS {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))

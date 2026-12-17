@@ -113,7 +113,7 @@ func TestHCD091LauncherOptOut(t *testing.T) {
 }
 
 func TestHCD091Docs(t *testing.T) {
-	for _, f := range []string{"../../README.md", "../../CHANGELOG.md", "../../main.go"} {
+	for _, f := range []string{"../../README.md", "../../CHANGELOG.md", "../../internal/cli/cli.go"} {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

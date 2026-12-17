@@ -128,7 +128,7 @@ func TestHCD023AnthropicUsageErrors(t *testing.T) {
 func TestHCD023CommandRegistered(t *testing.T) {
 	t.Parallel()
 
-	data, err := os.ReadFile(filepath.Join("..", "..", "main.go"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "internal", "cli", "cli.go"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -43,7 +43,7 @@ func TestHCD084UpdateRunsSkills(t *testing.T) {
 
 // HCD-084: el binario expone skills-update.
 func TestHCD084SkillsUpdateCommand(t *testing.T) {
-	src, err := os.ReadFile("main.go")
+	src, err := os.ReadFile("internal/cli/cli.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,13 +108,13 @@ func TestHCD102Help(t *testing.T) {
 // HCD-085: el CLI ya no consulta la cuota de Antigravity ni configura
 // pi-antigravity; ni la ayuda ni el despacho lo mencionan.
 func TestHCD085UsageCommandRemoved(t *testing.T) {
-	src, err := os.ReadFile("main.go")
+	src, err := os.ReadFile("internal/cli/cli.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, gone := range []string{`case "usage"`, `"quota"`, `"antigravity.usage"`, "FetchQuotaSummary", "FetchAndFormatUsage", "InstallAntigravityPlugin"} {
 		if strings.Contains(string(src), gone) {
-			t.Errorf("main.go aún contiene %q", gone)
+			t.Errorf("internal/cli/cli.go aún contiene %q", gone)
 		}
 	}
 	r, w, err := os.Pipe()

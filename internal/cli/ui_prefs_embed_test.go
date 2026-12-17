@@ -1,7 +1,8 @@
-package main
+package cli
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,7 +12,7 @@ import (
 
 func TestUIPrefsHelperInstalledAndManifested(t *testing.T) {
 	const rel = "extensions/lib/gomemory-ui-prefs.ts"
-	want, err := EmbeddedAssets.ReadFile(rel)
+	want, err := fs.ReadFile(EmbeddedAssets, rel)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -146,7 +146,7 @@ func TestHCD026CommandRegistered(t *testing.T) {
 	t.Parallel()
 
 	// Verifica que main.go acepte "codex-usage"
-	mainSrc, err := os.ReadFile(filepath.Join("..", "..", "main.go"))
+	mainSrc, err := os.ReadFile(filepath.Join("..", "..", "internal", "cli", "cli.go"))
 	if err != nil {
 		t.Fatalf("leer main.go: %v", err)
 	}
