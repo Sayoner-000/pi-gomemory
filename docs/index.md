@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.4.2](releases/v2.4.2.md)
+macOS se instala sin avisos, igual que Linux; Windows funciona mediante WSL 2.
+
 [Notas de v2.4.1](releases/v2.4.1.md)
 Publicar una release es subir el tag: se publica y se verifica sola, con la firma desde `main`. Añade `RELEASING.md` y mueve la lógica del CLI a `internal/cli`.
 
