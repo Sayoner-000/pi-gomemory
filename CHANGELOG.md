@@ -6,6 +6,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- Publicar una release solo requiere subir el tag `vX.Y.Z` sobre el HEAD de `main`. El nuevo `release-tag.yml` despacha `release.yml` en `main`, así que la identidad firmante `release.yml@refs/heads/main` no cambia. `release.yml` añade el job `publish` (`scripts/promote-release.sh`): revalida el tag, publica el borrador como latest y comprueba sin credenciales que las URL públicas sirven los mismos bytes y que `/releases/latest` apunta al tag. Ya no hacen falta el despacho manual ni `gh release edit`.
+
 ## [v2.4.0] - 2026-12-17
 
 ### Added
