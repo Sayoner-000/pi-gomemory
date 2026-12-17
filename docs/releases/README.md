@@ -2,6 +2,18 @@
 
 Consulta la [última release publicada](https://github.com/Sayoner-000/pi-gomemory/releases/latest) en GitHub. Las notas describen cada entrega; no sustituyen la [referencia de uso actual](../usage.md).
 
+## Cómo se publica una release
+
+Con el PR de la versión ya en `main` (CHANGELOG y `docs/releases/vX.Y.Z.md`), basta con etiquetar el HEAD de `main`:
+
+```bash
+git switch main && git pull --ff-only
+git tag -a vX.Y.Z -m vX.Y.Z
+git push origin vX.Y.Z
+```
+
+`release-tag.yml` despacha `release.yml` en `main`. Este compila y firma los cuatro paquetes, crea el borrador, lo publica como latest y comprueba las URL públicas. La firma tiene que salir de `main`, porque `install.sh` y `update` solo aceptan la identidad `release.yml@refs/heads/main`. Por eso `release.yml` no se dispara directamente con el tag. Si el tag no apunta al HEAD de `main`, el disparo falla sin publicar nada. Para reintentar, lanza a mano `gh workflow run release.yml --ref main -f tag=vX.Y.Z`.
+
 - [v2.4.0](v2.4.0.md)
 - [v2.3.1](v2.3.1.md)
 - [v2.3.0](v2.3.0.md)
