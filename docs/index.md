@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.4.1](releases/v2.4.1.md)
+Publicar una release es subir el tag: se publica y se verifica sola, con la firma desde `main`. Añade `RELEASING.md` y mueve la lógica del CLI a `internal/cli`.
+
 [Notas de v2.4.0](releases/v2.4.0.md)
 Reemplaza `/componentes` por `/update` (con actualización directa de `pi-gomemory`) y añade `/doctor` / `doctor --fix` para diagnosticar y remediar memorias, CodeGraph, skills y meta-harness (HCD-136).
 
