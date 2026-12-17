@@ -40,26 +40,31 @@ proyecto con `mem context`, sin depender de una copia en `AGENTS.md`.
 
 ## Inicio rápido
 
-En macOS o Linux, instala [GitHub CLI (`gh`)](https://cli.github.com/) desde su
-canal oficial o un gestor de paquetes de confianza. Sigue la
-[instalación verificada](docs/installation.md#instalación-verificada): descarga
-el paquete de tu plataforma y su archivo `.bundle.jsonl`, y verifica la firma
-antes de extraer o ejecutar el binario. No necesitas iniciar sesión en `gh`.
+En **Linux o macOS**, instala [GitHub CLI](https://cli.github.com/) (`gh` 2.107.0 o posterior).
+Si aún no tienes Pi, necesitas también Node.js 22.19 o posterior y npm.
 
-Si vienes de `v1.48.4`, no uses `pi-gomemory-setup update` para ese salto. Si
-necesitas abrir Pi antes de migrar, ejecuta
-`PI_GOMEMORY_NO_UPDATE_CHECK=1 pi-gomemory` y sigue la
-[guía de migración](docs/installation.md#migrar-desde-v1484).
+Recomendamos la [instalación verificada](docs/installation.md#instalación-verificada).
+Si prefieres ejecutar el [script de instalación](https://github.com/Sayoner-000/pi-gomemory/blob/main/install.sh) directamente, usa:
 
-En una terminal interactiva, `install` y `update` abren un asistente para
-elegir tema, glifos, Nerd Fonts, herramientas y servidores MCP. En scripts o CI
-usa `--yes` o `--no-wizard`.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sayoner-000/pi-gomemory/main/install.sh | bash
+```
 
-Después, desde la carpeta de tu proyecto:
+El script verifica la firma del paquete que descarga, pero esa firma no cubre el propio script.
+
+En **Windows**, abre Ubuntu en WSL 2 y sigue los pasos de Linux. Si aún no tienes
+Ubuntu, ejecuta `wsl --install -d Ubuntu` en PowerShell como administrador.
+No hay instalador nativo para Windows.
+
+Desde la raíz de tu proyecto, abre Pi:
 
 ```bash
 pi-gomemory
 ```
+
+> **¿Usas `v1.48.4`?** Sigue la [guía de migración](docs/installation.md#migrar-desde-v1484)
+> en lugar de ejecutar `pi-gomemory-setup update`. Si necesitas abrir Pi antes
+> de migrar, usa `PI_GOMEMORY_NO_UPDATE_CHECK=1 pi-gomemory`.
 
 Al abrirse, el launcher ejecuta `auto-update` si hay versiones nuevas (salvo con
 `PI_GOMEMORY_NO_UPDATE_CHECK=1`), aplica el preset de compresión de gomemory
