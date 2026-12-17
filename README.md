@@ -34,8 +34,9 @@ interfaz de terminal propia. Registra los servidores MCP, instala las
 extensiones y prepara el launcher para Herdr.
 
 Es un solo binario estático de Go para Linux (`amd64` y `arm64`), sin
-dependencias de la distribución. En Windows se usa dentro de WSL 2. macOS no
-está soportado desde v2.4.0. Las skills,
+dependencias de la distribución. En Windows se usa dentro de WSL 2. Desde v2.4.0,
+macOS no tiene soporte oficial: se siguen publicando sus paquetes, pero no se
+prueban en macOS. Las skills,
 los temas, las Nerd Fonts, las extensiones y los motores TUI van embebidos. Al
 iniciar cada sesión, `gomemory-context.ts` carga las reglas y la memoria del
 proyecto con `mem context`, sin depender de una copia en `AGENTS.md`.

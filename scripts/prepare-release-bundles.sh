@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Un bundle de GitHub puede firmar varios paquetes; comprobar los dos (linux amd64 y arm64) antes de adjuntarlo.
+# Un bundle de GitHub puede firmar varios paquetes; comprobar los cuatro antes de adjuntarlo.
 set -euo pipefail
 
 tag=${1:?falta la etiqueta}
@@ -10,7 +10,7 @@ bundle=${3:?falta el bundle de GitHub}
 clean_home=$(mktemp -d)
 trap 'rm -rf -- "$clean_home"' EXIT
 packages=()
-for platform in linux_amd64 linux_arm64; do
+for platform in darwin_arm64 darwin_amd64 linux_amd64 linux_arm64; do
   name="pi-gomemory-setup_${tag}_${platform}.tar.gz"
   archive="$dist/$name"
   [[ -f "$archive" ]] || { echo "Falta $name." >&2; exit 1; }

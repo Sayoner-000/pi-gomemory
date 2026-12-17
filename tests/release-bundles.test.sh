@@ -34,7 +34,7 @@ reject() {
   fi
 }
 
-for platform in linux_amd64; do
+for platform in darwin_arm64 darwin_amd64 linux_amd64; do
   printf 'valido\n' > "$work/dist/pi-gomemory-setup_v1.2.3_$platform.tar.gz"
 done
 last="$work/dist/pi-gomemory-setup_v1.2.3_linux_arm64.tar.gz"

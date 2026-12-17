@@ -42,20 +42,24 @@ case "${ARCH}" in
     ;;
 esac
 
-# Plataformas soportadas: Linux (cualquier distribución) y Windows mediante WSL 2,
-# que se identifica como linux y usa el mismo binario.
+# Soporte oficial: Linux (cualquier distribución) y Windows mediante WSL 2, que
+# se identifica como linux y usa el mismo binario. macOS se instala sin soporte
+# (paquete de compilación cruzada, sin pruebas) para no romper los Mac existentes.
 case "${OS}" in
   linux)
     if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
       echo -e "${C_MUTED}→ Entorno WSL detectado: se usa el binario de Linux.${C_RESET}"
     fi
     ;;
+  darwin)
+    echo -e "${C_MUTED}⚠ macOS no tiene soporte oficial (solo Linux y Windows con WSL 2): se instala el paquete sin pruebas en macOS.${C_RESET}"
+    ;;
   mingw*|msys*|cygwin*)
     echo -e "${C_ERROR}✗ Windows nativo no está soportado. Abre una distribución Linux en WSL 2 (wsl --install -d Ubuntu) y ejecuta allí el instalador.${C_RESET}" >&2
     exit 1
     ;;
   *)
-    echo -e "${C_ERROR}✗ Sistema operativo no soportado: ${OS}. Se requiere Linux o Windows con WSL 2.${C_RESET}" >&2
+    echo -e "${C_ERROR}✗ Sistema operativo no soportado: ${OS}. Usa Linux o Windows con WSL 2.${C_RESET}" >&2
     exit 1
     ;;
 esac

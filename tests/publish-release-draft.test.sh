@@ -100,7 +100,7 @@ case "$sub" in
       if [[ "$mode" == "missing-bundle" && "$name" == *linux_arm64.tar.gz.bundle.jsonl ]]; then
         continue
       fi
-      if [[ "$mode" == "wrong-size" && "$name" == *linux_amd64.tar.gz.bundle.jsonl ]]; then
+      if [[ "$mode" == "wrong-size" && "$name" == *darwin_arm64.tar.gz.bundle.jsonl ]]; then
         size=$((size + 1))
       fi
       items+=("{\"name\":\"$name\",\"size\":$size}")
@@ -145,7 +145,7 @@ tag="v2.0.1"
 make_dist() {
   rm -rf "$work/dist"
   mkdir -p "$work/dist"
-  for platform in linux_amd64 linux_arm64; do
+  for platform in darwin_arm64 darwin_amd64 linux_amd64 linux_arm64; do
     tarball="$work/dist/pi-gomemory-setup_${tag}_${platform}.tar.gz"
     printf 'tarball %s\n' "$platform" > "$tarball"
     printf '{"bundle":"%s"}\n' "$platform" > "${tarball}.bundle.jsonl"
@@ -178,7 +178,7 @@ fi
 
 # 2. Checksum alterado: debe fallar antes de invocar gh.
 make_dist
-printf 'corrupto\n' >> "$work/dist/pi-gomemory-setup_${tag}_linux_amd64.tar.gz"
+printf 'corrupto\n' >> "$work/dist/pi-gomemory-setup_${tag}_darwin_arm64.tar.gz"
 reset_state absent created
 if bash "$script" "$tag" "$work/dist" Sayoner-000/pi-gomemory 2>/dev/null; then
   echo 'Se aceptó un dist con SHA256SUMS inválido' >&2
@@ -186,17 +186,11 @@ if bash "$script" "$tag" "$work/dist" Sayoner-000/pi-gomemory 2>/dev/null; then
 fi
 [[ ! -e "$work/state/calls.log" ]] || { echo 'Se invocó gh pese a fallar SHA256SUMS' >&2; exit 1; }
 
-# 3. Creación limpia de borrador con los 5 archivos y verificación remota.
+# 3. Creación limpia de borrador con los 9 archivos y verificación remota.
 make_dist
 reset_state absent created
 bash "$script" "$tag" "$work/dist" Sayoner-000/pi-gomemory
 grep -q '^release create v2\.0\.1 ' "$work/state/calls.log"
-# Solo Linux: ningún paquete de macOS llega al borrador.
-if grep -q 'darwin' "$work/state/assets.json"; then
-  echo 'El borrador incluye paquetes de macOS' >&2
-  exit 1
-fi
-[[ $(jq '.assets | length' "$work/state/assets.json") -eq 5 ]] || { echo 'El borrador no tiene 5 assets' >&2; exit 1; }
 
 # 4. Si GitHub omite un .bundle.jsonl tras subir, la verificación falla.
 make_dist

@@ -38,6 +38,9 @@ func TestHCD126CIWorkflow(t *testing.T) {
 		"persist-credentials: false",
 		"os: [ubuntu-latest]",
 		"CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...",
+		// darwin se publica sin soporte: basta con que compile.
+		"CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./...",
+		"CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build ./...",
 		"go-version-file: go.mod",
 		"node-version: 24",
 		"go vet ./...",
@@ -52,8 +55,8 @@ func TestHCD126CIWorkflow(t *testing.T) {
 			t.Errorf("al workflow le falta %q", want)
 		}
 	}
-	// Solo Linux (y Windows mediante WSL 2): macOS dejó de estar soportado en v2.4.0.
-	for _, banned := range []string{"pull_request_target", "write-all", "contents: write", "secrets.", "macos", "darwin"} {
+	// Soporte oficial solo Linux (y Windows mediante WSL 2): sin runners de macOS.
+	for _, banned := range []string{"pull_request_target", "write-all", "contents: write", "secrets.", "macos-"} {
 		if strings.Contains(wf, banned) {
 			t.Errorf("el workflow no debe usar %q", banned)
 		}

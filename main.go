@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -252,6 +253,7 @@ func main() {
 	case "check-update":
 		res := installer.CheckUpdate(version, installer.UpdateCheckConfig{
 			CachePath: installer.DefaultUpdateCachePath(opts.PiAgentDir),
+			BaseURL:   installer.DefaultReleasesBaseURL,
 		})
 		if n := res.Notice(); n != "" {
 			fmt.Fprintln(os.Stderr, n)
@@ -582,6 +584,9 @@ func runUpdateWith(opts *installer.Options, d updateDeps) error {
 // binario en curso es un build local y la release no es más vieja que su
 // versión base (HCD-109: lo instalado viene siempre del canal oficial).
 func needsRelease(res installer.UpdateCheckResult) bool {
+	if res.NoPackage {
+		return false
+	}
 	if res.Newer {
 		return true
 	}
@@ -594,6 +599,13 @@ func needsRelease(res installer.UpdateCheckResult) bool {
 	}
 	_, latestOK := installer.BaseSemver(res.Latest)
 	return latestOK && !installer.IsNewer(base, res.Latest)
+}
+
+// printNoPlatformPackage explica por qué no se instala una release sin paquete
+// para esta plataforma; no es un error y la instalación actual sigue igual.
+func printNoPlatformPackage(out io.Writer, latest string) {
+	fmt.Fprintf(out, "ℹ La release %s no publica paquete para %s/%s: se mantiene pi-gomemory %s. Plataformas soportadas: Linux y Windows con WSL 2.\n",
+		latest, runtime.GOOS, runtime.GOARCH, version)
 }
 
 // verifyUpdate comprueba que el binario y el manifiesto quedaron en latest y
@@ -692,9 +704,12 @@ func installFlagsToArgs(f installer.InstallFlags) []string {
 // terminales interactivas (y modo desatendido con --yes o sin TTY).
 func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d updateDeps) error {
 	interactive := !flags.Yes && !flags.NoWizard && os.Getenv("PI_GOMEMORY_SYNC_YES") != "1" && hasInteractiveTTY()
-	res := installer.CheckUpdate(version, installer.UpdateCheckConfig{APIURL: d.apiURL, Timeout: 10 * time.Second, Force: true})
+	res := installer.CheckUpdate(version, installer.UpdateCheckConfig{APIURL: d.apiURL, BaseURL: d.baseURL, Timeout: 10 * time.Second, Force: true})
 	if res.Err != nil {
 		return fmt.Errorf("consultar la última release: %w (para reconciliar solo las herramientas: pi-gomemory-setup sync)", res.Err)
+	}
+	if res.NoPackage {
+		printNoPlatformPackage(d.out, res.Latest)
 	}
 	download := needsRelease(res)
 	if !download {
@@ -741,6 +756,10 @@ func runUpdateWithFlags(opts *installer.Options, flags installer.InstallFlags, d
 		}
 		fmt.Fprintf(d.out, "==> Actualizando %s → %s (release oficial)...\n", from, res.Latest)
 		if err := d.download(installer.UpdateConfig{BaseURL: d.baseURL, Tag: res.Latest, Target: exe}); err != nil {
+			if errors.Is(err, installer.ErrNoPlatformPackage) {
+				printNoPlatformPackage(d.out, res.Latest)
+				return nil
+			}
 			return err
 		}
 		_ = os.Remove(installer.DefaultUpdateCachePath(opts.PiAgentDir))

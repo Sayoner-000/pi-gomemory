@@ -62,8 +62,9 @@ func Catalog() []Component {
 			probe: func(version, _ string) DepProbe {
 				return DepProbe{
 					Current: func(context.Context) (string, error) { return version, nil },
-					Latest:  githubLatest(DefaultReleasesAPI),
-					Update:  []string{"pi-gomemory-setup", "update"},
+					// Solo cuenta como última una release con paquete para esta plataforma.
+					Latest: selfLatest(DefaultReleasesAPI, DefaultReleasesBaseURL, version, "", ""),
+					Update: []string{"pi-gomemory-setup", "update"},
 				}
 			},
 		},

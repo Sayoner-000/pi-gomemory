@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -83,6 +84,12 @@ type UpdateCheckConfig struct {
 	// Force consulta aunque PI_GOMEMORY_NO_UPDATE_CHECK esté puesta: la usa el
 	// update pedido explícitamente; las comprobaciones pasivas no (HCD-035, Q10).
 	Force bool
+	// BaseURL, si no está vacía, permite comprobar en SHA256SUMS que la release
+	// nueva publica paquete para GOOS/GOARCH (por defecto, los del binario).
+	// Una release sin paquete no cuenta como actualización.
+	BaseURL string
+	GOOS    string
+	GOARCH  string
 }
 
 // UpdateCheckResult es el resultado de comprobar si hay una release nueva.
@@ -90,7 +97,10 @@ type UpdateCheckResult struct {
 	Current string
 	Latest  string
 	Newer   bool
-	Err     error
+	// NoPackage indica que Latest es más nueva pero no publica paquete para
+	// esta plataforma: no se ofrece ni se descarga.
+	NoPackage bool
+	Err       error
 }
 
 // Notice devuelve el aviso para el usuario, o "" si no hay nada nuevo.
@@ -105,6 +115,83 @@ func (r UpdateCheckResult) Notice() string {
 type updateCache struct {
 	LatestTag string    `json:"latest_tag"`
 	CheckedAt time.Time `json:"checked_at"`
+	// PackageFor es "<tag> <goos>_<goarch>" ya comprobado en SHA256SUMS y
+	// NoPackage su resultado; evita repetir la consulta mientras dure la caché.
+	PackageFor string `json:"package_for,omitempty"`
+	NoPackage  bool   `json:"no_package,omitempty"`
+}
+
+// ErrNoPlatformPackage indica que la release no publica paquete para la
+// plataforma del binario (p. ej. una plataforma retirada).
+var ErrNoPlatformPackage = errors.New("la release no publica paquete para esta plataforma")
+
+func platformPackageName(tag, goos, goarch string) string {
+	return fmt.Sprintf("pi-gomemory-setup_%s_%s_%s.tar.gz", tag, goos, goarch)
+}
+
+func platformOrDefault(goos, goarch string) (string, string) {
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	if goarch == "" {
+		goarch = runtime.GOARCH
+	}
+	return goos, goarch
+}
+
+// releaseHasPackage consulta SHA256SUMS de tag. Una release sin SHA256SUMS
+// (404) tampoco se puede instalar: cuenta como sin paquete. Otros fallos de red
+// se devuelven como error.
+func releaseHasPackage(baseURL, tag, goos, goarch string, timeout time.Duration) (bool, error) {
+	client := &http.Client{Timeout: timeout}
+	url := strings.TrimRight(baseURL, "/") + "/" + tag + "/SHA256SUMS"
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("User-Agent", "pi-gomemory-setup")
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("SHA256SUMS de %s: HTTP %d", tag, resp.StatusCode)
+	}
+	sums, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return false, err
+	}
+	_, err = lookupChecksum(sums, platformPackageName(tag, goos, goarch))
+	return err == nil, nil
+}
+
+// selfLatest es la sonda de última versión de pi-gomemory: si la release más
+// nueva no publica paquete para esta plataforma, devuelve la instalada, de modo
+// que deps, components, auto-update y /update no la ofrecen ni fallan.
+func selfLatest(apiURL, baseURL, current, goos, goarch string) func(context.Context) (string, error) {
+	goos, goarch = platformOrDefault(goos, goarch)
+	return func(ctx context.Context) (string, error) {
+		timeout := depsProbeTimeout
+		if d, ok := ctx.Deadline(); ok {
+			timeout = time.Until(d)
+		}
+		tag, err := fetchLatestTag(apiURL, timeout)
+		if err != nil || !IsNewer(tag, current) {
+			return tag, err
+		}
+		ok, err := releaseHasPackage(baseURL, tag, goos, goarch, timeout)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return current, nil
+		}
+		return tag, nil
+	}
 }
 
 // UpdateCheckDisabled indica si la persona desactivó la comprobación.
@@ -160,6 +247,25 @@ func CheckUpdate(current string, cfg UpdateCheckConfig) UpdateCheckResult {
 
 	res.Latest = cache.LatestTag
 	res.Newer = IsNewer(res.Latest, current)
+	if res.Newer && cfg.BaseURL != "" {
+		goos, goarch := platformOrDefault(cfg.GOOS, cfg.GOARCH)
+		key := res.Latest + " " + goos + "_" + goarch
+		if cache.PackageFor != key {
+			ok, err := releaseHasPackage(cfg.BaseURL, res.Latest, goos, goarch, cfg.Timeout)
+			if err != nil {
+				return UpdateCheckResult{Current: current, Err: err}
+			}
+			cache.PackageFor, cache.NoPackage = key, !ok
+			if cfg.CachePath != "" {
+				if data, err := json.Marshal(cache); err == nil {
+					_ = writeFileAtomic(cfg.CachePath, data, 0644)
+				}
+			}
+		}
+		if cache.NoPackage {
+			res.Newer, res.NoPackage = false, true
+		}
+	}
 	return res
 }
 
@@ -241,7 +347,7 @@ func DownloadAndReplace(cfg UpdateConfig) error {
 	}
 	client := &http.Client{Timeout: cfg.Timeout}
 	base := strings.TrimRight(cfg.BaseURL, "/") + "/" + cfg.Tag + "/"
-	name := fmt.Sprintf("pi-gomemory-setup_%s_%s_%s.tar.gz", cfg.Tag, cfg.GOOS, cfg.GOARCH)
+	name := platformPackageName(cfg.Tag, cfg.GOOS, cfg.GOARCH)
 
 	sums, err := httpGet(client, base+"SHA256SUMS", 1<<20)
 	if err != nil {
@@ -249,7 +355,7 @@ func DownloadAndReplace(cfg UpdateConfig) error {
 	}
 	want, err := lookupChecksum(sums, name)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w (%s/%s en %s)", ErrNoPlatformPackage, cfg.GOOS, cfg.GOARCH, cfg.Tag)
 	}
 	tarball, err := httpGet(client, base+name, maxDownloadBytes)
 	if err != nil {
