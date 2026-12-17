@@ -9,8 +9,8 @@ import (
 )
 
 // TestInstallShPlatforms comprueba que install.sh rechaza Windows nativo y
-// otros sistemas antes de descargar nada, y que macOS sigue instalándose con un
-// aviso de que no tiene soporte oficial (v2.4.0).
+// otros sistemas antes de descargar nada. macOS se instala como Linux, sin
+// avisos (como gomemory).
 func TestInstallShPlatforms(t *testing.T) {
 	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "install.sh"))
@@ -24,7 +24,7 @@ func TestInstallShPlatforms(t *testing.T) {
 		{kernel: "MINGW64_NT-10.0-22631", want: "Windows nativo no está soportado"},
 		{kernel: "MSYS_NT-10.0-22631", want: "Windows nativo no está soportado"},
 		{kernel: "CYGWIN_NT-10.0", want: "Windows nativo no está soportado"},
-		{kernel: "FreeBSD", want: "Usa Linux o Windows con WSL 2"},
+		{kernel: "FreeBSD", want: "Usa Linux, macOS o Windows con WSL 2"},
 	} {
 		t.Run(tc.kernel, func(t *testing.T) {
 			root := t.TempDir()
@@ -57,9 +57,9 @@ func TestInstallShPlatforms(t *testing.T) {
 	}
 }
 
-// macOS no se rechaza: avisa de que no tiene soporte y sigue con la instalación
-// (crea el directorio de destino, que el filtro de plataforma impide).
-func TestInstallShMacOSWithoutSupportContinues(t *testing.T) {
+// macOS se instala sin avisos ni rechazo: llega a crear el directorio de
+// destino, que el filtro de plataforma impide.
+func TestInstallShMacOSInstallsTransparently(t *testing.T) {
 	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "install.sh"))
 	if err != nil {
@@ -79,8 +79,8 @@ func TestInstallShMacOSWithoutSupportContinues(t *testing.T) {
 	cmd.Dir = root
 	cmd.Env = []string{"HOME=" + root, "PATH=" + shim, "PI_GOMEMORY_BIN_DIR=" + binDir}
 	out, _ := cmd.CombinedOutput()
-	if !strings.Contains(string(out), "macOS no tiene soporte oficial") || strings.Contains(string(out), "no soportado") {
-		t.Fatalf("macOS debía avisar sin rechazar:\n%s", out)
+	if strings.Contains(string(out), "soporte") || strings.Contains(string(out), "no soportado") {
+		t.Fatalf("macOS no debe avisar ni rechazar:\n%s", out)
 	}
 	if _, err := os.Stat(binDir); err != nil {
 		t.Fatalf("macOS debía continuar con la instalación: %v\n%s", err, out)
