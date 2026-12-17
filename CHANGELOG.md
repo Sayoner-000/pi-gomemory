@@ -6,7 +6,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.4.1] - 2026-12-17
+
+### Added
+- `RELEASING.md` en la raíz: procedimiento completo para publicar (preparar el PR, subir el tag, qué hace cada job y qué hacer si algo falla). Sustituye a la sección de `docs/releases/README.md`.
+
 ### Changed
+- La lógica de `pi-gomemory-setup` pasa de `main.go` a `internal/cli` junto con sus tests. En la raíz solo quedan `main.go`, que llama a `cli.Run`, y `embed.go`. No cambian `-X main.version`, `-X main.buildSource` ni `go build .`.
 - Publicar una release solo requiere subir el tag `vX.Y.Z` sobre el HEAD de `main`. El nuevo `release-tag.yml` despacha `release.yml` en `main`, así que la identidad firmante `release.yml@refs/heads/main` no cambia. `release.yml` añade el job `publish` (`scripts/promote-release.sh`): revalida el tag, publica el borrador como latest y comprueba sin credenciales que las URL públicas sirven los mismos bytes y que `/releases/latest` apunta al tag. Ya no hacen falta el despacho manual ni `gh release edit`.
 
 ## [v2.4.0] - 2026-12-17
