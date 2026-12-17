@@ -199,7 +199,7 @@ func TestHCD109LauncherAutoUpdates(t *testing.T) {
 			t.Fatalf("el launcher conserva el modelo anterior: %q", gone)
 		}
 	}
-	main, err := os.ReadFile(filepath.Join("..", "..", "main.go"))
+	main, err := os.ReadFile(filepath.Join("..", "..", "internal", "cli", "cli.go"))
 	if err != nil || !strings.Contains(string(main), `case "auto-update":`) || !strings.Contains(string(main), "installer.RunAutoUpdate(") {
 		t.Fatal("main no despacha auto-update a installer.RunAutoUpdate")
 	}

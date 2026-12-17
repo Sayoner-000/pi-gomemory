@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -48,7 +48,7 @@ func TestHCD109Makefile(t *testing.T) {
 	if guard < 0 || cp < 0 || guard > cp {
 		t.Fatal("make install debe ejecutar check-downgrade antes de copiar el binario")
 	}
-	main, _ := os.ReadFile("main.go")
+	main, _ := os.ReadFile("internal/cli/cli.go")
 	if !strings.Contains(string(main), `case "check-downgrade":`) {
 		t.Fatal("main no despacha check-downgrade")
 	}
@@ -174,7 +174,7 @@ func TestHCD109Docs(t *testing.T) {
 		}
 		return string(b)
 	}
-	readme, inst, changelog, main := read("README.md"), read("docs/installation.md"), read("CHANGELOG.md"), read("main.go")
+	readme, inst, changelog, main := read("README.md"), read("docs/installation.md"), read("CHANGELOG.md"), read("internal/cli/cli.go")
 	if strings.Contains(readme, "¿Actualizar ahora? [s/N]") {
 		t.Error("README sigue describiendo la pregunta [s/N] del launcher")
 	}
