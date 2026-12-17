@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.4.0](releases/v2.4.0.md)
+Reemplaza `/componentes` por `/update` (con actualización directa de `pi-gomemory`) y añade `/doctor` / `doctor --fix` para diagnosticar y remediar memorias, CodeGraph, skills y meta-harness (HCD-136).
+
 [Notas de v2.3.1](releases/v2.3.1.md)
 Recupera los iconos de Nerd Font, conserva las cápsulas HCD en una fila y retira el láser de la cabecera y del pie.
 

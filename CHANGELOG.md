@@ -6,6 +6,18 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.4.0] - 2026-12-17
+
+### Added
+- Comando `/doctor` (y `/doctor --fix [--only=<categorías>]`) en Pi respaldado por `pi-gomemory-setup doctor --json` y `doctor --fix [--only=memories,codegraph,skills,harness] [--json]`: diagnostica y remedia de forma segura memorias (`mem doctor --fix --yes`), índice CodeGraph (`codegraph index`), symlinks rotos y sincronización de skills, y artefactos del meta-harness (MCP, tema, extensión, launcher), con re-diagnóstico automático y aviso posterior según `post_action` (`restart_pi`, `reload`, `none`) (HCD-136).
+
+### Changed
+- `/update` reemplaza a `/componentes` en Pi y en los avisos del pie y notificaciones: además de reconciliar `pi`, `mem`, `codegraph` y `herdr`, permite seleccionar y actualizar `pi-gomemory` directamente desde Pi vía `pi-gomemory-setup update --yes` con aviso de reinicio al terminar (HCD-136).
+- `pi-gomemory-setup doctor` incorpora el estado de memorias (`mem doctor --json`), la detección de enlaces simbólicos rotos en `~/.pi-gomemory/skills`, categorías y metadatos `fixable`/`fix_id`, salida acotada a 64 KiB por comando externo y código de salida no cero cuando persiste algún `FAIL` tras `--fix` (HCD-136).
+
+### Fixed
+- Aislada la prueba de permisos MCP respecto al `PATH` del runner en CI para evitar ejecuciones lentas o acopladas al entorno.
+
 ## [v2.3.1] - 2026-12-15
 
 ### Fixed
