@@ -58,8 +58,8 @@ func TestHCD131AutoUpdateReport(t *testing.T) {
 		}
 		got, _ := os.ReadFile(report)
 		line := strings.TrimSpace(string(got))
-		if !strings.HasPrefix(line, "warning\t") || !strings.Contains(line, "fake") || !strings.Contains(line, "/componentes") {
-			t.Fatalf("reporte esperado con warning, fake y /componentes, obtuve %q", line)
+		if !strings.HasPrefix(line, "warning\t") || !strings.Contains(line, "fake") || !strings.Contains(line, "/update") {
+			t.Fatalf("reporte esperado con warning, fake y /update, obtuve %q", line)
 		}
 	})
 
@@ -88,8 +88,8 @@ func TestHCD131AutoUpdateReport(t *testing.T) {
 		}
 		got, _ := os.ReadFile(report)
 		line := strings.TrimSpace(string(got))
-		if !strings.HasPrefix(line, "warning\t") || !strings.Contains(line, "mem") || !strings.Contains(line, "/componentes") {
-			t.Fatalf("reporte esperado con warning de sonda para mem, obtuve %q", line)
+		if !strings.HasPrefix(line, "warning\t") || !strings.Contains(line, "mem") || !strings.Contains(line, "/update") {
+			t.Fatalf("reporte esperado con warning de sonda para mem y /update, obtuve %q", line)
 		}
 	})
 

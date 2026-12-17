@@ -70,7 +70,9 @@ func main() {
 	cmd := os.Args[1]
 	switch cmd {
 	case "doctor", "status", "check":
-		installer.PrintDoctor(installer.RunDoctor(opts, EmbeddedAssets))
+		if code := runDoctorCmd(opts, os.Args[2:], os.Stdout, os.Stderr); code != 0 {
+			os.Exit(code)
+		}
 	case "claude-usage", "claude.usage":
 		summary, err := installer.FetchClaudeUsage("")
 		if err != nil {
@@ -402,7 +404,8 @@ func printHelp() {
 	fmt.Println("                                Instalación completa con asistente visual interactivo (o desatendida con --yes)")
 	fmt.Println("  pi-gomemory-setup anthropic-usage  Límites del plan de Anthropic (sesión y semana) en JSON")
 	fmt.Println("  pi-gomemory-setup codex-usage      Límites del plan de OpenAI Codex (5 horas y semana) en JSON")
-	fmt.Println("  pi-gomemory-setup doctor      Diagnóstico de Pi, MCP, temas, Nerd Fonts, plugins, launcher y otros agentes")
+	fmt.Println("  pi-gomemory-setup doctor [--json] [--fix] [--only=memories,codegraph,skills,harness]")
+	fmt.Println("                                Diagnóstico y remediación segura de memorias, CodeGraph, skills y meta-harness")
 	fmt.Println("  pi-gomemory-setup mcp         Registra los servidores MCP (gomemory y codegraph)")
 	fmt.Println("  pi-gomemory-setup codemode <on|off|status>  Activa/desactiva el modo codemode híbrido en Pi y MCP")
 	fmt.Println("  pi-gomemory-setup theme [nombre]                      Aplica una paleta en Pi y recarga Herdr si está activo")
@@ -864,4 +867,74 @@ func runFontsCmd(opts *installer.Options, args []string, out io.Writer) error {
 	default:
 		return fmt.Errorf("subcomando desconocido para fonts: %q (usa: install | status)", sub)
 	}
+}
+
+func runDoctorCmd(opts *installer.Options, args []string, out, errOut io.Writer) int {
+	asJSON := false
+	doFix := false
+	var only []string
+	for _, a := range args {
+		switch {
+		case a == "--json":
+			asJSON = true
+		case a == "--fix":
+			doFix = true
+		case strings.HasPrefix(a, "--only="):
+			raw := strings.TrimPrefix(a, "--only=")
+			added := 0
+			for _, part := range strings.Split(raw, ",") {
+				cat := strings.ToLower(strings.TrimSpace(part))
+				if cat == "" {
+					continue
+				}
+				if !installer.ValidDoctorFixCategory(cat) {
+					fmt.Fprintf(errOut, "categoría no válida en --only: %q (válidas: memories, codegraph, skills, harness)\n", cat)
+					return 2
+				}
+				only = append(only, cat)
+				added++
+			}
+			if added == 0 {
+				fmt.Fprintln(errOut, "--only requiere al menos una categoría válida (memories, codegraph, skills, harness)")
+				return 2
+			}
+		default:
+			fmt.Fprintf(errOut, "opción desconocida para doctor: %s (admite --json, --fix, --only=memories,codegraph,skills,harness)\n", a)
+			return 2
+		}
+	}
+	if doFix {
+		rep := installer.RunDoctorFix(opts, only, EmbeddedAssets)
+		if asJSON {
+			enc := json.NewEncoder(out)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(rep); err != nil {
+				fmt.Fprintf(errOut, "error generando JSON de doctor --fix: %v\n", err)
+				return 1
+			}
+		} else {
+			installer.PrintDoctorFix(rep, out)
+		}
+		for _, a := range rep.Actions {
+			if a.Status == "failed" {
+				return 1
+			}
+		}
+		if rep.After.Summary.Fail > 0 {
+			return 1
+		}
+		return 0
+	}
+	items := installer.RunDoctor(opts, EmbeddedAssets)
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(installer.BuildDoctorReport(items)); err != nil {
+			fmt.Fprintf(errOut, "error generando JSON de doctor: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	installer.PrintDoctor(items)
+	return 0
 }

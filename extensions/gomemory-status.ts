@@ -600,26 +600,16 @@ export function formatUpdatesFooterLabel(items: readonly OutdatedDep[]): string 
 	if (items.length === 0) return UPDATES_LABEL;
 	if (items.length === 1) {
 		const d = items[0];
-		const hint = d.name === "pi-gomemory" ? "" : " · /componentes";
-		return `↑ ${d.name} ${d.current}→${d.latest}${hint}`;
+		return `↑ ${d.name} ${d.current}→${d.latest} · /update`;
 	}
 	const names = items.map((d) => d.name).join(", ");
-	const hasTools = items.some((d) => d.name !== "pi-gomemory");
-	return `↑ actualizar: ${names}${hasTools ? " · /componentes" : ""}`;
+	return `↑ actualizar: ${names} · /update`;
 }
 
 export function formatUpdatesNotification(items: readonly OutdatedDep[]): string {
 	if (items.length === 0) return "";
 	const list = items.map((d) => `${d.name} (${d.current} → ${d.latest})`).join(", ");
-	const hasSelf = items.some((d) => d.name === "pi-gomemory");
-	const hasTools = items.some((d) => d.name !== "pi-gomemory");
-	const action =
-		hasSelf && hasTools
-			? "Usa /componentes para actualizar herramientas o pi-gomemory-setup update para pi-gomemory."
-			: hasSelf
-				? "Actualiza en tu terminal con: pi-gomemory-setup update."
-				: "Usa /componentes para actualizar sin salir de Pi.";
-	return `Actualizaciones disponibles: ${list}. ${action}`;
+	return `Actualizaciones disponibles: ${list}. Usa /update para actualizar sin salir de Pi.`;
 }
 
 export function parseStartupUpdateNotice(
@@ -673,11 +663,19 @@ type ComponentRow = {
 };
 type SyncRow = { name: string; action: string; from: string; to: string; error?: string };
 
-function sanitizeComponentError(raw: string): string {
-	const clean = String(raw ?? "")
+export function sanitizeTuiText(raw: string): string {
+	return String(raw ?? "")
+		.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
 		.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "")
+		.replace(/\x1b[P^_X][^\x1b]*\x1b\\/g, "")
+		.replace(/\x1b[@-Z\\-_]/g, "")
 		.replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ")
+		.replace(/\s+/g, " ")
 		.trim();
+}
+
+function sanitizeComponentError(raw: string): string {
+	const clean = sanitizeTuiText(raw);
 	return clean.length > 80 ? `${clean.slice(0, 79)}…` : clean;
 }
 
@@ -1621,9 +1619,9 @@ export default function (pi: ExtensionAPI) {
 		restoreThinkingPatch = null;
 	});
 
-	// HCD-076: ver y reconciliar los componentes del meta-harness desde Pi.
-	pi.registerCommand("componentes", {
-		description: "Ver y actualizar los componentes del meta-harness (pi, mem, codegraph, herdr)",
+	// HCD-136 (antes /componentes en HCD-076): ver y actualizar pi-gomemory y los componentes del meta-harness desde Pi.
+	pi.registerCommand("update", {
+		description: "Ver y actualizar pi-gomemory y los componentes del meta-harness (pi, mem, codegraph, herdr)",
 		handler: async (_args, ctx) => {
 			let rows: ComponentRow[];
 			try {
@@ -1631,79 +1629,256 @@ export default function (pi: ExtensionAPI) {
 				if (r.code !== 0) throw new Error(r.stderr.trim() || `código ${r.code}`);
 				rows = JSON.parse(r.stdout);
 			} catch (e) {
-				ctx.ui.notify(`No se pudo leer el estado de los componentes: ${(e as Error).message}`, "error");
+				ctx.ui.notify(`No se pudo leer el canal de actualizaciones: ${(e as Error).message}`, "error");
 				return;
 			}
+			const selfItems = rows.filter((c) => c.kind === "self");
 			const tools = rows.filter((c) => c.kind === "tool");
-			const others = rows.filter((c) => c.kind !== "tool");
-			const selected = new Map(tools.map((c) => [c.name, true]));
+			const packages = rows.filter((c) => c.kind !== "tool" && c.kind !== "self");
+			const selected = new Map<string, boolean>([
+				...selfItems.map((c): [string, boolean] => [c.name, Boolean(c.outdated || !c.installed)]),
+				...tools.map((c): [string, boolean] => [c.name, true]),
+			]);
 			const APPLY = "✓ Aplicar (instala lo que falta y actualiza lo marcado)";
 			const CANCEL = "× Cancelar";
-			const toolLabel = (c: ComponentRow) =>
-				`${selected.get(c.name) ? "[x]" : "[ ]"} ${c.name} ${componentVersion(c)} · ${c.required ? "obligatorio" : "opcional"}`;
-			const otherLabel = (c: ComponentRow) =>
-				`${c.outdated ? "↑" : "·"} ${c.name} ${componentVersion(c)} · ${c.kind === "self" ? "se actualiza con pi-gomemory-setup update" : "paquete fijado (install)"}`;
+			const selectableItems = [...selfItems, ...tools];
+			const selectableLabel = (c: ComponentRow) => {
+				const mark = selected.get(c.name) ? "[x]" : "[ ]";
+				const role = c.kind === "self" ? "meta-harness" : c.required ? "obligatorio" : "opcional";
+				return `${mark} ${c.name} ${componentVersion(c)} · ${role}`;
+			};
+			const packageLabel = (c: ComponentRow) =>
+				`${c.outdated ? "↑" : "·"} ${c.name} ${componentVersion(c)} · paquete fijado (install)`;
 			for (;;) {
-				const toolOpts = tools.map(toolLabel);
-				const otherOpts = others.map(otherLabel);
-				const options = [...toolOpts, ...otherOpts, APPLY, CANCEL];
-				const choice = await ctx.ui.select("Componentes del meta-harness: elige para marcar o desmarcar", options);
+				const itemOpts = selectableItems.map(selectableLabel);
+				const pkgOpts = packages.map(packageLabel);
+				const options = [...itemOpts, ...pkgOpts, APPLY, CANCEL];
+				const choice = await ctx.ui.select("Actualizaciones de pi-gomemory y componentes: elige para marcar o desmarcar", options);
 				if (!choice || choice === CANCEL) return;
 				if (choice === APPLY) break;
-				const otherIdx = otherOpts.indexOf(choice);
-				if (otherIdx >= 0) {
-					const other = others[otherIdx];
-					if (other.kind === "self") {
-						const detail = other.outdated ? ` (${other.current} → ${other.latest})` : "";
-						ctx.ui.notify(
-							`Para actualizar pi-gomemory${detail}, ejecuta en tu terminal: pi-gomemory-setup update`,
-							"info",
-						);
-					}
-					continue;
-				}
-				const i = toolOpts.indexOf(choice);
+				const i = itemOpts.indexOf(choice);
 				if (i < 0) continue;
-				const c = tools[i];
-				if (c.required) {
+				const c = selectableItems[i];
+				if (c.kind === "tool" && c.required) {
 					ctx.ui.notify(`${c.name} es obligatorio: no se puede desmarcar`, "warning");
 					continue;
 				}
 				selected.set(c.name, !selected.get(c.name));
 			}
+
+			const updateSelf = selfItems.find((c) => selected.get(c.name));
+			if (updateSelf) {
+				ctx.ui.notify(`Actualizando ${updateSelf.name} por el canal oficial…`, "info");
+				const rSelf = await pi.exec("pi-gomemory-setup", ["update", "--yes"], {
+					timeout: COMPONENTS_SYNC_TIMEOUT_MS,
+				});
+				if (rSelf.killed) {
+					ctx.ui.notify("update no terminó en el plazo; ejecuta pi-gomemory-setup update en la terminal", "error");
+				} else if (rSelf.code !== 0) {
+					const tail = String(rSelf.stderr ?? "").trim().split("\n").slice(-3).join(" ");
+					ctx.ui.notify(`No se pudo actualizar pi-gomemory (código ${rSelf.code}): ${tail || "ejecuta pi-gomemory-setup update"}`, "error");
+				} else {
+					const detail = updateSelf.outdated && updateSelf.latest ? ` (${updateSelf.current} → ${updateSelf.latest})` : "";
+					ctx.ui.notify(`pi-gomemory actualizado${detail}.`, "info");
+					ctx.ui.notify("Reinicia Pi para usar la versión nueva de pi-gomemory.", "warning");
+				}
+			}
+
 			const only = tools.filter((c) => selected.get(c.name)).map((c) => c.name);
-			ctx.ui.notify(`Reconciliando ${only.join(", ")}…`, "info");
-			const r = await pi.exec("pi-gomemory-setup", ["sync", "--json", `--only=${only.join(",")}`], {
-				timeout: COMPONENTS_SYNC_TIMEOUT_MS,
-			});
-			if (r.killed) {
-				ctx.ui.notify("sync no terminó en el plazo; ejecuta pi-gomemory-setup sync en la terminal", "error");
-				return;
+			if (only.length > 0) {
+				ctx.ui.notify(`Reconciliando ${only.join(", ")}…`, "info");
+				const r = await pi.exec("pi-gomemory-setup", ["sync", "--json", `--only=${only.join(",")}`], {
+					timeout: COMPONENTS_SYNC_TIMEOUT_MS,
+				});
+				if (r.killed) {
+					ctx.ui.notify("sync no terminó en el plazo; ejecuta pi-gomemory-setup sync en la terminal", "error");
+					return;
+				}
+				let results: SyncRow[] = [];
+				try {
+					results = JSON.parse(r.stdout || "[]");
+				} catch {
+					// sin JSON: se informa el código y stderr abajo
+				}
+				if (results.length > 0) {
+					const summary = results
+						.map((s) => `${s.name} ${SYNC_ACTIONS[s.action] ?? s.action}${s.action === "updated" ? ` (${s.from} → ${s.to})` : ""}`)
+						.join("; ");
+					ctx.ui.notify(summary, results.some((s) => s.action === "failed") ? "warning" : "info");
+				}
+				if (r.code !== 0) {
+					const tail = r.stderr.trim().split("\n").slice(-3).join(" ");
+					ctx.ui.notify(`sync terminó con código ${r.code}: ${tail}`, "error");
+				}
+				// pi se reconcilia siempre (obligatorio): el aviso depende de lo que pasó.
+				if (results.some((s) => s.name === "pi" && (s.action === "updated" || s.action === "installed"))) {
+					ctx.ui.notify("Reinicia Pi para usar la versión nueva de pi.", "warning");
+				}
 			}
-			let results: SyncRow[] = [];
-			try {
-				results = JSON.parse(r.stdout || "[]");
-			} catch {
-				// sin JSON: se informa el código y stderr abajo
-			}
-			if (results.length > 0) {
-				const summary = results
-					.map((s) => `${s.name} ${SYNC_ACTIONS[s.action] ?? s.action}${s.action === "updated" ? ` (${s.from} → ${s.to})` : ""}`)
-					.join("; ");
-				ctx.ui.notify(summary, results.some((s) => s.action === "failed") ? "warning" : "info");
-			}
-			if (r.code !== 0) {
-				const tail = r.stderr.trim().split("\n").slice(-3).join(" ");
-				ctx.ui.notify(`sync terminó con código ${r.code}: ${tail}`, "error");
-			}
-			// pi se reconcilia siempre (obligatorio): el aviso depende de lo que pasó.
-			if (results.some((s) => s.name === "pi" && (s.action === "updated" || s.action === "installed"))) {
-				ctx.ui.notify("Reinicia Pi para usar la versión nueva de pi.", "warning");
-			}
-			// HCD-131: sync ya reescribió la caché; actualizar de inmediato el aviso del pie.
+			// HCD-131 / HCD-136: actualizar de inmediato el aviso del pie tras aplicar.
 			if (!updateCheckDisabled()) {
 				const refreshed = await readUpdatesStatus();
 				showUpdates(ctx, refreshed.available, refreshed.items);
+			}
+		},
+	});
+
+	// HCD-136: diagnóstico y remediación guiada de memorias, CodeGraph, skills y meta-harness desde Pi.
+	pi.registerCommand("doctor", {
+		description: "Diagnosticar y remediar memorias, CodeGraph, skills y el meta-harness (admite --fix)",
+		handler: async (args, ctx) => {
+			type DoctorItem = {
+				name: string;
+				status: string;
+				details: string;
+				category?: string;
+				fixable?: boolean;
+				fix_id?: string;
+			};
+			type DoctorSummary = { ok: number; warn: number; fail: number; info: number; fixable: number };
+			type DoctorReport = { items: DoctorItem[]; summary: DoctorSummary };
+			type DoctorFixAction = { id: string; category: string; status: string; detail: string };
+			type DoctorFixReport = {
+				before: DoctorReport;
+				actions: DoctorFixAction[];
+				after: DoctorReport;
+				post_action: "restart_pi" | "reload" | "none";
+			};
+
+			const CATEGORY_LABELS: Record<string, string> = {
+				memories: "memorias (mem)",
+				codegraph: "CodeGraph",
+				skills: "skills y symlinks",
+				harness: "meta-harness",
+				other: "otros",
+			};
+
+			const runFix = async (onlyCategory?: string) => {
+				const fixArgs = ["doctor", "--fix", "--json"];
+				if (onlyCategory !== undefined) fixArgs.push(`--only=${onlyCategory}`);
+				ctx.ui.notify(
+					onlyCategory !== undefined
+						? `Remediando ${CATEGORY_LABELS[onlyCategory] ?? sanitizeTuiText(onlyCategory)}…`
+						: "Aplicando remediaciones seguras de /doctor…",
+					"info",
+				);
+				const r = await pi.exec("pi-gomemory-setup", fixArgs, { timeout: 300_000 });
+				if (r.killed) {
+					ctx.ui.notify(
+						"/doctor --fix superó el tiempo de espera; ejecuta /doctor o `pi-gomemory-setup doctor --fix` en la terminal para comprobar el estado.",
+						"warning",
+					);
+					return;
+				}
+				let rep: DoctorFixReport | null = null;
+				try {
+					rep = JSON.parse(String(r.stdout ?? ""));
+				} catch {
+					// sin JSON: informar código y stderr
+				}
+				if (!rep) {
+					const tail = sanitizeTuiText(String(r.stderr ?? "").trim().split("\n").slice(-3).join(" "));
+					ctx.ui.notify(`doctor --fix falló (código ${r.code}): ${tail || "ejecuta pi-gomemory-setup doctor --fix"}`, "error");
+					return;
+				}
+				if (rep.actions.length === 0) {
+					ctx.ui.notify("No había problemas remediables automáticamente.", "info");
+				} else {
+					const summary = rep.actions
+						.map((a) => `${a.status === "fixed" ? "✓" : a.status === "failed" ? "×" : "○"} ${sanitizeTuiText(a.detail)}`)
+						.join("; ");
+					ctx.ui.notify(summary, rep.actions.some((a) => a.status === "failed") ? "warning" : "info");
+				}
+				const s = rep.after?.summary;
+				if (s) {
+					ctx.ui.notify(
+						`Re-diagnóstico: ${s.ok} OK, ${s.warn} avisos, ${s.fail} fallos${s.fixable > 0 ? ` (${s.fixable} remediables)` : ""}.`,
+						s.fail > 0 ? "error" : s.warn > 0 ? "warning" : "info",
+					);
+				}
+				if (rep.post_action === "restart_pi") {
+					ctx.ui.notify("Reinicia Pi para aplicar los cambios del meta-harness.", "warning");
+				} else if (rep.post_action === "reload") {
+					ctx.ui.notify("Usa /reload en Pi para cargar las skills o el tema reparados.", "info");
+				}
+			};
+
+			const tokens = String(args ?? "").trim().split(/\s+/).filter(Boolean);
+			if (tokens.includes("--fix")) {
+				const onlyArg = tokens.find((t) => t.startsWith("--only="));
+				await runFix(onlyArg !== undefined ? onlyArg.slice("--only=".length) : undefined);
+				return;
+			}
+
+			let report: DoctorReport;
+			try {
+				const r = await pi.exec("pi-gomemory-setup", ["doctor", "--json"], { timeout: 60_000 });
+				if (r.code !== 0) throw new Error(sanitizeTuiText(String(r.stderr ?? "")) || `código ${r.code}`);
+				report = JSON.parse(String(r.stdout ?? ""));
+			} catch (e) {
+				ctx.ui.notify(`No se pudo ejecutar /doctor: ${sanitizeTuiText((e as Error).message)}`, "error");
+				return;
+			}
+
+			const items = Array.isArray(report.items) ? report.items : [];
+			const sum = report.summary ?? { ok: 0, warn: 0, fail: 0, info: 0, fixable: 0 };
+			ctx.ui.notify(
+				`Diagnóstico: ${sum.ok} OK, ${sum.warn} avisos, ${sum.fail} fallos (${sum.fixable} remediables).`,
+				sum.fail > 0 ? "error" : sum.warn > 0 ? "warning" : "info",
+			);
+
+			const fixableItems = items.filter((it) => it.fixable);
+			if (fixableItems.length === 0) {
+				if (sum.fail === 0 && sum.warn === 0) {
+					ctx.ui.notify("✓ Diagnóstico limpio: memorias, CodeGraph, skills y meta-harness al día.", "info");
+				} else {
+					ctx.ui.notify("No hay remediaciones automáticas seguras pendientes; revisa los avisos manuales.", "info");
+				}
+				return;
+			}
+
+			const fixableByCat = new Map<string, number>();
+			for (const it of fixableItems) {
+				const cat = it.category || "other";
+				fixableByCat.set(cat, (fixableByCat.get(cat) ?? 0) + 1);
+			}
+
+			const FIX_ALL = `✓ Remediar todo lo seguro (${fixableItems.length} hallazgo${fixableItems.length === 1 ? "" : "s"})`;
+			const CANCEL = "× Cancelar";
+			const catOrder = ["memories", "codegraph", "skills", "harness"];
+			const catOptions: Array<{ label: string; cat: string }> = [];
+			for (const cat of catOrder) {
+				const count = fixableByCat.get(cat) ?? 0;
+				if (count > 0) {
+					catOptions.push({
+						cat,
+						label: `→ Remediar solo ${CATEGORY_LABELS[cat] ?? cat} (${count})`,
+					});
+				}
+			}
+
+			const findingsLines = items
+				.filter((it) => it.status === "FAIL" || it.status === "WARN")
+				.map((it) => {
+					const icon = it.status === "FAIL" ? "×" : "!";
+					const tag = it.fixable ? "remediable" : "manual";
+					const cat = sanitizeTuiText(it.category || "other");
+					return `${icon} [${cat}] ${sanitizeTuiText(it.name)}: ${sanitizeTuiText(it.details)} (${tag})`;
+				});
+
+			for (;;) {
+				const options = [FIX_ALL, ...catOptions.map((c) => c.label), ...findingsLines, CANCEL];
+				const choice = await ctx.ui.select("Diagnóstico /doctor — elige qué remediar", options);
+				if (!choice || choice === CANCEL) return;
+				if (choice === FIX_ALL) {
+					await runFix();
+					return;
+				}
+				const pickedCat = catOptions.find((c) => c.label === choice);
+				if (pickedCat) {
+					await runFix(pickedCat.cat);
+					return;
+				}
 			}
 		},
 	});

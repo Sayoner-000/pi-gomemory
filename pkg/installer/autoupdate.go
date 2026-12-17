@@ -77,7 +77,7 @@ func RunAutoUpdate(probes []DepProbe, cachePath string, now time.Time, stdout, s
 	local := IsLocalBuild() && !selfOutdated
 	if len(outdated) == 0 && !local {
 		if len(probeErrors) > 0 {
-			writeAutoUpdateReport("warning", fmt.Sprintf("No se pudo comprobar actualización de: %s. Usa /componentes para reintentar.", strings.Join(probeErrors, ", ")))
+			writeAutoUpdateReport("warning", fmt.Sprintf("No se pudo comprobar actualización de: %s. Usa /update para reintentar.", strings.Join(probeErrors, ", ")))
 		}
 		return 0
 	}
@@ -117,7 +117,7 @@ func RunAutoUpdate(probes []DepProbe, cachePath string, now time.Time, stdout, s
 			writeAutoUpdateReport("info", fmt.Sprintf("Actualizado al arrancar: %s.", strings.Join(updatedLabels, ", ")))
 		}
 	} else if len(failedLabels) > 0 {
-		writeAutoUpdateReport("warning", fmt.Sprintf("No se pudo actualizar al arrancar: %s. Usa /componentes o pi-gomemory-setup update.", strings.Join(failedLabels, ", ")))
+		writeAutoUpdateReport("warning", fmt.Sprintf("No se pudo actualizar al arrancar: %s. Usa /update o pi-gomemory-setup update.", strings.Join(failedLabels, ", ")))
 	}
 	return code
 }
