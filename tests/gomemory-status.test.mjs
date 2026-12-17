@@ -1169,6 +1169,21 @@ test('HCD-136 /doctor: muestra diagnóstico agrupado, permite remediar todo o po
  assert.ok(emptyOnlyCalls[0].includes('--only='), `debe reenviar --only= vacío al CLI: ${JSON.stringify(emptyOnlyCalls[0])}`);
  assert.ok(emptyOnlyNotices.some((n) => n.level === 'error' && /código 2/i.test(n.msg)), `debe notificar error exit 2: ${JSON.stringify(emptyOnlyNotices)}`);
 
+ // Un instalador antiguo ignora --json y devuelve texto ANSI con código 0.
+ for (const args of ['', '--fix']) {
+  const notices = [];
+  const legacy = new Map();
+  registerStatus({
+   on() {},
+   registerCommand: (name, def) => legacy.set(name, def.handler),
+   exec: async () => ({ code: 0, stdout: '\x1b[32mDiagnóstico\x1b[0m', stderr: '' }),
+  });
+  await legacy.get('doctor')(args, {
+   ui: { notify: (msg, level) => notices.push({ msg, level }) },
+  });
+  assert.ok(notices.some(({ msg, level }) => level === 'error' && msg.includes('/update') && !msg.includes('\x1b')));
+ }
+
  // 5. P3/C-002: sanea secuencias OSC/CSI en details de findings y actions antes de ctx.ui.select y ctx.ui.notify.
  const oscCsiNotices = [];
  const oscCsiMenus = [];

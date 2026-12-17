@@ -1753,6 +1753,20 @@ export default function (pi: ExtensionAPI) {
 				other: "otros",
 			};
 
+			// Un pi-gomemory-setup anterior a /doctor ignora --json e imprime el informe
+			// con colores ANSI y código 0: no se intenta JSON.parse sobre ese texto.
+			const parseDoctorJSON = <T>(stdout: unknown): T | null => {
+				const text = String(stdout ?? "").trim();
+				if (!text.startsWith("{")) return null;
+				try {
+					return JSON.parse(text) as T;
+				} catch {
+					return null;
+				}
+			};
+			const OUTDATED_SETUP =
+				"pi-gomemory-setup del PATH no devolvió JSON: es una versión anterior a /doctor. Actualízalo con /update (o reinstala pi-gomemory) y reinicia Pi.";
+
 			const runFix = async (onlyCategory?: string) => {
 				const fixArgs = ["doctor", "--fix", "--json"];
 				if (onlyCategory !== undefined) fixArgs.push(`--only=${onlyCategory}`);
@@ -1770,11 +1784,10 @@ export default function (pi: ExtensionAPI) {
 					);
 					return;
 				}
-				let rep: DoctorFixReport | null = null;
-				try {
-					rep = JSON.parse(String(r.stdout ?? ""));
-				} catch {
-					// sin JSON: informar código y stderr
+				const rep = parseDoctorJSON<DoctorFixReport>(r.stdout);
+				if (!rep && r.code === 0) {
+					ctx.ui.notify(OUTDATED_SETUP, "error");
+					return;
 				}
 				if (!rep) {
 					const tail = sanitizeTuiText(String(r.stderr ?? "").trim().split("\n").slice(-3).join(" "));
@@ -1814,7 +1827,9 @@ export default function (pi: ExtensionAPI) {
 			try {
 				const r = await pi.exec("pi-gomemory-setup", ["doctor", "--json"], { timeout: 60_000 });
 				if (r.code !== 0) throw new Error(sanitizeTuiText(String(r.stderr ?? "")) || `código ${r.code}`);
-				report = JSON.parse(String(r.stdout ?? ""));
+				const parsed = parseDoctorJSON<DoctorReport>(r.stdout);
+				if (!parsed) throw new Error(OUTDATED_SETUP);
+				report = parsed;
 			} catch (e) {
 				ctx.ui.notify(`No se pudo ejecutar /doctor: ${sanitizeTuiText((e as Error).message)}`, "error");
 				return;
