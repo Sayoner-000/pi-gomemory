@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sube y verifica las cuatro parejas tarball-bundle y SHA256SUMS en un borrador de GitHub Release.
+# Sube y verifica las dos parejas (linux amd64 y arm64) tarball-bundle y SHA256SUMS en un borrador de GitHub Release.
 set -euo pipefail
 
 tag=${1:?falta la etiqueta}
@@ -15,7 +15,7 @@ sums="$dist/SHA256SUMS"
 [[ -s "$sums" ]] || { echo "Falta o está vacío $sums." >&2; exit 1; }
 
 files=("$sums")
-for platform in darwin_arm64 darwin_amd64 linux_amd64 linux_arm64; do
+for platform in linux_amd64 linux_arm64; do
   name="pi-gomemory-setup_${tag}_${platform}.tar.gz"
   archive="$dist/$name"
   bundle="${archive}.bundle.jsonl"
@@ -64,4 +64,4 @@ for f in "${files[@]}"; do
   fi
 done
 
-printf 'Borrador %s verificado con %d assets (4 tarballs, 4 bundles y SHA256SUMS).\n' "$tag" "${#files[@]}"
+printf 'Borrador %s verificado con %d assets (2 tarballs, 2 bundles y SHA256SUMS).\n' "$tag" "${#files[@]}"

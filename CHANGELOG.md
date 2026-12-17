@@ -15,8 +15,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 - `/update` reemplaza a `/componentes` en Pi y en los avisos del pie y notificaciones: además de reconciliar `pi`, `mem`, `codegraph` y `herdr`, permite seleccionar y actualizar `pi-gomemory` directamente desde Pi vía `pi-gomemory-setup update --yes` con aviso de reinicio al terminar (HCD-136).
 - `pi-gomemory-setup doctor` incorpora el estado de memorias (`mem doctor --json`), la detección de enlaces simbólicos rotos en `~/.pi-gomemory/skills`, categorías y metadatos `fixable`/`fix_id`, salida acotada a 64 KiB por comando externo y código de salida no cero cuando persiste algún `FAIL` tras `--fix` (HCD-136).
 
+- Plataformas soportadas: solo Linux (`amd64` y `arm64`, binario estático para cualquier distribución) y Windows mediante WSL 2. La release deja de publicar paquetes `darwin`; `install.sh` rechaza macOS y Windows nativo (Git Bash, MSYS, Cygwin) antes de descargar nada, avisa cuando detecta WSL y el README explica cómo instalar en WSL 2.
+- CI ejecuta `go vet` y `go test -race` solo en `ubuntu-latest` y compila también `linux/arm64`; se retira `macos-latest`.
+
 ### Fixed
 - Aislada la prueba de permisos MCP respecto al `PATH` del runner en CI para evitar ejecuciones lentas o acopladas al entorno.
+- `/doctor` indica que se actualice con `/update` cuando el `pi-gomemory-setup` instalado es anterior a `/doctor` y devuelve texto en lugar de JSON, en vez de fallar al interpretar la salida.
 
 ## [v2.3.1] - 2026-12-15
 

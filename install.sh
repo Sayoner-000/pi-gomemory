@@ -42,11 +42,20 @@ case "${ARCH}" in
     ;;
 esac
 
+# Plataformas soportadas: Linux (cualquier distribución) y Windows mediante WSL 2,
+# que se identifica como linux y usa el mismo binario.
 case "${OS}" in
-  darwin|linux)
+  linux)
+    if grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null; then
+      echo -e "${C_MUTED}→ Entorno WSL detectado: se usa el binario de Linux.${C_RESET}"
+    fi
+    ;;
+  mingw*|msys*|cygwin*)
+    echo -e "${C_ERROR}✗ Windows nativo no está soportado. Abre una distribución Linux en WSL 2 (wsl --install -d Ubuntu) y ejecuta allí el instalador.${C_RESET}" >&2
+    exit 1
     ;;
   *)
-    echo -e "${C_ERROR}✗ Sistema operativo no soportado: ${OS}. Se requiere macOS o Linux.${C_RESET}" >&2
+    echo -e "${C_ERROR}✗ Sistema operativo no soportado: ${OS}. Se requiere Linux o Windows con WSL 2.${C_RESET}" >&2
     exit 1
     ;;
 esac
@@ -154,7 +163,7 @@ else
   echo -e "${C_MUTED}==> Extrayendo binario...${C_RESET}"
   tar -xzf "${TMP_DIR}/${TARBALL}" -C "${TMP_DIR}"
   # Temporal + rename en el mismo directorio: sobrescribir en su sitio un binario
-  # firmado y ya ejecutado hace que macOS lo mate (Killed: 9).
+  # en ejecución falla en Linux con "Text file busy".
   cp "${TMP_DIR}/pi-gomemory-setup" "${STAGE}"
   chmod +x "${STAGE}"
   mv -f "${STAGE}" "${SETUP_BIN}"

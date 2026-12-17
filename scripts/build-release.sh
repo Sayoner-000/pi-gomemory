@@ -36,9 +36,9 @@ echo "==> Generando pack de distribución para pi-gomemory (${VERSION})..."
 rm -rf "${DIST_DIR}"
 mkdir -p "${DIST_DIR}"
 
+# Solo Linux: Windows se usa con WSL 2, que ejecuta estos mismos binarios.
+# CGO_ENABLED=0 da binarios estáticos, independientes de la distribución.
 PLATFORMS=(
-  "darwin/arm64"
-  "darwin/amd64"
   "linux/amd64"
   "linux/arm64"
 )

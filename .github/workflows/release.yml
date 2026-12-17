@@ -57,7 +57,7 @@ jobs:
         id: attest
         with:
           subject-checksums: dist/SHA256SUMS
-      - name: Verificar los cuatro paquetes sin credenciales
+      - name: Verificar los dos paquetes de Linux sin credenciales
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: bash scripts/prepare-release-bundles.sh "$RELEASE_TAG" dist "$BUNDLE"
@@ -85,7 +85,7 @@ jobs:
         with:
           name: candidato-${{ env.RELEASE_TAG }}
           path: dist
-      - name: Subir y verificar las cuatro parejas en el borrador
+      - name: Subir y verificar las dos parejas en el borrador
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/publish-release-draft.sh "$RELEASE_TAG" dist "$GITHUB_REPOSITORY"
