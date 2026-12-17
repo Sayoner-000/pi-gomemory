@@ -839,7 +839,7 @@ test('HCD-131 actualizaciones en sesión: muestra artefactos concretos, convive 
  assert.ok(refreshCalls >= 3, `esperaba múltiples comprobaciones en sesión, obtuvo ${refreshCalls}`);
  const updateNotices = notices.filter((n) => n.msg.includes('mem') && n.msg.includes('2.72.0'));
  assert.equal(updateNotices.length, 1, `debe notificar una sola vez sin repetir: ${JSON.stringify(notices)}`);
- assert.match(updateNotices[0].msg, /\/componentes/);
+ assert.match(updateNotices[0].msg, /\/update/);
  const footerText = stripAnsi(comp.render(120).join('\n'));
  assert.match(footerText, /mem/);
 
@@ -898,7 +898,7 @@ test('HCD-131 resumen de arranque: muestra PI_GOMEMORY_STARTUP_UPDATE_NOTICE san
  for (const fn of handlers.get('session_shutdown') ?? []) await fn({}, ctx);
 });
 
-test('HCD-131 /componentes: muestra errores de sonda, estado actualizable, guía para pi-gomemory y refresca el aviso tras sync', async (t) => {
+test('HCD-131 /update (antes /componentes): muestra errores de sonda, estado actualizable, actualiza pi-gomemory y refresca el aviso tras sync', async (t) => {
  const prevNoCheck = process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
  delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
  t.after(() => {
@@ -926,6 +926,9 @@ test('HCD-131 /componentes: muestra errores de sonda, estado actualizable, guía
      ]),
      stderr: '',
     };
+   }
+   if (args[0] === 'update' && args[1] === '--yes') {
+    return { code: 0, stdout: 'Actualizado\n', stderr: '' };
    }
    if (args[0] === 'sync') {
     synced = true;
@@ -958,13 +961,271 @@ test('HCD-131 /componentes: muestra errores de sonda, estado actualizable, guía
   },
  };
 
- await commands.get('componentes')('', ctx);
- assert.ok(selectLog.length >= 2, 'debe volver al selector tras elegir pi-gomemory');
+ await commands.get('update')('', ctx);
+ assert.ok(selectLog.length >= 2, 'debe volver al selector tras alternar pi-gomemory');
  const opts = selectLog[0];
  assert.ok(opts.some((o) => o.includes('mem') && o.includes('2.71.0 → 2.72.0') && /actualización disponible/i.test(o)), `mem debe marcar actualización: ${JSON.stringify(opts)}`);
  assert.ok(opts.some((o) => o.includes('codegraph') && /error al comprobar: timeout consultando github/i.test(o)), `codegraph debe mostrar el error de sonda: ${JSON.stringify(opts)}`);
  assert.ok(opts.some((o) => o.includes('pi 1.10.0') && /al día/i.test(o)), `pi debe indicar al día: ${JSON.stringify(opts)}`);
  assert.ok(opts.some((o) => o.includes('pi-gomemory') && o.includes('v2.0.0 → v2.0.1')), `pi-gomemory debe mostrar salto de versión: ${JSON.stringify(opts)}`);
- assert.ok(notices.some((n) => n.msg.includes('pi-gomemory-setup update')), `al elegir pi-gomemory debe indicar el comando: ${JSON.stringify(notices)}`);
  assert.ok(depsStatusCalls >= 1, 'tras sync debe refrescar el estado de actualizaciones sin salir de Pi');
+});
+
+test('HCD-136 /update: reemplaza /componentes, actualiza pi-gomemory y componentes, orienta a /update y refresca el pie', async (t) => {
+ const prevNoCheck = process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ t.after(() => {
+  if (prevNoCheck !== undefined) process.env.PI_GOMEMORY_NO_UPDATE_CHECK = prevNoCheck;
+  else delete process.env.PI_GOMEMORY_NO_UPDATE_CHECK;
+ });
+
+ assert.match(statusMod.formatUpdatesFooterLabel([{ name: 'pi-gomemory', current: 'v2.3.1', latest: 'v2.4.0' }]), /\/update/);
+ assert.match(statusMod.formatUpdatesNotification([{ name: 'pi-gomemory', current: 'v2.3.1', latest: 'v2.4.0' }]), /\/update/);
+ assert.ok(!statusMod.formatUpdatesNotification([{ name: 'mem', current: '2.73.0', latest: '2.74.0' }]).includes('/componentes'));
+
+ const commands = new Map();
+ const notices = [];
+ const execCalls = [];
+ let updatedSelf = false;
+ let syncedTools = false;
+ registerStatus({
+  on() {},
+  registerCommand: (name, def) => commands.set(name, def.handler),
+  exec: async (cmd, args) => {
+   execCalls.push([cmd, ...args]);
+   if (args[0] === 'components' && args[1] === '--json') {
+    return {
+     code: 0,
+     stdout: JSON.stringify([
+      { name: 'pi-gomemory', kind: 'self', required: true, installed: true, current: 'v2.3.1', latest: 'v2.4.0', outdated: true, error: '' },
+      { name: 'pi', kind: 'tool', required: true, installed: true, current: '1.10.0', latest: '1.10.0', outdated: false, error: '' },
+      { name: 'mem', kind: 'tool', required: true, installed: true, current: '2.73.0', latest: '2.74.0', outdated: true, error: '' },
+      { name: 'codegraph', kind: 'tool', required: false, installed: true, current: '1.6.7', latest: '', outdated: false, error: 'timeout consultando github' },
+     ]),
+     stderr: '',
+    };
+   }
+   if (args[0] === 'update' && args[1] === '--yes') {
+    updatedSelf = true;
+    return { code: 0, stdout: 'Actualizado a v2.4.0\n', stderr: '' };
+   }
+   if (args[0] === 'sync') {
+    syncedTools = true;
+    return {
+     code: 0,
+     stdout: JSON.stringify([{ name: 'mem', action: 'updated', from: '2.73.0', to: '2.74.0' }]),
+     stderr: '',
+    };
+   }
+   if (args[0] === 'deps-status') {
+    if (updatedSelf && syncedTools) return { code: 0, stdout: '', stderr: '' };
+    return { code: 10, stdout: '', stderr: '  pi-gomemory v2.3.1 → v2.4.0\n  mem 2.73.0 → 2.74.0\n' };
+   }
+   return { code: 0, stdout: '', stderr: '' };
+  },
+ });
+
+ assert.equal(commands.has('componentes'), false, '/componentes debe retirarse por completo (Q1)');
+ assert.equal(commands.has('update'), true, '/update debe estar registrado');
+
+ const selectLog = [];
+ const ctx = {
+  ui: {
+   notify: (msg, level) => notices.push({ msg, level }),
+   setStatus() {},
+   select: async (_title, options) => {
+    selectLog.push(options);
+    return options.find((o) => o.startsWith('✓ Aplicar'));
+   },
+  },
+ };
+
+ await commands.get('update')('', ctx);
+ assert.equal(selectLog.length, 1);
+ const opts = selectLog[0];
+ assert.ok(opts.some((o) => o.includes('[x]') && o.includes('pi-gomemory') && o.includes('v2.3.1 → v2.4.0')), `pi-gomemory desactualizado debe aparecer marcado: ${JSON.stringify(opts)}`);
+ assert.ok(opts.some((o) => o.includes('mem') && o.includes('2.73.0 → 2.74.0') && /actualización disponible/i.test(o)));
+ assert.ok(opts.some((o) => o.includes('codegraph') && /error al comprobar: timeout consultando github/i.test(o)));
+ assert.ok(execCalls.some((c) => c[0] === 'pi-gomemory-setup' && c[1] === 'update' && c[2] === '--yes'), `debe ejecutar pi-gomemory-setup update --yes: ${JSON.stringify(execCalls)}`);
+ assert.ok(execCalls.some((c) => c[0] === 'pi-gomemory-setup' && c[1] === 'sync'), 'debe ejecutar sync para componentes');
+ assert.ok(notices.some((n) => /Reinicia Pi/i.test(n.msg) && /pi-gomemory/i.test(n.msg)), `debe avisar de reiniciar Pi por pi-gomemory: ${JSON.stringify(notices)}`);
+ assert.ok(execCalls.some((c) => c[0] === 'pi-gomemory-setup' && c[1] === 'deps-status'), 'debe refrescar deps-status al terminar');
+});
+
+test('HCD-136 /doctor: muestra diagnóstico agrupado, permite remediar todo o por categoría, soporta --fix directo y avisa según post_action', async () => {
+ const commands = new Map();
+ const notices = [];
+ const execCalls = [];
+ registerStatus({
+  on() {},
+  registerCommand: (name, def) => commands.set(name, def.handler),
+  exec: async (cmd, args) => {
+   execCalls.push([cmd, ...args]);
+   if (args[0] === 'doctor' && args[1] === '--json') {
+    return {
+     code: 0,
+     stdout: JSON.stringify({
+      items: [
+       { name: 'Memorias gomemory', status: 'FAIL', details: '1 problema', category: 'memories', fixable: true, fix_id: 'mem-doctor-fix' },
+       { name: 'Symlinks de skills', status: 'WARN', details: 'symlinks rotos: old', category: 'skills', fixable: true, fix_id: 'skills-broken-symlinks' },
+       { name: 'Tema gomemory en Pi', status: 'OK', details: '/tmp/theme.json', category: 'harness', fixable: false },
+      ],
+      summary: { ok: 1, warn: 1, fail: 1, info: 0, fixable: 2 },
+     }),
+     stderr: '',
+    };
+   }
+   if (args[0] === 'doctor' && args[1] === '--fix') {
+    const isSkillsOnly = args.includes('--only=skills');
+    return {
+     code: 0,
+     stdout: JSON.stringify({
+      before: { items: [], summary: { ok: 1, warn: 1, fail: 1, info: 0, fixable: 2 } },
+      actions: isSkillsOnly
+       ? [{ id: 'skills-broken-symlinks', category: 'skills', status: 'fixed', detail: 'symlinks rotos eliminados: old' }]
+       : [
+          { id: 'mem-doctor-fix', category: 'memories', status: 'fixed', detail: 'mem doctor --fix --yes aplicado' },
+          { id: 'skills-broken-symlinks', category: 'skills', status: 'fixed', detail: 'symlinks rotos eliminados: old' },
+         ],
+      after: { items: [], summary: { ok: 3, warn: 0, fail: 0, info: 0, fixable: 0 } },
+      post_action: isSkillsOnly ? 'reload' : 'restart_pi',
+     }),
+     stderr: '',
+    };
+   }
+   return { code: 0, stdout: '', stderr: '' };
+  },
+ });
+
+ assert.equal(commands.has('doctor'), true, '/doctor debe estar registrado');
+
+ // 1. Modo interactivo: muestra opciones de remediar todo y por categoría, y aplica solo skills.
+ const selectLog = [];
+ const ctx = {
+  ui: {
+   notify: (msg, level) => notices.push({ msg, level }),
+   select: async (_title, options) => {
+    selectLog.push(options);
+    return options.find((o) => /Remediar solo/i.test(o) && /skills/i.test(o));
+   },
+  },
+ };
+ await commands.get('doctor')('', ctx);
+ assert.equal(selectLog.length, 1);
+ assert.ok(selectLog[0].some((o) => /Remediar todo lo seguro/i.test(o)), `debe ofrecer remediar todo: ${JSON.stringify(selectLog[0])}`);
+ assert.ok(selectLog[0].some((o) => /skills/i.test(o) && /Remediar solo/i.test(o)), `debe ofrecer remediar solo skills: ${JSON.stringify(selectLog[0])}`);
+ assert.ok(execCalls.some((c) => c[1] === 'doctor' && c[2] === '--fix' && c.includes('--only=skills')), `debe invocar doctor --fix --only=skills: ${JSON.stringify(execCalls)}`);
+ assert.ok(notices.some((n) => /\/reload/i.test(n.msg)), `post_action=reload debe pedir /reload: ${JSON.stringify(notices)}`);
+
+ // 2. Modo directo `/doctor --fix`: no abre selector y avisa Reinicia Pi si post_action=restart_pi.
+ notices.length = 0;
+ let selectCalled = false;
+ await commands.get('doctor')('--fix', {
+  ui: {
+   notify: (msg, level) => notices.push({ msg, level }),
+   select: async () => {
+    selectCalled = true;
+    return '× Cancelar';
+   },
+  },
+ });
+ assert.equal(selectCalled, false, '/doctor --fix no debe abrir selector');
+ assert.ok(notices.some((n) => /Reinicia Pi/i.test(n.msg)), `post_action=restart_pi debe pedir reiniciar Pi: ${JSON.stringify(notices)}`);
+
+ // 3. ACR C-003: timeout de /doctor --fix debe cubrir el peor caso del CLI Go (>= 240s) y reportar timeout explícito.
+ const timeoutCalls = [];
+ const timeoutNotices = [];
+ const commandsT = new Map();
+ registerStatus({
+  on() {},
+  registerCommand: (name, def) => commandsT.set(name, def.handler),
+  exec: async (_cmd, args, opts) => {
+   timeoutCalls.push({ args, timeout: opts?.timeout });
+   return { code: 143, killed: true, stdout: '', stderr: '' };
+  },
+ });
+ await commandsT.get('doctor')('--fix', {
+  ui: { notify: (msg, level) => timeoutNotices.push({ msg, level }), select: async () => undefined },
+ });
+ assert.ok(timeoutCalls[0]?.timeout >= 240_000, `timeout de /doctor --fix debe ser >= 240000 ms, obtuve ${timeoutCalls[0]?.timeout}`);
+ assert.ok(timeoutNotices.some((n) => /tiempo de espera|plazo/i.test(n.msg)), `debe informar timeout explícito: ${JSON.stringify(timeoutNotices)}`);
+
+ // 4. P1/ACR-C-001: `/doctor --fix --only=` reenvía `--only=` vacío al CLI (no ejecuta sin filtro) y muestra el error.
+ const emptyOnlyCalls = [];
+ const emptyOnlyNotices = [];
+ const commandsE = new Map();
+ registerStatus({
+  on() {},
+  registerCommand: (name, def) => commandsE.set(name, def.handler),
+  exec: async (_cmd, args) => {
+   emptyOnlyCalls.push(args);
+   return { code: 2, stdout: '', stderr: '--only requiere al menos una categoría válida\n' };
+  },
+ });
+ await commandsE.get('doctor')('--fix --only=', {
+  ui: { notify: (msg, level) => emptyOnlyNotices.push({ msg, level }), select: async () => undefined },
+ });
+ assert.equal(emptyOnlyCalls.length, 1);
+ assert.ok(emptyOnlyCalls[0].includes('--only='), `debe reenviar --only= vacío al CLI: ${JSON.stringify(emptyOnlyCalls[0])}`);
+ assert.ok(emptyOnlyNotices.some((n) => n.level === 'error' && /código 2/i.test(n.msg)), `debe notificar error exit 2: ${JSON.stringify(emptyOnlyNotices)}`);
+
+ // 5. P3/C-002: sanea secuencias OSC/CSI en details de findings y actions antes de ctx.ui.select y ctx.ui.notify.
+ const oscCsiNotices = [];
+ const oscCsiMenus = [];
+ const commandsS = new Map();
+ registerStatus({
+  on() {},
+  registerCommand: (name, def) => commandsS.set(name, def.handler),
+  exec: async (_cmd, args) => {
+   if (args[0] === 'doctor' && args[1] === '--json') {
+    return {
+     code: 0,
+     stdout: JSON.stringify({
+      items: [
+       {
+        name: 'Memorias\x1b]0;pwn\x07',
+        status: 'FAIL',
+        details: '\x1b[31merror\x1b[0m \x1b]52;c;YWJj\x07 real',
+        category: 'memories',
+        fixable: true,
+        fix_id: 'mem-doctor-fix',
+       },
+      ],
+      summary: { ok: 0, warn: 0, fail: 1, info: 0, fixable: 1 },
+     }),
+     stderr: '',
+    };
+   }
+   return {
+    code: 0,
+    stdout: JSON.stringify({
+     before: { items: [], summary: { ok: 0, warn: 0, fail: 1, info: 0, fixable: 1 } },
+     actions: [
+      {
+       id: 'mem-doctor-fix',
+       category: 'memories',
+       status: 'failed',
+       detail: 'mem falló: \x1b[2J\x1b]0;titulo\x1b\\texto-limpio',
+      },
+     ],
+     after: { items: [], summary: { ok: 0, warn: 0, fail: 1, info: 0, fixable: 1 } },
+     post_action: 'none',
+    }),
+    stderr: '',
+   };
+  },
+ });
+ await commandsS.get('doctor')('', {
+  ui: {
+   notify: (msg, level) => oscCsiNotices.push({ msg, level }),
+   select: async (_title, opts) => {
+    oscCsiMenus.push(opts);
+    return opts.find((o) => /Remediar todo lo seguro/i.test(o));
+   },
+  },
+ });
+ const allRendered = [...oscCsiMenus.flat(), ...oscCsiNotices.map((n) => n.msg)];
+ assert.ok(allRendered.every((s) => !/[\x1b\x07]/.test(s)), `no deben llegar secuencias OSC/CSI a la TUI: ${JSON.stringify(allRendered)}`);
+ assert.ok(oscCsiMenus[0].some((s) => s.includes('error') && s.includes('real')), `debe conservar el texto legible en select: ${JSON.stringify(oscCsiMenus[0])}`);
+ assert.ok(oscCsiNotices.some((n) => n.msg.includes('texto-limpio')), `debe conservar el texto legible en notify: ${JSON.stringify(oscCsiNotices)}`);
 });

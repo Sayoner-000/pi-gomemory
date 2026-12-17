@@ -130,7 +130,7 @@ pi-gomemory-setup fonts          # instala las 4 Nerd Fonts embebidas
 | **Grafo de código** | `codegraph` responde quién llama a qué y el impacto de un cambio | `~/.pi/agent/mcp.json` |
 | **Skills HCD y revisión** | 21 skills embebidas, `gitlab-release` desde `mem` y 3 skills fijadas de skills.sh | `~/.pi-gomemory/skills/` |
 | **Contexto y protocolo** | Inyecta `mem context` en cada sesión y recuerda consultar el grafo antes de editar | `~/.pi/agent/extensions/gomemory-context.ts` |
-| **Extensiones y motores TUI** | Cabecera, pie HCD, `/context`, `/tasks`, `/sidebar`, `/plan`, `/componentes`, diffs y Mermaid | `~/.pi/agent/extensions/` y `pi-gomemory-setup` |
+| **Extensiones y motores TUI** | Cabecera, pie HCD, `/context`, `/tasks`, `/sidebar`, `/plan`, `/update`, `/doctor`, diffs y Mermaid | `~/.pi/agent/extensions/` y `pi-gomemory-setup` |
 | **Revisión Splash** | `splash_review` lanza una revisión aislada de solo lectura ([docs/SPLASH.md](docs/SPLASH.md)) | `~/.pi/agent/extensions/` |
 | **Launcher** | `pi-gomemory` actualiza dependencias, sincroniza skills y abre Pi con el contexto del proyecto | `~/.local/bin/pi-gomemory` |
 

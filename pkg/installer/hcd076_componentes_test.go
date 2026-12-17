@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// HCD-076 T20 · C-12: /componentes lista los componentes de `components
-// --json`, deja marcar y desmarcar los tool (no los obligatorios), ejecuta
-// `sync --json --only=…` con un plazo de 60 min, avisa de reiniciar Pi si pi
-// quedó actualizado aunque no estuviera seleccionado, y notifica el plazo
-// vencido.
+// HCD-076 T20 · C-12 (alineado con HCD-136): /update reemplaza /componentes,
+// lista los componentes de `components --json`, deja marcar y desmarcar los
+// tool (no los obligatorios) y `pi-gomemory` (self), ejecuta `update --yes`
+// y `sync --json --only=…` con un plazo de 60 min, avisa de reiniciar Pi si
+// pi o pi-gomemory quedaron actualizados, y notifica el plazo vencido.
 func TestHCD076ComponentesCommand(t *testing.T) {
 	t.Parallel()
 	out := runNodeExt(t, []string{"extensions/gomemory-status.ts"}, `
@@ -33,6 +33,7 @@ const pi = {
 	exec: async (cmd, args, opts) => {
 		execs.push({ line: cmd + " " + args.join(" "), timeout: opts?.timeout });
 		if (args[0] === "components") return { code: 0, stdout: JSON.stringify(components), stderr: "" };
+		if (args[0] === "update") return { code: 0, stdout: "updated", stderr: "" };
 		if (args[0] === "sync") return syncResult;
 		return { code: 1, stdout: "", stderr: "" };
 	},
@@ -49,8 +50,9 @@ const ctx = {
 	},
 };
 ext(pi);
+if (commands.componentes) throw new Error("/componentes no debe existir tras HCD-136");
 script = [pick(" pi "), pick("herdr"), pick("Aplicar")];
-await commands.componentes.handler("", ctx);
+await commands.update.handler("", ctx);
 console.log("MENU=" + JSON.stringify(menus[0]));
 console.log("LASTMENU=" + JSON.stringify(menus.at(-1)));
 console.log("EXECS=" + JSON.stringify(execs));
@@ -59,7 +61,7 @@ console.log("NOTES=" + JSON.stringify(notes));
 execs.length = 0; notes.length = 0; menus.length = 0;
 syncResult = { code: 143, killed: true, stdout: "", stderr: "" };
 script = [pick("Aplicar")];
-await commands.componentes.handler("", ctx);
+await commands.update.handler("", ctx);
 console.log("TIMEOUT=" + JSON.stringify(notes));
 `)
 	lines := map[string]string{}
