@@ -12,7 +12,7 @@
   <a href="https://github.com/Sayoner-000/pi-gomemory/actions/workflows/ci.yml"><img src="https://github.com/Sayoner-000/pi-gomemory/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/platform-linux%20%7C%20windows%20(WSL%202)-lightgrey" alt="Platform">
+  <img src="https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows%20(WSL%202)-lightgrey" alt="Platform">
   <a href="https://github.com/Sayoner-000/gomemory"><img src="https://img.shields.io/badge/ecosystem-gomemory-3926e3" alt="Ecosystem"></a>
 </p>
 
@@ -33,11 +33,8 @@ pi-gomemory configura Pi Coding Agent para trabajar con memoria persistente
 interfaz de terminal propia. Registra los servidores MCP, instala las
 extensiones y prepara el launcher para Herdr.
 
-Es un solo binario estático de Go para Linux (`amd64` y `arm64`), sin
-dependencias de la distribución. En Windows se usa dentro de WSL 2. Desde v2.4.0,
-macOS no tiene soporte oficial: se siguen publicando sus paquetes, pero no se
-prueban en macOS. Las skills,
-los temas, las Nerd Fonts, las extensiones y los motores TUI van embebidos. Al
+Es un solo binario estático de Go para Linux y macOS (`amd64` y `arm64`), sin
+dependencias del sistema. En Windows se usa dentro de WSL 2. Las skills, los temas, las Nerd Fonts, las extensiones y los motores TUI van embebidos. Al
 iniciar cada sesión, `gomemory-context.ts` carga las reglas y la memoria del
 proyecto con `mem context`, sin depender de una copia en `AGENTS.md`.
 

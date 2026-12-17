@@ -6,6 +6,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+- macOS vuelve a instalarse sin avisos, como en gomemory: `install.sh` ya no muestra «macOS no tiene soporte oficial» y README y CI dejan de marcar darwin como «sin soporte». Los paquetes darwin se siguen compilando en cruzado y las pruebas corren en Linux. Windows sigue funcionando mediante WSL 2.
+
 ## [v2.4.1] - 2026-12-17
 
 ### Added

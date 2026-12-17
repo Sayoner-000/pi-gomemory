@@ -36,10 +36,8 @@ echo "==> Generando pack de distribución para pi-gomemory (${VERSION})..."
 rm -rf "${DIST_DIR}"
 mkdir -p "${DIST_DIR}"
 
-# Soporte oficial: Linux (cualquier distribución; CGO_ENABLED=0 da binarios
-# estáticos) y Windows mediante WSL 2, que usa el binario de Linux.
-# darwin se sigue publicando SIN SOPORTE (compilación cruzada, sin pruebas en
-# macOS) para que las instalaciones existentes en Mac no fallen al actualizar.
+# Linux y macOS (CGO_ENABLED=0 da binarios estáticos, compilados en cruzado
+# como en gomemory). Windows usa el binario de Linux mediante WSL 2.
 PLATFORMS=(
   "darwin/arm64"
   "darwin/amd64"

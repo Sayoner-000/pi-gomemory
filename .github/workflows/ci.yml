@@ -41,10 +41,9 @@ jobs:
         run: go vet ./...
       - name: go test -race
         run: go test -race ./...
-      # Soporte oficial: linux/amd64 (se prueba arriba) y linux/arm64; Windows
-      # usa WSL 2 con estos binarios. darwin se publica sin soporte: solo se
-      # comprueba que compila para no romper las instalaciones existentes.
-      - name: cross-compile linux/arm64 y darwin (sin soporte)
+      # Paquetes: linux/amd64 (se prueba arriba), linux/arm64 y darwin; Windows
+      # usa WSL 2 con el binario de Linux. Aquí se comprueba que el resto compila.
+      - name: cross-compile linux/arm64 y darwin
         run: |
           CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build ./...
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./...
