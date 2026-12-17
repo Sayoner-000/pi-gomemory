@@ -15,8 +15,13 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 - `/update` reemplaza a `/componentes` en Pi y en los avisos del pie y notificaciones: además de reconciliar `pi`, `mem`, `codegraph` y `herdr`, permite seleccionar y actualizar `pi-gomemory` directamente desde Pi vía `pi-gomemory-setup update --yes` con aviso de reinicio al terminar (HCD-136).
 - `pi-gomemory-setup doctor` incorpora el estado de memorias (`mem doctor --json`), la detección de enlaces simbólicos rotos en `~/.pi-gomemory/skills`, categorías y metadatos `fixable`/`fix_id`, salida acotada a 64 KiB por comando externo y código de salida no cero cuando persiste algún `FAIL` tras `--fix` (HCD-136).
 
+- Soporte oficial: Linux (`amd64` y `arm64`, binario estático para cualquier distribución) y Windows mediante WSL 2. macOS pasa a no tener soporte: sus paquetes `darwin` se siguen publicando (compilación cruzada, sin pruebas en macOS) para que las instalaciones existentes se actualicen sin errores. `install.sh` avisa en macOS, informa cuando detecta WSL y rechaza Windows nativo (Git Bash, MSYS, Cygwin) antes de descargar nada. El README explica cómo instalar en WSL 2.
+- CI ejecuta `go vet` y `go test -race` solo en `ubuntu-latest`. Además compila `linux/arm64` y, para no romper los paquetes sin soporte, `darwin`. Se retira `macos-latest`.
+- `update`, `check-update`, `auto-update`, `components` y `/update` solo ofrecen una release si publica paquete para la plataforma del equipo (se comprueba en `SHA256SUMS`). Si no lo publica, no hay aviso ni descarga, se explica el motivo y la instalación actual se mantiene, en lugar de fallar en cada arranque.
+
 ### Fixed
 - Aislada la prueba de permisos MCP respecto al `PATH` del runner en CI para evitar ejecuciones lentas o acopladas al entorno.
+- `/doctor` indica que se actualice con `/update` cuando el `pi-gomemory-setup` instalado es anterior a `/doctor` y devuelve texto en lugar de JSON, en vez de fallar al interpretar la salida.
 
 ## [v2.3.1] - 2026-12-15
 

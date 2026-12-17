@@ -12,7 +12,7 @@
   <a href="https://github.com/Sayoner-000/pi-gomemory/actions/workflows/ci.yml"><img src="https://github.com/Sayoner-000/pi-gomemory/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://golang.org"><img src="https://img.shields.io/badge/go-1.27+-00ADD8?logo=go&logoColor=white" alt="Go 1.27+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/platform-darwin%20%7C%20linux-lightgrey" alt="Platform">
+  <img src="https://img.shields.io/badge/platform-linux%20%7C%20windows%20(WSL%202)-lightgrey" alt="Platform">
   <a href="https://github.com/Sayoner-000/gomemory"><img src="https://img.shields.io/badge/ecosystem-gomemory-3926e3" alt="Ecosystem"></a>
 </p>
 
@@ -33,14 +33,17 @@ pi-gomemory configura Pi Coding Agent para trabajar con memoria persistente
 interfaz de terminal propia. Registra los servidores MCP, instala las
 extensiones y prepara el launcher para Herdr.
 
-Es un solo binario de Go para macOS y Linux (`amd64` y `arm64`). Las skills,
+Es un solo binario estático de Go para Linux (`amd64` y `arm64`), sin
+dependencias de la distribución. En Windows se usa dentro de WSL 2. Desde v2.4.0,
+macOS no tiene soporte oficial: se siguen publicando sus paquetes, pero no se
+prueban en macOS. Las skills,
 los temas, las Nerd Fonts, las extensiones y los motores TUI van embebidos. Al
 iniciar cada sesión, `gomemory-context.ts` carga las reglas y la memoria del
 proyecto con `mem context`, sin depender de una copia en `AGENTS.md`.
 
 ## Inicio rápido
 
-En **Linux o macOS**, instala [GitHub CLI](https://cli.github.com/) (`gh` 2.107.0 o posterior).
+En **Linux** (cualquier distribución), instala [GitHub CLI](https://cli.github.com/) (`gh` 2.107.0 o posterior).
 Si aún no tienes Pi, necesitas también Node.js 22.19 o posterior y npm.
 
 Recomendamos la [instalación verificada](docs/installation.md#instalación-verificada).
@@ -54,7 +57,7 @@ El script verifica la firma del paquete que descarga, pero esa firma no cubre el
 
 En **Windows**, abre Ubuntu en WSL 2 y sigue los pasos de Linux. Si aún no tienes
 Ubuntu, ejecuta `wsl --install -d Ubuntu` en PowerShell como administrador.
-No hay instalador nativo para Windows.
+No hay instalador nativo para Windows: fuera de WSL, `install.sh` se detiene y lo indica.
 
 Desde la raíz de tu proyecto, abre Pi:
 
