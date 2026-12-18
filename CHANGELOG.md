@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.5.0] - 2026-12-18
+
+### Added
+- Panel en vivo de publicación y guardado Git/GitHub/GitLab (`extensions/gomemory-publish.ts`) tipo `/tasks`, con barra de progreso `━─`, pasos alineados con spinner/estado/duración y modo colapsable al terminar (HCD-137).
+- Activación automática al detectar comandos de ceremonia (`commit`, `push`, `PR/MR`, `CI/pipeline`, `release`/`tag`) ignorando lecturas, más comandos dedicados `/publish` y `/release` (`[refresh|expand|collapse|clear]`).
+- Consulta real del estado remoto de PR/MR y checks/pipelines mediante `gh` (GitHub) y `glab` (GitLab) con sondeo acotado y degradación limpia si faltan la CLI, la sesión o el remoto.
+- Pulido de terminal (`tui-design`): cabecera adaptable por ancho, pistas keyboard-first, truncado Unicode con `truncateToWidth` y soporte para `TERM=dumb` y `REDUCED_MOTION`.
+- Registro de `extensions/gomemory-publish.ts` en `tuiResources` (`pkg/installer/extension.go`) y cobertura con pruebas Node (`tests/gomemory-publish.test.mjs`) y Go (`pkg/installer/hcd137_publish_test.go`).
+
 ## [v2.4.2] - 2026-12-17
 
 ### Changed

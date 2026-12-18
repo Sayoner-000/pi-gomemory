@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.5.0](releases/v2.5.0.md)
+Panel en vivo de publicación y guardado Git/GitHub/GitLab (`/publish`, `/release`) tipo `/tasks`, con estado remoto real vía `gh` y `glab` (HCD-137).
+
 [Notas de v2.4.2](releases/v2.4.2.md)
 macOS se instala sin avisos, igual que Linux; Windows funciona mediante WSL 2.
 
