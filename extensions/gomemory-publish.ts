@@ -689,10 +689,12 @@ export function createPublishTracker(): PublishTracker {
 		recordCommandFinish(callId, isError, outputOrResult, now = Date.now()) {
 			let tracked = callId ? inFlight.get(callId) : undefined;
 			if (!tracked) {
-				const last = [...inFlight.entries()].pop();
-				if (!last) return false;
-				tracked = last[1];
-				inFlight.delete(last[0]);
+				// Solo el caso sin id de H-03: un único paso en vuelo y ningún id que contradiga.
+				// Nunca adivinar ante un id ajeno: eso cerraría el paso equivocado.
+				if (callId || inFlight.size !== 1) return false;
+				const only = [...inFlight.entries()][0];
+				tracked = only[1];
+				inFlight.delete(only[0]);
 			} else {
 				inFlight.delete(callId);
 			}
