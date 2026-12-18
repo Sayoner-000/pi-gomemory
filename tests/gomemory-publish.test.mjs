@@ -735,3 +735,131 @@ test("R2-H01: recordCommandFinish descarta tool_execution_end ajeno con dos paso
 
 	await handlers.get("session_shutdown")({}, ctx);
 });
+
+test("auto-cierre: desmonta el panel tras terminar la ceremonia y agent_end, y reinicia en la siguiente ceremonia", async () => {
+	const registerPublish = publishMod.default;
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand() {},
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec(cmd, args) {
+			if (cmd === "git" && args[0] === "rev-parse") return { code: 0, stdout: "main\n" };
+			if (cmd === "git" && args[0] === "remote") return { code: 0, stdout: "https://100.123.27.248:8444/devinh/aria-nova.git\n" };
+			return { code: 1, stdout: "", stderr: "" };
+		},
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+
+	registerPublish(fakePi, { autoCloseMs: 25 });
+	await handlers.get("agent_start")({}, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "p1", toolName: "bash", args: { command: "git push origin release/v9.5.0" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolCallId: "p1", toolName: "bash", isError: false, result: "release/v9.5.0 -> release/v9.5.0" }, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "r1", toolName: "bash", args: { command: "git tag -a v9.5.0 -m v9.5.0" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolCallId: "r1", toolName: "bash", isError: false, result: "ok" }, ctx);
+
+	// Mientras el turno sigue activo, no se cierra antes de agent_end
+	await new Promise((r) => setTimeout(r, 40));
+	assert.equal(widgets.has("gomemory-publish"), true, "no debe cerrarse antes de agent_end");
+
+	// Al terminar el turno, cierra automáticamente tras autoCloseMs
+	await handlers.get("agent_end")({}, ctx);
+	assert.equal(widgets.has("gomemory-publish"), true, "sigue visible brevemente justo al terminar");
+	await new Promise((r) => setTimeout(r, 50));
+	assert.equal(widgets.has("gomemory-publish"), false, "debe desmontarse automáticamente tras completar la ceremonia");
+
+	// Una nueva ceremonia empieza limpia sin arrastrar Push/Release previos
+	await handlers.get("agent_start")({}, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "c2", toolName: "bash", args: { command: "git commit -m 'next'" } }, ctx);
+	const nextLines = widgets.get("gomemory-publish").render(100);
+	assert.ok(nextLines.some((l) => l.includes("Commit")), "debe mostrar el nuevo paso Commit");
+	assert.equal(nextLines.some((l) => l.includes("Release")), false, "no debe arrastrar Release de la ceremonia anterior");
+
+	await handlers.get("session_shutdown")({}, ctx);
+});
+
+test("auto-cierre: mantiene el panel abierto si hubo error o si la persona lo fijó con /publish", async () => {
+	const registerPublish = publishMod.default;
+	const commands = new Map();
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand(name, def) { commands.set(name, def); },
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+
+	registerPublish(fakePi, { autoCloseMs: 20 });
+
+	// Caso 1: paso fallido -> no se cierra automáticamente
+	await handlers.get("agent_start")({}, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "e1", toolName: "bash", args: { command: "git push origin main" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolCallId: "e1", toolName: "bash", isError: true, result: "rejected" }, ctx);
+	await handlers.get("agent_end")({}, ctx);
+	await new Promise((r) => setTimeout(r, 45));
+	assert.equal(widgets.has("gomemory-publish"), true, "un error debe mantener el panel visible");
+
+	// Limpiar y probar caso 2: fijado manualmente con /publish
+	await commands.get("publish").handler("clear", ctx);
+	await handlers.get("agent_start")({}, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "ok1", toolName: "bash", args: { command: "git commit -m 'ok'" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolCallId: "ok1", toolName: "bash", isError: false, result: "[main abc1234] ok" }, ctx);
+	await commands.get("publish").handler("expand", ctx);
+	await handlers.get("agent_end")({}, ctx);
+	await new Promise((r) => setTimeout(r, 45));
+	assert.equal(widgets.has("gomemory-publish"), true, "si se fijó con /publish, no debe auto-cerrarse");
+
+	await handlers.get("session_shutdown")({}, ctx);
+});
+
+test("auto-cierre: si empieza un nuevo turno mientras corre la cuenta regresiva, cierra de inmediato", async () => {
+	const registerPublish = publishMod.default;
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand() {},
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+
+	registerPublish(fakePi, { autoCloseMs: 5_000 });
+	await handlers.get("agent_start")({}, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "c1", toolName: "bash", args: { command: "git commit -m 'ok'" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolCallId: "c1", toolName: "bash", isError: false, result: "[main abc1234] ok" }, ctx);
+	await handlers.get("agent_end")({}, ctx);
+	assert.equal(widgets.has("gomemory-publish"), true);
+
+	await handlers.get("agent_start")({}, ctx);
+	assert.equal(widgets.has("gomemory-publish"), false, "al empezar el siguiente turno debe desmontarse de inmediato");
+
+	await handlers.get("session_shutdown")({}, ctx);
+});

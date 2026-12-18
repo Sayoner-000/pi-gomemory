@@ -6,6 +6,12 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.5.2] - 2026-12-18
+
+### Fixed
+- Panel de publicación (`/publish`, `/release`): se cierra automáticamente al finalizar la ceremonia sin errores (tras `agent_end` y con un breve margen de confirmación, o de inmediato al iniciar el siguiente turno). Permanece visible si algún paso falló, si hay CI remoto en curso o si la persona lo fijó con `/publish` o clic en la cabecera.
+- Al iniciar una nueva ceremonia tras el auto-cierre, el panel limpia los pasos de la ceremonia anterior para empezar desde cero.
+
 ## [v2.5.1] - 2026-12-18
 
 ### Fixed

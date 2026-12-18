@@ -567,6 +567,7 @@ export interface PublishTracker {
 	getSteps(): PublishStepState[];
 	hasActivity(): boolean;
 	hasRunning(): boolean;
+	hasErrors(): boolean;
 	isFinished(): boolean;
 	isCollapsed(): boolean;
 	setCollapsed(collapsed: boolean): void;
@@ -773,6 +774,13 @@ export function createPublishTracker(): PublishTracker {
 			return false;
 		},
 
+		hasErrors() {
+			for (const st of steps.values()) {
+				if (st.status === "error") return true;
+			}
+			return false;
+		},
+
 		isFinished() {
 			if (steps.size === 0) return false;
 			for (const st of steps.values()) {
@@ -950,6 +958,7 @@ export function renderPublishPanel(
 
 const WIDGET = "gomemory-publish";
 const REMOTE_POLL_MS = 8_000;
+export const AUTO_CLOSE_MS = 4_000;
 
 export function sanitizeTerminalText(text: string): string {
 	return String(text ?? "").replace(
@@ -968,19 +977,27 @@ function paintPublishRows(rows: RenderedPublishLine[], width: number, theme: any
 	});
 }
 
-export default function (pi: ExtensionAPI) {
+export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
+	const autoCloseMs =
+		typeof options?.autoCloseMs === "number" && options.autoCloseMs >= 0
+			? options.autoCloseMs
+			: AUTO_CLOSE_MS;
 	const tracker = createPublishTracker();
 	let visible = false;
+	let pinned = false;
+	let agentBusy = false;
 	let mounted = false;
 	let disposed = false;
 	let sessionEpoch = 0;
 	let remoteBusy = false;
 	let pendingCtx: any = null;
 	let pollCtx: any = null;
+	let autoCloseCtx: any = null;
 	let seqCounter = 0;
 	let requestWidgetRender: (() => void) | null = null;
 	let spinnerTimer: ReturnType<typeof setInterval> | null = null;
 	let remotePollTimer: ReturnType<typeof setInterval> | null = null;
+	let autoCloseTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function callIdOf(event: any): string {
 		const id = event?.toolCallId ?? event?.id;
@@ -1001,6 +1018,40 @@ export default function (pi: ExtensionAPI) {
 			clearInterval(remotePollTimer);
 			remotePollTimer = null;
 		}
+	}
+
+	function stopAutoClose() {
+		if (autoCloseTimer) {
+			clearTimeout(autoCloseTimer);
+			autoCloseTimer = null;
+		}
+		autoCloseCtx = null;
+	}
+
+	function shouldAutoClose(): boolean {
+		if (disposed || !visible || pinned || agentBusy || remoteBusy) return false;
+		if (!tracker.isFinished() || tracker.hasErrors()) return false;
+		if (shouldPollRemote()) return false;
+		return true;
+	}
+
+	function syncAutoClose(ctx?: any) {
+		if (!shouldAutoClose()) {
+			stopAutoClose();
+			return;
+		}
+		if (ctx) autoCloseCtx = ctx;
+		if (!autoCloseCtx || autoCloseTimer) return;
+		const epoch = sessionEpoch;
+		autoCloseTimer = setTimeout(() => {
+			autoCloseTimer = null;
+			const targetCtx = autoCloseCtx;
+			autoCloseCtx = null;
+			if (disposed || epoch !== sessionEpoch || !shouldAutoClose()) return;
+			visible = false;
+			syncWidget(targetCtx);
+		}, autoCloseMs);
+		(autoCloseTimer as any)?.unref?.();
 	}
 
 	function syncSpinner() {
@@ -1045,6 +1096,7 @@ export default function (pi: ExtensionAPI) {
 			requestWidgetRender = null;
 			stopSpinner();
 			stopRemotePoll();
+			stopAutoClose();
 			ctx?.ui?.setWidget?.(WIDGET, undefined);
 			return;
 		}
@@ -1073,6 +1125,8 @@ export default function (pi: ExtensionAPI) {
 					const action = lastRendered[row]?.action;
 					if (!action) return undefined;
 					if (event.type === "click" && action.kind === "toggle-collapse") {
+						pinned = true;
+						stopAutoClose();
 						tracker.toggleCollapsed();
 						tui?.requestRender?.();
 						return { handled: true, render: false };
@@ -1097,12 +1151,14 @@ export default function (pi: ExtensionAPI) {
 		}
 		const epoch = sessionEpoch;
 		remoteBusy = true;
+		let finishedNormally = false;
 		try {
 			const exec: ExecFn = (cmd, args, opts) => pi.exec(cmd, args, opts);
 			const status = await fetchRemotePublishStatus(exec, String(ctx.cwd));
 			if (disposed || epoch !== sessionEpoch) return;
 			tracker.applyRemoteStatus(status);
 			syncWidget(ctx);
+			finishedNormally = true;
 		} finally {
 			remoteBusy = false;
 			if (!disposed && pendingCtx) {
@@ -1113,6 +1169,9 @@ export default function (pi: ExtensionAPI) {
 				});
 			} else {
 				pendingCtx = null;
+				if (finishedNormally && !disposed && epoch === sessionEpoch) {
+					syncAutoClose(ctx);
+				}
 			}
 		}
 	}
@@ -1121,6 +1180,8 @@ export default function (pi: ExtensionAPI) {
 		const sub = String(args ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 
 		if (sub === "clear" || sub === "reset") {
+			pinned = false;
+			stopAutoClose();
 			tracker.reset();
 			visible = false;
 			syncWidget(ctx);
@@ -1129,6 +1190,8 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		if (sub === "collapse") {
+			pinned = true;
+			stopAutoClose();
 			tracker.setCollapsed(true);
 			syncWidget(ctx);
 			ctx?.ui?.notify?.("Panel de publicación colapsado", "info");
@@ -1136,6 +1199,8 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		if (sub === "expand") {
+			pinned = true;
+			stopAutoClose();
 			visible = true;
 			tracker.setCollapsed(false);
 			if (!tracker.getRemoteStatus()) await refreshRemote(ctx);
@@ -1145,6 +1210,8 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		if (sub === "refresh" || sub === "status") {
+			pinned = true;
+			stopAutoClose();
 			visible = true;
 			await refreshRemote(ctx);
 			ctx?.ui?.notify?.("Estado de publicación actualizado", "info");
@@ -1153,9 +1220,13 @@ export default function (pi: ExtensionAPI) {
 
 		visible = !visible;
 		if (visible) {
+			pinned = true;
+			stopAutoClose();
 			await refreshRemote(ctx);
 			ctx?.ui?.notify?.("Panel de publicación visible", "info");
 		} else {
+			pinned = false;
+			stopAutoClose();
 			syncWidget(ctx);
 			ctx?.ui?.notify?.("Panel de publicación oculto", "info");
 		}
@@ -1174,15 +1245,33 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async () => {
 		disposed = false;
 		sessionEpoch++;
+		stopAutoClose();
+		pinned = false;
+		agentBusy = false;
 		tracker.reset();
 		visible = false;
 	});
 
+	pi.on("agent_start", async (_event: any, ctx: any) => {
+		agentBusy = true;
+		if (autoCloseTimer && !pinned) {
+			stopAutoClose();
+			visible = false;
+			syncWidget(ctx);
+		}
+	});
+
 	pi.on("tool_execution_start", async (event: any, ctx: any) => {
+		agentBusy = true;
 		if (disposed || event?.toolName !== "bash") return;
 		const cmd = String(event?.args?.command ?? event?.input?.command ?? "");
+		if (!visible && tracker.isFinished() && classifyPublishCommand(cmd)) {
+			tracker.reset();
+		}
 		const step = tracker.recordCommandStart(callIdOf(event), cmd);
 		if (!step) return;
+		stopAutoClose();
+		if (!visible) pinned = false;
 		visible = true;
 		syncWidget(ctx);
 	});
@@ -1196,11 +1285,19 @@ export default function (pi: ExtensionAPI) {
 		await refreshRemote(ctx);
 	});
 
+	pi.on("agent_end", async (_event: any, ctx: any) => {
+		agentBusy = false;
+		syncAutoClose(ctx);
+	});
+
 	pi.on("session_shutdown", async (_event: any, ctx: any) => {
 		disposed = true;
 		sessionEpoch++;
 		stopSpinner();
 		stopRemotePoll();
+		stopAutoClose();
+		pinned = false;
+		agentBusy = false;
 		mounted = false;
 		requestWidgetRender = null;
 		pendingCtx = null;

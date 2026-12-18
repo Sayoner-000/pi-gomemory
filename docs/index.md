@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.5.2](releases/v2.5.2.md)
+Cierre automático del panel de publicación (`/publish`, `/release`) al finalizar la ceremonia sin errores y reinicio limpio entre ceremonias.
+
 [Notas de v2.5.1](releases/v2.5.1.md)
 Corrige el panel de publicación: pasos bien atribuidos con comandos concurrentes, errores de `gh`/`glab` visibles y texto remoto sin secuencias de terminal (HCD-138, HCD-139).
 
