@@ -7,7 +7,16 @@ registerHooks({
 		if (specifier === "@earendil-works/pi-tui") {
 			return {
 				shortCircuit: true,
-				url: "data:text/javascript,export function truncateToWidth(s){return s;}",
+				url:
+					"data:text/javascript," +
+					encodeURIComponent(`
+						export function truncateToWidth(s, w) {
+							const clean = String(s).replace(/\\x1b\\[[0-9;?]*[ -\\/]*[@-~]|\\x1b\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)/g, "");
+							const cells = Array.from(clean);
+							if (!w || w <= 0) return "";
+							return cells.length <= w ? clean : cells.slice(0, Math.max(0, w - 1)).join("") + "…";
+						}
+					`),
 			};
 		}
 		return nextResolve(specifier, context);
@@ -105,10 +114,11 @@ test("T1: detectRemoteProvider identifica GitHub y GitLab en SSH y HTTPS", () =>
 		repo: "grupo/sub/app",
 	});
 	assert.deepEqual(detectRemoteProvider("https://gitlab.empresa.internal/team/repo"), {
-		provider: "gitlab",
+		provider: "unknown",
 		host: "gitlab.empresa.internal",
 		repo: "team/repo",
 	});
+	assert.equal(detectRemoteProvider("https://github.attacker.example/o/r.git").provider, "unknown");
 	assert.equal(detectRemoteProvider("https://example.org/foo/bar.git").provider, "unknown");
 	assert.equal(detectRemoteProvider("").provider, "unknown");
 });
@@ -410,4 +420,248 @@ test("T7: reducedMotion / TERM=dumb usa glifo estático en lugar de spinner anim
 	assert.ok(pushRow, "debe mostrar Push");
 	assert.equal(SPINNER_FRAMES.some((f) => pushRow.text.includes(f)), false, `no debe usar spinner en reducedMotion: ${pushRow.text}`);
 	assert.ok(pushRow.text.includes("●"), `debe usar glifo estático ● en reducedMotion: ${pushRow.text}`);
+});
+
+test("H-01: error de CLI no clasificado marca degraded=true y muestra línea ◇ en el panel", async () => {
+	const { fetchRemotePublishStatus, createPublishTracker, renderPublishPanel } = publishMod;
+	const status = await fetchRemotePublishStatus(async (cmd, args) => {
+		if (cmd === "git" && args[0] === "rev-parse") return { code: 0, stdout: "feature/publish-panel\n" };
+		if (cmd === "git" && args[0] === "remote") return { code: 0, stdout: "git@github.com:org/pi-gomemory.git\n" };
+		if (cmd === "gh") return { code: 1, stdout: "", stderr: "SYNTH-ERROR: permission denied" };
+		return { code: 1, stdout: "", stderr: "" };
+	}, "/tmp/repo");
+
+	assert.equal(status.degraded, true, "error no clasificado debe marcar degraded=true");
+	assert.ok(status.degradedReason.length > 0, "debe informar motivo de degradación");
+	const tracker = createPublishTracker();
+	tracker.applyRemoteStatus(status);
+	const lines = renderPublishPanel(tracker, 1000);
+	assert.ok(lines?.some((l) => l.text.includes("◇")), `debe pintar aviso ◇: ${lines?.map((l) => l.text).join("\n")}`);
+});
+
+test("H-02: paintPublishRows sanea secuencias ANSI, OSC y BEL de salida externa antes de renderizar", async () => {
+	const registerPublish = publishMod.default;
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand() {},
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec(cmd, args) {
+			if (cmd === "git" && args[0] === "rev-parse") return { code: 0, stdout: "main\n" };
+			if (cmd === "git" && args[0] === "remote") return { code: 0, stdout: "https://github.com/org/repo.git\n" };
+			if (cmd === "gh" && args[0] === "pr") {
+				return {
+					code: 0,
+					stdout: JSON.stringify({
+						number: 12,
+						title: "ok",
+						state: "OPEN",
+						isDraft: false,
+						url: "https://github.com/org/repo/pull/12\x1b[31mSYNTH-PWN",
+						statusCheckRollup: [],
+					}),
+				};
+			}
+			return { code: 1, stdout: "", stderr: "no pull requests found" };
+		},
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+	registerPublish(fakePi);
+	await handlers.get("tool_execution_start")({ toolCallId: "x1", toolName: "bash", args: { command: "git commit -m ok" } }, ctx);
+	await handlers.get("tool_execution_end")(
+		{ toolCallId: "x1", toolName: "bash", isError: false, result: { content: [{ type: "text", text: "\x1b[2J\x1b]0;SYNTH-PWN\x07texto" }] } },
+		ctx,
+	);
+	const rendered = widgets.get("gomemory-publish").render(120).join("\n");
+	assert.equal(rendered.includes("\x1b"), false, `no debe contener ESC crudo: ${JSON.stringify(rendered)}`);
+	assert.equal(rendered.includes("\x07"), false, `no debe contener BEL crudo: ${JSON.stringify(rendered)}`);
+	assert.ok(rendered.includes("texto"), "debe conservar el texto visible saneado");
+});
+
+test("H-03: eventos tool_execution_start/end sin callId cierran el paso sin dejar spinner fugado", async () => {
+	const registerPublish = publishMod.default;
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand() {},
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+	registerPublish(fakePi);
+	await handlers.get("tool_execution_start")({ toolName: "bash", args: { command: "git push origin main" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolName: "bash", isError: false, result: { content: [{ type: "text", text: "main -> main" }] } }, ctx);
+	const lines = widgets.get("gomemory-publish").render(100);
+	const pushLine = lines.find((l) => l.includes("Push"));
+	assert.ok(pushLine, "debe mostrar Push");
+	assert.ok(pushLine.includes("✓"), `Push debe estar completado (✓), no en curso: ${pushLine}`);
+	await handlers.get("session_shutdown")({}, ctx);
+});
+
+test("H-04: session_shutdown y session_start reinician tracker y visible sin arrastrar pasos previos", async () => {
+	const registerPublish = publishMod.default;
+	const commands = new Map();
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand(name, def) { commands.set(name, def); },
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec(cmd, args) {
+			if (cmd === "git" && args[0] === "rev-parse") return { code: 0, stdout: "main\n" };
+			if (cmd === "git" && args[0] === "remote") return { code: 1, stdout: "", stderr: "" };
+			return { code: 1, stdout: "", stderr: "" };
+		},
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+	registerPublish(fakePi);
+	await handlers.get("tool_execution_start")({ toolCallId: "s1", toolName: "bash", args: { command: "git commit -m 'old'" } }, ctx);
+	await handlers.get("tool_execution_end")({ toolCallId: "s1", toolName: "bash", isError: false, result: "ok" }, ctx);
+	await handlers.get("session_shutdown")({}, ctx);
+	await handlers.get("session_start")({}, ctx);
+	await commands.get("publish").handler("status", ctx);
+	const lines = widgets.get("gomemory-publish").render(100);
+	assert.ok(lines.some((l) => l.includes("Sin actividad")), `nueva sesión debe estar vacía: ${lines.join("\n")}`);
+	assert.equal(lines.some((l) => l.includes("Commit")), false, `no debe arrastrar Commit de sesión previa: ${lines.join("\n")}`);
+});
+
+test("H-05: paintPublishRows aplica el fondo de superficie del tema con paintSurface", async () => {
+	const registerPublish = publishMod.default;
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand() {},
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	};
+	const bgTheme = {
+		fg: (_role, s) => s,
+		getBgAnsi: (token) => (token === "toolPendingBg" ? "\x1b[48;2;24;28;36m" : ""),
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, bgTheme));
+			},
+		},
+	};
+	registerPublish(fakePi);
+	await handlers.get("tool_execution_start")({ toolCallId: "bg1", toolName: "bash", args: { command: "git push" } }, ctx);
+	const lines = widgets.get("gomemory-publish").render(80);
+	assert.ok(lines.length >= 2, "debe renderizar líneas");
+	for (const line of lines) {
+		assert.ok(line.startsWith("\x1b[48;"), `la línea debe empezar con fondo SGR: ${JSON.stringify(line)}`);
+		assert.ok(line.endsWith("\x1b[49m"), `la línea debe cerrar fondo SGR: ${JSON.stringify(line)}`);
+	}
+	await handlers.get("session_shutdown")({}, ctx);
+});
+
+test("H-06: detectRemoteProvider rechaza hosts con subcadena github/gitlab fuera del dominio oficial", () => {
+	const { detectRemoteProvider } = publishMod;
+	assert.equal(detectRemoteProvider("https://github.attacker.example/o/r.git").provider, "unknown");
+	assert.equal(detectRemoteProvider("https://gitlab.attacker.example/o/r.git").provider, "unknown");
+	assert.equal(detectRemoteProvider("https://enterprise.github.com/o/r.git").provider, "github");
+	assert.equal(detectRemoteProvider("https://team.gitlab.com/o/r.git").provider, "gitlab");
+});
+
+test("H-07: recordCommandStart limpia detail previo al re-ejecutar el mismo paso", () => {
+	const { createPublishTracker, renderPublishPanel } = publishMod;
+	const tracker = createPublishTracker();
+	tracker.recordCommandStart("c1", "git commit -m 'uno'", 1000);
+	tracker.recordCommandFinish("c1", false, "[main abc1234] uno", 1500);
+	tracker.recordCommandStart("c2", "git commit -m 'dos'", 2000);
+	tracker.recordCommandFinish("c2", false, "", 2500);
+	const lines = renderPublishPanel(tracker, 2600);
+	const commitRow = lines?.find((l) => l.text.includes("Commit"));
+	assert.ok(commitRow, "debe mostrar fila Commit");
+	assert.equal(commitRow.text.includes("abc1234"), false, `no debe heredar hash previo: ${commitRow.text}`);
+});
+
+test("H-08: refreshRemote coalescido usa queueMicrotask y no encadena await recursivo en finally", async () => {
+	const registerPublish = publishMod.default;
+	const commands = new Map();
+	const resolvers = [];
+	let active = 0;
+	let maxActive = 0;
+
+	const fakePi = {
+		registerCommand(name, def) { commands.set(name, def); },
+		on() {},
+		exec(cmd, args) {
+			if (cmd === "git" && args[0] === "rev-parse") {
+				active++;
+				maxActive = Math.max(maxActive, active);
+				return new Promise((resolve) => {
+					resolvers.push(() => {
+						active--;
+						resolve({ code: 0, stdout: "main\n" });
+					});
+				});
+			}
+			return Promise.resolve({ code: 1, stdout: "", stderr: "" });
+		},
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: { notify() {}, setWidget() {} },
+	};
+	registerPublish(fakePi);
+
+	// Dispara 1er refresh (queda en vuelo) y encola 19 más (coalescen en 1 pendiente)
+	const first = commands.get("publish").handler("refresh", ctx);
+	for (let i = 0; i < 19; i++) {
+		void commands.get("publish").handler("refresh", ctx);
+	}
+	assert.equal(resolvers.length, 1, "solo debe haber 1 consulta en vuelo");
+
+	// Libera la 1ra consulta: sin recursión awaited, `first` debe resolver antes de liberar la 2da
+	let firstDone = false;
+	const firstTracked = first.then(() => { firstDone = true; });
+	resolvers.shift()();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(firstDone, true, "el primer refresh no debe quedar encadenado esperando al siguiente");
+
+	// Libera la consulta pendiente encolada vía queueMicrotask
+	while (resolvers.length > 0) {
+		resolvers.shift()();
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	await firstTracked;
+	assert.equal(maxActive, 1, "nunca debe haber más de un refreshRemote activo a la vez");
+});
+
+test("H-09: stub de truncateToWidth trunca por ancho real y sanitizeTerminalText sanea en producción", async () => {
+	const { truncateToWidth } = await import("@earendil-works/pi-tui");
+	const truncated = truncateToWidth("1234567890", 5);
+	assert.equal(truncated, "1234…", `stub de truncateToWidth no debe ser identidad: ${truncated}`);
+	assert.equal(publishMod.sanitizeTerminalText("\x1b[2J\x1b]0;SYNTH-PWN\x07ok"), "ok");
 });
