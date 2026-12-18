@@ -18,6 +18,7 @@ var tuiResources = []struct{ source, destination string }{
 	{"extensions/gomemory-plan.ts", "gomemory-plan.ts"},
 	{"extensions/gomemory-plan-patterns.json", "gomemory-plan-patterns.json"},
 	{"extensions/gomemory-tasks.ts", "gomemory-tasks.ts"},
+	{"extensions/gomemory-publish.ts", "gomemory-publish.ts"}, // panel en vivo de publicación Git/GitHub/GitLab (HCD-137)
 	{"extensions/gomemory-sidebar.ts", "gomemory-sidebar.ts"},
 	{"extensions/gomemory-context.ts", "gomemory-context.ts"},           // contexto vivo de gomemory (HCD-045)
 	{"extensions/gomemory-context-view.ts", "gomemory-context-view.ts"}, // /context nativo en Go (HCD-098)
