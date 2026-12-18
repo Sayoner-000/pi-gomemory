@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 48'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2322e3f7'/%3E%3Cstop offset='.55' stop-color='%232c8ff0'/%3E%3Cstop offset='1' stop-color='%236b56d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M20 1C24 9 38 21 38 31a18 16.5 0 0 1-36 0C2 21 16 9 20 1Z'/%3E%3C/svg%3E">
-<title>Guía del harness pi-gomemory v2.5.0</title>
+<title>Guía del harness pi-gomemory v2.5.1</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;600&display=swap');
 
@@ -453,7 +453,7 @@
     <div class="cover-route">
       <div class="eco-block"><div class="eco-label">Agente</div><div class="eco-title">Pi</div><div class="eco-ver">pi 1.10.0 · dentro de Herdr</div></div>
       <div class="eco-link" aria-hidden="true"></div>
-      <div class="eco-block main"><div class="eco-label">Harness</div><div class="eco-title">pi-gomemory</div><div class="eco-ver">v2.5.0 · instalador autocontenido</div></div>
+      <div class="eco-block main"><div class="eco-label">Harness</div><div class="eco-title">pi-gomemory</div><div class="eco-ver">v2.5.1 · instalador autocontenido</div></div>
       <div class="eco-link" aria-hidden="true"></div>
       <div class="eco-block"><div class="eco-label">Memoria</div><div class="eco-title">gomemory</div><div class="eco-ver">mem 2.73.0 · HCD</div></div>
       <div class="eco-link" aria-hidden="true"></div>
@@ -464,16 +464,16 @@
 
     <div class="cover-meta">
       <p><strong>Propósito</strong>Que Pi recuerde decisiones entre sesiones, consulte el grafo antes de leer archivos a ciegas y siga el protocolo HCD sin que lo montes a mano</p>
-      <p><strong>Versiones de referencia</strong>pi-gomemory 2.5.0 · Pi 1.10.0 · gomemory 2.74.1 · CodeGraph 1.6.7</p>
+      <p><strong>Versiones de referencia</strong>pi-gomemory 2.5.1 · Pi 1.10.0 · gomemory 2.74.1 · CodeGraph 1.6.7</p>
       <p><strong>Plataformas</strong>macOS y Linux, amd64 y arm64</p>
-      <p><strong>Novedad en v2.5.0</strong>Panel en vivo de publicación y guardado Git/GitHub/GitLab (<code>/publish</code>, <code>/release</code>) tipo <code>/tasks</code> con seguimiento de <code>commit</code>, <code>push</code>, PR/MR, CI/pipeline y release, y consulta real vía <code>gh</code> y <code>glab</code> (HCD-137). Desde v2.4.1 las releases se publican y verifican solas al subir el tag. Consulta las <a href="releases/v2.5.0.md">notas de esta versión</a> y los <a href="known-issues.md">problemas conocidos</a>.</p>
+      <p><strong>Novedad en v2.5.1</strong>El panel de publicación ya no cierra un paso en curso cuando termina otro comando bash, muestra los fallos de <code>gh</code> y <code>glab</code> y limpia las secuencias de terminal del texto remoto (HCD-138, HCD-139). Consulta las <a href="releases/v2.5.1.md">notas de esta versión</a>. Desde v2.5.0: panel en vivo de publicación y guardado Git/GitHub/GitLab (<code>/publish</code>, <code>/release</code>) tipo <code>/tasks</code> con seguimiento de <code>commit</code>, <code>push</code>, PR/MR, CI/pipeline y release, y consulta real vía <code>gh</code> y <code>glab</code> (HCD-137). Desde v2.4.1 las releases se publican y verifican solas al subir el tag. Revisa también los <a href="known-issues.md">problemas conocidos</a>.</p>
     </div>
   </div>
 </div>
 
 <!-- ═══ SUMARIO ═══ -->
 <div class="page summary" id="sumario">
-  <div class="summary-head"><h2>Conte<span>nido</span></h2><p>Quince capítulos, de la instalación a una sesión real. Los comandos corresponden a pi-gomemory v2.5.0.</p></div>
+  <div class="summary-head"><h2>Conte<span>nido</span></h2><p>Quince capítulos, de la instalación a una sesión real. Los comandos corresponden a pi-gomemory v2.5.1.</p></div>
   <nav class="pool" aria-label="Capítulos">
     <div class="pool-col">
       <a href="#cap-1"><span class="pool-n" aria-hidden="true">1</span><span class="pool-t">Qué es pi-gomemory</span><span class="pool-s">Pi de serie, el harness y un solo binario</span></a>
@@ -498,7 +498,7 @@
 
   <section class="edition" aria-label="Esta edición">
     <div><h3>Sobre esta <span>edición</span></h3>
-    <p>Guía de pi-gomemory v2.5.0.</p></div>
+    <p>Guía de pi-gomemory v2.5.1.</p></div>
     <ul>
       <li><strong>Actualizaciones y diagnóstico en sesión.</strong> Pi muestra los componentes desactualizados en el pie y en notificaciones cada 15 min, permite actualizar <code>pi-gomemory</code> y sus herramientas desde <code>/update</code>, y diagnostica/remedia memorias, CodeGraph, skills y meta-harness con <code>/doctor</code>. Capítulos 5, 9 y 13.</li>
       <li><strong>Procedencia de las releases.</strong> Comprueba la atestación antes de extraer o ejecutar el paquete y verifica el borrador con los cuatro archivos <code>.bundle.jsonl</code>. Capítulos 3 y 13.</li>
@@ -601,7 +601,7 @@ make install DEV=1</pre></div>
 
   <span class="ok">✓</span> Binario pi                       /Users/usuario/.local/bin/pi
   <span class="ok">✓</span> Binario mem                      /Users/usuario/.local/bin/mem
-  <span class="ok">✓</span> Versión pi-gomemory              v2.5.0 (release oficial) · manifiesto v2.5.0
+  <span class="ok">✓</span> Versión pi-gomemory              v2.5.1 (release oficial) · manifiesto v2.5.1
   <span class="ok">✓</span> Tema gomemory en Pi              ~/.pi/agent/themes/gomemory.json
   <span class="ok">✓</span> Nerd Fonts y glifos              4 fuentes detectadas · glifos=auto
   <span class="ok">✓</span> Modo codemode                    híbrido (codemode on)
@@ -1108,7 +1108,7 @@ pi-gomemory-setup install                     <span class="c"># reinstalación l
       <li><a href="https://github.com/Sayoner-000/pi-gomemory">Sayoner-000/pi-gomemory</a> · repositorio y releases</li>
       <li><a href="https://github.com/Sayoner-000/gomemory">Sayoner-000/gomemory</a> · memoria y HCD</li>
       <li><a href="https://github.com/colbymchenry/codegraph">colbymchenry/codegraph</a> · CodeGraph</li>
-      <li><a href="releases/v2.5.0.md">releases/v2.5.0.md</a> · notas de esta versión</li>
+      <li><a href="releases/v2.5.1.md">releases/v2.5.1.md</a> · notas de esta versión</li>
       <li><a href="architecture.md">architecture.md</a> · embebido, fusión y extensiones</li>
       <li><a href="installation.md">installation.md</a> · instalación y desinstalación</li>
       <li><a href="usage.md">usage.md</a> · comandos y paneles</li>

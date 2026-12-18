@@ -6,6 +6,14 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.5.1] - 2026-12-18
+
+### Fixed
+- Panel de publicación: los fallos de `gh` y `glab` se tratan como error salvo «no hay PR/MR», el texto remoto se limpia de secuencias ANSI y OSC antes de pintarlo, el proveedor se detecta por dominio exacto y el estado se reinicia al empezar y cerrar la sesión (HCD-138).
+- Panel de publicación: el fin de un comando bash ajeno ya no cierra un paso de publicación en curso ni le atribuye su salida. Un evento sin id solo cierra el paso si hay exactamente uno en vuelo (HCD-139).
+- El panel recupera el fondo de superficie del tema, limpia el detalle anterior al reiniciar un paso y difiere el refresco remoto para evitar recursión (HCD-138).
+- Las pruebas del panel fallan si se quita el saneamiento ANSI o el fondo `taskBg`, y cubren dos pasos en vuelo con un bash ajeno (HCD-139).
+
 ## [v2.5.0] - 2026-12-18
 
 ### Added

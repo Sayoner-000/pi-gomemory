@@ -11,10 +11,10 @@ registerHooks({
 					"data:text/javascript," +
 					encodeURIComponent(`
 						export function truncateToWidth(s, w) {
-							const clean = String(s).replace(/\\x1b\\[[0-9;?]*[ -\\/]*[@-~]|\\x1b\\][^\\x07\\x1b]*(?:\\x07|\\x1b\\\\)/g, "");
-							const cells = Array.from(clean);
+							const text = String(s);
+							const cells = Array.from(text);
 							if (!w || w <= 0) return "";
-							return cells.length <= w ? clean : cells.slice(0, Math.max(0, w - 1)).join("") + "…";
+							return cells.length <= w ? text : cells.slice(0, Math.max(0, w - 1)).join("") + "…";
 						}
 					`),
 			};
@@ -24,6 +24,7 @@ registerHooks({
 });
 
 const publishMod = await import("../extensions/gomemory-publish.ts");
+const { sidebarSurface } = await import("../extensions/lib/gomemory-render.ts");
 
 test("T1: classifyPublishCommand detecta commit, push, pr_mr, ci y release", () => {
 	const { classifyPublishCommand } = publishMod;
@@ -551,7 +552,7 @@ test("H-04: session_shutdown y session_start reinician tracker y visible sin arr
 	assert.equal(lines.some((l) => l.includes("Commit")), false, `no debe arrastrar Commit de sesión previa: ${lines.join("\n")}`);
 });
 
-test("H-05: paintPublishRows aplica el fondo de superficie del tema con paintSurface", async () => {
+test("H-05: paintPublishRows aplica exactamente sidebarSurface.taskBg del tema con paintSurface", async () => {
 	const registerPublish = publishMod.default;
 	const handlers = new Map();
 	const widgets = new Map();
@@ -562,8 +563,14 @@ test("H-05: paintPublishRows aplica el fondo de superficie del tema con paintSur
 	};
 	const bgTheme = {
 		fg: (_role, s) => s,
-		getBgAnsi: (token) => (token === "toolPendingBg" ? "\x1b[48;2;24;28;36m" : ""),
+		appearance: "dark",
+		getColorMode: () => "truecolor",
+		colors: { muted: { kind: "rgb", r: 145, g: 169, b: 197 } },
+		getBgAnsi: (token) => (token === "toolPendingBg" ? "\x1b[48;2;200;10;10m" : ""),
 	};
+	const expectedSurface = sidebarSurface(bgTheme);
+	assert.ok(expectedSurface?.taskBg, "sidebarSurface debe calcular taskBg en truecolor");
+	assert.notEqual(expectedSurface.taskBg, bgTheme.getBgAnsi("toolPendingBg"), "taskBg debe distinguirse de toolPendingBg");
 	const ctx = {
 		cwd: "/tmp/repo",
 		ui: {
@@ -579,7 +586,7 @@ test("H-05: paintPublishRows aplica el fondo de superficie del tema con paintSur
 	const lines = widgets.get("gomemory-publish").render(80);
 	assert.ok(lines.length >= 2, "debe renderizar líneas");
 	for (const line of lines) {
-		assert.ok(line.startsWith("\x1b[48;"), `la línea debe empezar con fondo SGR: ${JSON.stringify(line)}`);
+		assert.ok(line.startsWith(expectedSurface.taskBg), `la línea debe empezar exactamente por taskBg (${JSON.stringify(expectedSurface.taskBg)}): ${JSON.stringify(line)}`);
 		assert.ok(line.endsWith("\x1b[49m"), `la línea debe cerrar fondo SGR: ${JSON.stringify(line)}`);
 	}
 	await handlers.get("session_shutdown")({}, ctx);
@@ -664,4 +671,67 @@ test("H-09: stub de truncateToWidth trunca por ancho real y sanitizeTerminalText
 	const truncated = truncateToWidth("1234567890", 5);
 	assert.equal(truncated, "1234…", `stub de truncateToWidth no debe ser identidad: ${truncated}`);
 	assert.equal(publishMod.sanitizeTerminalText("\x1b[2J\x1b]0;SYNTH-PWN\x07ok"), "ok");
+});
+
+test("R2-H01: recordCommandFinish descarta tool_execution_end ajeno con dos pasos en vuelo y solo cierra por id correcto", async () => {
+	const registerPublish = publishMod.default;
+	const handlers = new Map();
+	const widgets = new Map();
+	const fakePi = {
+		registerCommand() {},
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+	registerPublish(fakePi);
+
+	// Dos pasos de publicación en vuelo simultáneos
+	await handlers.get("tool_execution_start")({ toolCallId: "commit-1", toolName: "bash", args: { command: "git commit -m 'ok'" } }, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "push-1", toolName: "bash", args: { command: "git push origin main" } }, ctx);
+
+	// Fin de un bash ajeno (id distinto) y fin sin id con >1 en vuelo: ninguno debe cerrar los pasos
+	await handlers.get("tool_execution_end")(
+		{ toolCallId: "ls-9", toolName: "bash", isError: false, result: { content: [{ type: "text", text: "README.md package.json" }] } },
+		ctx,
+	);
+	await handlers.get("tool_execution_end")(
+		{ toolName: "bash", isError: false, result: { content: [{ type: "text", text: "ruido sin id" }] } },
+		ctx,
+	);
+
+	const midLines = widgets.get("gomemory-publish").render(120);
+	const pushMid = midLines.find((l) => l.includes("Push"));
+	const commitMid = midLines.find((l) => l.includes("Commit"));
+	assert.ok(pushMid && commitMid, "ambos pasos deben seguir visibles");
+	assert.equal(pushMid.includes("✓"), false, `Push no debe cerrarse por ls-9: ${pushMid}`);
+	assert.equal(pushMid.includes("README.md"), false, `Push no debe recibir salida ajena: ${pushMid}`);
+	assert.equal(commitMid.includes("✓"), false, `Commit no debe cerrarse por ls-9: ${commitMid}`);
+
+	// Fin con el id real cierra cada paso con su salida real
+	await handlers.get("tool_execution_end")(
+		{ toolCallId: "push-1", toolName: "bash", isError: false, result: { content: [{ type: "text", text: "main -> main" }] } },
+		ctx,
+	);
+	const afterPush = widgets.get("gomemory-publish").render(120);
+	const pushDone = afterPush.find((l) => l.includes("Push"));
+	assert.ok(pushDone?.includes("✓") && pushDone?.includes("main -> main"), `Push debe cerrar con su salida real: ${pushDone}`);
+
+	await handlers.get("tool_execution_end")(
+		{ toolCallId: "commit-1", toolName: "bash", isError: false, result: { content: [{ type: "text", text: "[main abc1234] ok" }] } },
+		ctx,
+	);
+	const afterCommit = widgets.get("gomemory-publish").render(120);
+	const commitDone = afterCommit.find((l) => l.includes("Commit"));
+	assert.ok(commitDone?.includes("✓") && commitDone?.includes("abc1234"), `Commit debe cerrar con su salida real: ${commitDone}`);
+
+	await handlers.get("session_shutdown")({}, ctx);
 });
