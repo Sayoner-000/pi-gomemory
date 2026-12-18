@@ -209,9 +209,9 @@ export function detectRemoteProvider(remoteUrl: string): RemoteRepoInfo {
 
 	const repo = path.replace(/\.git$/i, "").replace(/\/+$/, "");
 	let provider: RemoteProvider = "unknown";
-	if (host === "github.com" || host.endsWith(".github.com") || host.includes("github")) {
+	if (host === "github.com" || host.endsWith(".github.com")) {
 		provider = "github";
-	} else if (host === "gitlab.com" || host.endsWith(".gitlab.com") || host.includes("gitlab")) {
+	} else if (host === "gitlab.com" || host.endsWith(".gitlab.com")) {
 		provider = "gitlab";
 	}
 
@@ -393,7 +393,9 @@ export function parseGitLabMrView(stdout: string): {
 	};
 }
 
-function classifyCliFailure(cli: "gh" | "glab", errOrRes: any): string | null {
+const NO_PR_MR_RE = /(no pull requests? found|no open merge requests?|no merge requests? found|could not find any merge request)/i;
+
+function classifyCliFailure(cli: "gh" | "glab", errOrRes: any, allowNoPrMr = false): string | null {
 	const code = errOrRes?.code;
 	const msg = `${errOrRes?.message ?? ""} ${errOrRes?.stderr ?? ""} ${errOrRes?.stdout ?? ""}`;
 	if (code === "ENOENT" || code === 127 || NOT_FOUND_CLI_RE.test(msg)) {
@@ -401,6 +403,12 @@ function classifyCliFailure(cli: "gh" | "glab", errOrRes: any): string | null {
 	}
 	if (AUTH_ERROR_RE.test(msg)) {
 		return `${cli} sin sesión`;
+	}
+	if (allowNoPrMr && !errOrRes?.message && NO_PR_MR_RE.test(msg)) {
+		return null;
+	}
+	if (code !== 0 || errOrRes?.message) {
+		return `${cli} sin estado (fallo no clasificado)`;
 	}
 	return null;
 }
@@ -452,7 +460,7 @@ export async function fetchRemotePublishStatus(exec: ExecFn, cwd: string, now = 
 			cwd,
 			6000,
 		);
-		const failReason = classifyCliFailure("gh", prCall.err ?? prCall.res);
+		const failReason = classifyCliFailure("gh", prCall.err ?? prCall.res, true);
 		if (failReason) {
 			base.degraded = true;
 			base.degradedReason = failReason;
@@ -492,7 +500,7 @@ export async function fetchRemotePublishStatus(exec: ExecFn, cwd: string, now = 
 
 	if (base.provider === "gitlab") {
 		const mrCall = await safeExec(exec, "glab", ["mr", "view", "-F", "json"], cwd, 6000);
-		const failReason = classifyCliFailure("glab", mrCall.err ?? mrCall.res);
+		const failReason = classifyCliFailure("glab", mrCall.err ?? mrCall.res, true);
 		if (failReason) {
 			base.degraded = true;
 			base.degradedReason = failReason;
@@ -671,6 +679,7 @@ export function createPublishTracker(): PublishTracker {
 			st.commandLabel = classified.label;
 			st.startedAt = now;
 			st.durationMs = undefined;
+			st.detail = "";
 			inFlight.set(callId, { step: classified.step, startedAt: now });
 			// Al iniciar un nuevo paso, expande el panel para mostrar avance en vivo.
 			collapsed = false;
@@ -678,9 +687,15 @@ export function createPublishTracker(): PublishTracker {
 		},
 
 		recordCommandFinish(callId, isError, outputOrResult, now = Date.now()) {
-			const tracked = inFlight.get(callId);
-			if (!tracked) return false;
-			inFlight.delete(callId);
+			let tracked = callId ? inFlight.get(callId) : undefined;
+			if (!tracked) {
+				const last = [...inFlight.entries()].pop();
+				if (!last) return false;
+				tracked = last[1];
+				inFlight.delete(last[0]);
+			} else {
+				inFlight.delete(callId);
+			}
 			const st = steps.get(tracked.step);
 			if (!st) return false;
 			st.status = isError ? "error" : "done";
@@ -934,13 +949,20 @@ export function renderPublishPanel(
 const WIDGET = "gomemory-publish";
 const REMOTE_POLL_MS = 8_000;
 
+export function sanitizeTerminalText(text: string): string {
+	return String(text ?? "").replace(
+		/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,
+		"",
+	);
+}
+
 function paintPublishRows(rows: RenderedPublishLine[], width: number, theme: any): string[] {
 	const surface = sidebarSurface(theme);
 	const w = Math.max(1, width);
 	return rows.map((row) => {
-		const clipped = truncateToWidth(row.text, w);
+		const clipped = truncateToWidth(sanitizeTerminalText(row.text), w);
 		const colored = row.tone && typeof theme?.fg === "function" ? theme.fg(row.tone, clipped) : clipped;
-		return paintSurface(colored, w, surface);
+		return paintSurface(colored, theme, "toolPendingBg", surface?.taskBg);
 	});
 }
 
@@ -1084,7 +1106,9 @@ export default function (pi: ExtensionAPI) {
 			if (!disposed && pendingCtx) {
 				const next = pendingCtx;
 				pendingCtx = null;
-				await refreshRemote(next);
+				queueMicrotask(() => {
+					void refreshRemote(next);
+				});
 			} else {
 				pendingCtx = null;
 			}
@@ -1148,6 +1172,8 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async () => {
 		disposed = false;
 		sessionEpoch++;
+		tracker.reset();
+		visible = false;
 	});
 
 	pi.on("tool_execution_start", async (event: any, ctx: any) => {
@@ -1161,8 +1187,8 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("tool_execution_end", async (event: any, ctx: any) => {
 		if (disposed || event?.toolName !== "bash") return;
-		const id = event?.toolCallId ?? event?.id;
-		if (typeof id !== "string" || !id) return;
+		const rawId = event?.toolCallId ?? event?.id;
+		const id = typeof rawId === "string" ? rawId : "";
 		if (!tracker.recordCommandFinish(id, Boolean(event?.isError), event?.result)) return;
 		syncWidget(ctx);
 		await refreshRemote(ctx);
@@ -1177,6 +1203,8 @@ export default function (pi: ExtensionAPI) {
 		requestWidgetRender = null;
 		pendingCtx = null;
 		pollCtx = null;
+		tracker.reset();
+		visible = false;
 		ctx?.ui?.setWidget?.(WIDGET, undefined);
 	});
 }
