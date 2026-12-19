@@ -4,538 +4,14 @@
 // ante comandos Git/GitHub/GitLab y consulta real vía gh/glab con degradación limpia.
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ToolExecutionEndEvent, ToolExecutionStartEvent } from "@earendil-works/pi-coding-agent";
 import { paintSurface, sidebarSurface } from "./lib/gomemory-render.ts";
+import { classifyPublishCommand, STEP_ORDER, type PublishStepId } from "./lib/publish-classify.ts";
+import { fetchRemotePublishStatus, type RemoteProvider, type RemotePublishStatus } from "./lib/publish-remote.ts";
 
-export type PublishStepId = "commit" | "push" | "pr_mr" | "ci" | "release";
-export type RemoteProvider = "github" | "gitlab" | "unknown";
-
-export interface ClassifiedPublishCommand {
-	step: PublishStepId;
-	providerHint: Exclude<RemoteProvider, "unknown"> | null;
-	label: string;
-}
-
-export interface RemoteRepoInfo {
-	provider: RemoteProvider;
-	host: string;
-	repo: string;
-}
-
-const STEP_PRIORITY: Record<PublishStepId, number> = {
-	commit: 1,
-	push: 2,
-	pr_mr: 3,
-	ci: 4,
-	release: 5,
-};
-
-function splitShellSegments(command: string): string[] {
-	const segments: string[] = [];
-	let current = "";
-	let quote: "'" | '"' | null = null;
-	let escaped = false;
-	for (let i = 0; i < command.length; i++) {
-		const ch = command[i];
-		if (escaped) {
-			current += ch;
-			escaped = false;
-			continue;
-		}
-		if (ch === "\\" && quote !== "'") {
-			current += ch;
-			escaped = true;
-			continue;
-		}
-		if (quote) {
-			current += ch;
-			if (ch === quote) quote = null;
-			continue;
-		}
-		if (ch === "'" || ch === '"') {
-			quote = ch;
-			current += ch;
-			continue;
-		}
-		if (ch === ";" || ch === "\n") {
-			if (current.trim()) segments.push(current.trim());
-			current = "";
-			continue;
-		}
-		if ((ch === "&" && command[i + 1] === "&") || (ch === "|" && command[i + 1] === "|")) {
-			if (current.trim()) segments.push(current.trim());
-			current = "";
-			i++;
-			continue;
-		}
-		if (ch === "|") {
-			if (current.trim()) segments.push(current.trim());
-			current = "";
-			continue;
-		}
-		current += ch;
-	}
-	if (current.trim()) segments.push(current.trim());
-	return segments;
-}
-
-function stripLeadingEnvAndWrappers(segment: string): string {
-	let s = segment.trim();
-	// Quita asignaciones ENV=val y prefijos como command/env al inicio del segmento.
-	while (s) {
-		const envMatch = s.match(/^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s]+)\s+/);
-		if (envMatch) {
-			s = s.slice(envMatch[0].length).trimStart();
-			continue;
-		}
-		const wrapMatch = s.match(/^(?:env|command)\s+/);
-		if (wrapMatch) {
-			s = s.slice(wrapMatch[0].length).trimStart();
-			continue;
-		}
-		break;
-	}
-	return s;
-}
-
-function classifySingleSegment(rawSegment: string): ClassifiedPublishCommand | null {
-	const seg = stripLeadingEnvAndWrappers(rawSegment);
-	if (!seg) return null;
-
-	// Git: permite flags globales como `git -C repo commit` antes del subcomando.
-	const gitMatch = seg.match(/^git(?:\s+(?:-[Cc]\s+\S+|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)|-c\s+\S+))*\s+([a-z-]+)(?:\s|$)/);
-	if (gitMatch) {
-		const sub = gitMatch[1];
-		if (sub === "commit") return { step: "commit", providerHint: null, label: "git commit" };
-		if (sub === "push") return { step: "push", providerHint: null, label: "git push" };
-		if (sub === "tag") {
-			// Solo cuenta como paso de release si crea/borra un tag, no un simple listado `git tag -l`.
-			if (/\s-(?:l|--list)\b/.test(seg) || /^git\s+tag\s*$/.test(seg)) return null;
-			return { step: "release", providerHint: null, label: "git tag" };
-		}
-		return null;
-	}
-
-	// GitHub CLI (`gh`)
-	const ghMatch = seg.match(/^gh\s+(pr|run|workflow|release)\s+([a-z-]+)(?:\s|$)/);
-	if (ghMatch) {
-		const [, group, action] = ghMatch;
-		if (group === "pr") {
-			if (action === "checks") return { step: "ci", providerHint: "github", label: "gh pr checks" };
-			if (["create", "edit", "merge", "ready", "reopen", "view", "review"].includes(action)) {
-				return { step: "pr_mr", providerHint: "github", label: `gh pr ${action}` };
-			}
-		}
-		if (group === "run" || group === "workflow") {
-			if (["watch", "view", "list", "rerun", "run"].includes(action)) {
-				return { step: "ci", providerHint: "github", label: `gh ${group} ${action}` };
-			}
-		}
-		if (group === "release") {
-			if (["create", "upload", "edit", "view", "delete"].includes(action)) {
-				return { step: "release", providerHint: "github", label: `gh release ${action}` };
-			}
-		}
-		return null;
-	}
-
-	// GitLab CLI (`glab`)
-	const glabMatch = seg.match(/^glab\s+(mr|ci|pipeline|release)\s+([a-z-]+)(?:\s|$)/);
-	if (glabMatch) {
-		const [, group, action] = glabMatch;
-		if (group === "mr") {
-			if (["create", "update", "merge", "reopen", "view", "approve", "note"].includes(action)) {
-				return { step: "pr_mr", providerHint: "gitlab", label: `glab mr ${action}` };
-			}
-		}
-		if (group === "ci" || group === "pipeline") {
-			if (["status", "view", "get", "trace", "run", "retry", "lint", "list"].includes(action)) {
-				return { step: "ci", providerHint: "gitlab", label: `glab ${group} ${action}` };
-			}
-		}
-		if (group === "release") {
-			if (["create", "upload", "view", "delete"].includes(action)) {
-				return { step: "release", providerHint: "gitlab", label: `glab release ${action}` };
-			}
-		}
-		return null;
-	}
-
-	return null;
-}
-
-/**
- * Clasifica un comando de shell para saber si pertenece a la ceremonia de guardado/publicación.
- * Ignora comandos de solo lectura (git status/diff/log/branch/show) y comandos ajenos.
- */
-export function classifyPublishCommand(command: string): ClassifiedPublishCommand | null {
-	const text = String(command ?? "").trim();
-	if (!text) return null;
-	let best: ClassifiedPublishCommand | null = null;
-	for (const seg of splitShellSegments(text)) {
-		const hit = classifySingleSegment(seg);
-		if (!hit) continue;
-		if (!best || STEP_PRIORITY[hit.step] >= STEP_PRIORITY[best.step]) {
-			best = hit;
-		}
-	}
-	return best;
-}
-
-/**
- * Detecta proveedor (github/gitlab/unknown), host y slug org/repo a partir de una URL remota Git.
- */
-export function detectRemoteProvider(remoteUrl: string): RemoteRepoInfo {
-	const raw = String(remoteUrl ?? "").trim();
-	if (!raw) return { provider: "unknown", host: "", repo: "" };
-
-	let host = "";
-	let path = "";
-
-	// SCP-like SSH: git@github.com:org/repo.git
-	const scp = raw.match(/^(?:[^@/\s]+@)?([^:/\s]+):(.+)$/);
-	if (scp && !raw.includes("://")) {
-		host = scp[1].toLowerCase();
-		path = scp[2];
-	} else {
-		try {
-			const u = new URL(raw);
-			host = u.hostname.toLowerCase();
-			path = u.pathname.replace(/^\/+/, "");
-		} catch {
-			return { provider: "unknown", host: "", repo: "" };
-		}
-	}
-
-	const repo = path.replace(/\.git$/i, "").replace(/\/+$/, "");
-	let provider: RemoteProvider = "unknown";
-	if (host === "github.com" || host.endsWith(".github.com")) {
-		provider = "github";
-	} else if (host === "gitlab.com" || host.endsWith(".gitlab.com")) {
-		provider = "gitlab";
-	}
-
-	return { provider, host, repo };
-}
-
-export type CiState = "running" | "success" | "failure" | "none";
-export type PrState = "open" | "draft" | "merged" | "closed" | "none";
-
-export interface CiSummary {
-	state: CiState;
-	passed: number;
-	failed: number;
-	pending: number;
-	total: number;
-	label: string;
-	url?: string;
-}
-
-export interface RemotePublishStatus {
-	provider: RemoteProvider;
-	host: string;
-	repo: string;
-	branch: string;
-	prNumber?: string;
-	prTitle?: string;
-	prState: PrState;
-	prUrl?: string;
-	ci: CiSummary | null;
-	degraded: boolean;
-	degradedReason: string;
-	checkedAt: number;
-}
-
-export type ExecResult = { code: number; stdout?: string; stderr?: string };
-export type ExecFn = (
-	cmd: string,
-	args: string[],
-	opts?: { cwd?: string; timeout?: number },
-) => Promise<ExecResult>;
-
-const AUTH_ERROR_RE = /(not logged|auth login|authentication|unauthorized|401|bad credentials|no token|gh_token|gitlab_token)/i;
-const NOT_FOUND_CLI_RE = /(enoent|command not found|not recognized|no such file)/i;
-
-function summarizeGitHubChecks(checks: any[]): CiSummary {
-	if (!Array.isArray(checks) || checks.length === 0) {
-		return { state: "none", passed: 0, failed: 0, pending: 0, total: 0, label: "sin checks" };
-	}
-	let passed = 0;
-	let failed = 0;
-	let pending = 0;
-	for (const c of checks) {
-		if (!c || typeof c !== "object") continue;
-		// CheckRun usa status/conclusion; StatusContext usa state.
-		if (typeof c.status === "string") {
-			const status = c.status.toUpperCase();
-			const conclusion = String(c.conclusion ?? "").toUpperCase();
-			if (status !== "COMPLETED") {
-				pending++;
-			} else if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(conclusion)) {
-				passed++;
-			} else {
-				failed++;
-			}
-			continue;
-		}
-		const state = String(c.state ?? "").toUpperCase();
-		if (state === "SUCCESS") passed++;
-		else if (["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED"].includes(state)) failed++;
-		else pending++;
-	}
-	const total = passed + failed + pending;
-	if (total === 0) {
-		return { state: "none", passed: 0, failed: 0, pending: 0, total: 0, label: "sin checks" };
-	}
-	let state: CiState = "success";
-	if (failed > 0) state = "failure";
-	else if (pending > 0) state = "running";
-	const parts = [`${passed}/${total}`];
-	if (failed > 0) parts.push(`${failed} fallido${failed === 1 ? "" : "s"}`);
-	else if (pending > 0) parts.push(`${pending} en curso`);
-	else parts.push("verdes");
-	return { state, passed, failed, pending, total, label: parts.join(" · ") };
-}
-
-export function parseGitHubPrView(stdout: string): {
-	prNumber?: string;
-	prTitle?: string;
-	prState: PrState;
-	prUrl?: string;
-	ci: CiSummary | null;
-} | null {
-	let data: any;
-	try {
-		data = JSON.parse(String(stdout ?? ""));
-	} catch {
-		return null;
-	}
-	if (!data || typeof data !== "object" || data.number == null) return null;
-	const rawState = String(data.state ?? "").toUpperCase();
-	let prState: PrState = "none";
-	if (rawState === "MERGED") prState = "merged";
-	else if (rawState === "CLOSED") prState = "closed";
-	else if (rawState === "OPEN") prState = data.isDraft ? "draft" : "open";
-	return {
-		prNumber: `#${data.number}`,
-		prTitle: typeof data.title === "string" ? data.title : undefined,
-		prState,
-		prUrl: typeof data.url === "string" ? data.url : undefined,
-		ci: summarizeGitHubChecks(data.statusCheckRollup),
-	};
-}
-
-export function parseGitHubRunList(stdout: string): CiSummary | null {
-	let list: any;
-	try {
-		list = JSON.parse(String(stdout ?? ""));
-	} catch {
-		return null;
-	}
-	if (!Array.isArray(list) || list.length === 0) return null;
-	const run = list[0];
-	if (!run || typeof run !== "object") return null;
-	const status = String(run.status ?? "").toLowerCase();
-	const conclusion = String(run.conclusion ?? "").toLowerCase();
-	const name = typeof run.name === "string" && run.name ? run.name : "workflow";
-	const url = typeof run.url === "string" ? run.url : undefined;
-	if (status !== "completed") {
-		return { state: "running", passed: 0, failed: 0, pending: 1, total: 1, label: `${name} (${status || "running"})`, url };
-	}
-	if (conclusion === "success" || conclusion === "neutral" || conclusion === "skipped") {
-		return { state: "success", passed: 1, failed: 0, pending: 0, total: 1, label: `${name} ✓`, url };
-	}
-	return { state: "failure", passed: 0, failed: 1, pending: 0, total: 1, label: `${name} (${conclusion || "failed"})`, url };
-}
-
-function mapGitLabPipeline(pipeline: any): CiSummary | null {
-	if (!pipeline || typeof pipeline !== "object" || !pipeline.status) return null;
-	const status = String(pipeline.status).toLowerCase();
-	const url = typeof pipeline.web_url === "string" ? pipeline.web_url : undefined;
-	if (["running", "pending", "created", "waiting_for_resource", "preparing", "scheduled"].includes(status)) {
-		return { state: "running", passed: 0, failed: 0, pending: 1, total: 1, label: `pipeline ${status}`, url };
-	}
-	if (status === "success") {
-		return { state: "success", passed: 1, failed: 0, pending: 0, total: 1, label: "pipeline success", url };
-	}
-	if (["failed", "canceled", "cancelled"].includes(status)) {
-		return { state: "failure", passed: 0, failed: 1, pending: 0, total: 1, label: `pipeline ${status}`, url };
-	}
-	return { state: "none", passed: 0, failed: 0, pending: 0, total: 0, label: `pipeline ${status}`, url };
-}
-
-export function parseGitLabMrView(stdout: string): {
-	prNumber?: string;
-	prTitle?: string;
-	prState: PrState;
-	prUrl?: string;
-	ci: CiSummary | null;
-} | null {
-	let data: any;
-	try {
-		data = JSON.parse(String(stdout ?? ""));
-	} catch {
-		return null;
-	}
-	if (Array.isArray(data)) data = data[0];
-	if (!data || typeof data !== "object" || data.iid == null) return null;
-	const rawState = String(data.state ?? "").toLowerCase();
-	let prState: PrState = "none";
-	if (rawState === "merged") prState = "merged";
-	else if (rawState === "closed") prState = "closed";
-	else if (rawState === "opened") prState = data.draft || data.work_in_progress ? "draft" : "open";
-	return {
-		prNumber: `!${data.iid}`,
-		prTitle: typeof data.title === "string" ? data.title : undefined,
-		prState,
-		prUrl: typeof data.web_url === "string" ? data.web_url : undefined,
-		ci: mapGitLabPipeline(data.head_pipeline ?? data.pipeline),
-	};
-}
-
-const NO_PR_MR_RE = /(no pull requests? found|no open merge requests?|no merge requests? found|could not find any merge request)/i;
-
-function classifyCliFailure(cli: "gh" | "glab", errOrRes: any, allowNoPrMr = false): string | null {
-	const code = errOrRes?.code;
-	const msg = `${errOrRes?.message ?? ""} ${errOrRes?.stderr ?? ""} ${errOrRes?.stdout ?? ""}`;
-	if (code === "ENOENT" || code === 127 || NOT_FOUND_CLI_RE.test(msg)) {
-		return `${cli} no disponible`;
-	}
-	if (AUTH_ERROR_RE.test(msg)) {
-		return `${cli} sin sesión`;
-	}
-	if (allowNoPrMr && !errOrRes?.message && NO_PR_MR_RE.test(msg)) {
-		return null;
-	}
-	if (code !== 0 || errOrRes?.message) {
-		return `${cli} sin estado (fallo no clasificado)`;
-	}
-	return null;
-}
-
-async function safeExec(exec: ExecFn, cmd: string, args: string[], cwd: string, timeout = 5000): Promise<{ res: ExecResult | null; err: any }> {
-	try {
-		const res = await exec(cmd, args, { cwd, timeout });
-		return { res, err: null };
-	} catch (err) {
-		return { res: null, err };
-	}
-}
-
-/**
- * Consulta rama, remoto y estado real de PR/MR y CI en GitHub (`gh`) o GitLab (`glab`).
- * Nunca lanza excepciones: ante CLI ausente o sin sesión devuelve `degraded: true`.
- */
-export async function fetchRemotePublishStatus(exec: ExecFn, cwd: string, now = Date.now()): Promise<RemotePublishStatus> {
-	const base: RemotePublishStatus = {
-		provider: "unknown",
-		host: "",
-		repo: "",
-		branch: "",
-		prState: "none",
-		ci: null,
-		degraded: false,
-		degradedReason: "",
-		checkedAt: now,
-	};
-
-	const branchRes = await safeExec(exec, "git", ["rev-parse", "--abbrev-ref", "HEAD"], cwd, 3000);
-	if (branchRes.res?.code === 0) {
-		base.branch = String(branchRes.res.stdout ?? "").trim();
-	}
-
-	const remoteRes = await safeExec(exec, "git", ["remote", "get-url", "origin"], cwd, 3000);
-	if (remoteRes.res?.code === 0) {
-		const info = detectRemoteProvider(String(remoteRes.res.stdout ?? ""));
-		base.provider = info.provider;
-		base.host = info.host;
-		base.repo = info.repo;
-	}
-
-	if (base.provider === "github") {
-		const prCall = await safeExec(
-			exec,
-			"gh",
-			["pr", "view", "--json", "number,title,state,isDraft,url,statusCheckRollup"],
-			cwd,
-			6000,
-		);
-		const failReason = classifyCliFailure("gh", prCall.err ?? prCall.res, true);
-		if (failReason) {
-			base.degraded = true;
-			base.degradedReason = failReason;
-			return base;
-		}
-		if (prCall.res?.code === 0) {
-			const pr = parseGitHubPrView(prCall.res.stdout ?? "");
-			if (pr) {
-				base.prNumber = pr.prNumber;
-				base.prTitle = pr.prTitle;
-				base.prState = pr.prState;
-				base.prUrl = pr.prUrl;
-				base.ci = pr.ci;
-				return base;
-			}
-		}
-		if (base.branch && base.branch !== "HEAD") {
-			const runCall = await safeExec(
-				exec,
-				"gh",
-				["run", "list", "--branch", base.branch, "--limit", "1", "--json", "databaseId,name,status,conclusion,url"],
-				cwd,
-				6000,
-			);
-			const runFail = classifyCliFailure("gh", runCall.err ?? runCall.res);
-			if (runFail) {
-				base.degraded = true;
-				base.degradedReason = runFail;
-				return base;
-			}
-			if (runCall.res?.code === 0) {
-				base.ci = parseGitHubRunList(runCall.res.stdout ?? "");
-			}
-		}
-		return base;
-	}
-
-	if (base.provider === "gitlab") {
-		const mrCall = await safeExec(exec, "glab", ["mr", "view", "-F", "json"], cwd, 6000);
-		const failReason = classifyCliFailure("glab", mrCall.err ?? mrCall.res, true);
-		if (failReason) {
-			base.degraded = true;
-			base.degradedReason = failReason;
-			return base;
-		}
-		if (mrCall.res?.code === 0) {
-			const mr = parseGitLabMrView(mrCall.res.stdout ?? "");
-			if (mr) {
-				base.prNumber = mr.prNumber;
-				base.prTitle = mr.prTitle;
-				base.prState = mr.prState;
-				base.prUrl = mr.prUrl;
-				base.ci = mr.ci;
-				return base;
-			}
-		}
-		const ciCall = await safeExec(exec, "glab", ["ci", "get", "-F", "json"], cwd, 6000);
-		const ciFail = classifyCliFailure("glab", ciCall.err ?? ciCall.res);
-		if (ciFail) {
-			base.degraded = true;
-			base.degradedReason = ciFail;
-			return base;
-		}
-		if (ciCall.res?.code === 0) {
-			try {
-				base.ci = mapGitLabPipeline(JSON.parse(ciCall.res.stdout ?? ""));
-			} catch {
-				// salida no JSON: degradación silenciosa sin romper el panel
-			}
-		}
-		return base;
-	}
-
-	return base;
-}
+// API pública estable: los tests y otras extensiones importan desde aquí.
+export * from "./lib/publish-classify.ts";
+export * from "./lib/publish-remote.ts";
 
 export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 const SPINNER_INTERVAL_MS = 80;
@@ -564,6 +40,8 @@ export interface PublishTracker {
 	recordCommandFinish(callId: string, isError: boolean, outputOrResult: any, now?: number): boolean;
 	applyRemoteStatus(status: RemotePublishStatus): void;
 	getRemoteStatus(): RemotePublishStatus | null;
+	/** Proveedor del estado remoto si ya se consultó; si no, el del último comando gh/glab. */
+	getProvider(): RemoteProvider;
 	getSteps(): PublishStepState[];
 	hasActivity(): boolean;
 	hasRunning(): boolean;
@@ -574,8 +52,6 @@ export interface PublishTracker {
 	toggleCollapsed(): void;
 	reset(): void;
 }
-
-const STEP_ORDER: PublishStepId[] = ["commit", "push", "pr_mr", "ci", "release"];
 
 export interface RenderPublishOptions {
 	width?: number;
@@ -688,17 +164,10 @@ export function createPublishTracker(): PublishTracker {
 		},
 
 		recordCommandFinish(callId, isError, outputOrResult, now = Date.now()) {
-			let tracked = callId ? inFlight.get(callId) : undefined;
-			if (!tracked) {
-				// Solo el caso sin id de H-03: un único paso en vuelo y ningún id que contradiga.
-				// Nunca adivinar ante un id ajeno: eso cerraría el paso equivocado.
-				if (callId || inFlight.size !== 1) return false;
-				const only = [...inFlight.entries()][0];
-				tracked = only[1];
-				inFlight.delete(only[0]);
-			} else {
-				inFlight.delete(callId);
-			}
+			// Pi garantiza toolCallId (HCD-140): un id desconocido nunca cierra otro paso.
+			const tracked = inFlight.get(callId);
+			if (!tracked) return false;
+			inFlight.delete(callId);
 			const st = steps.get(tracked.step);
 			if (!st) return false;
 			st.status = isError ? "error" : "done";
@@ -737,21 +206,11 @@ export function createPublishTracker(): PublishTracker {
 		},
 
 		getRemoteStatus() {
-			if (remoteStatus) return remoteStatus;
-			if (providerHint) {
-				return {
-					provider: providerHint,
-					host: "",
-					repo: "",
-					branch: "",
-					prState: "none",
-					ci: null,
-					degraded: false,
-					degradedReason: "",
-					checkedAt: 0,
-				};
-			}
-			return null;
+			return remoteStatus;
+		},
+
+		getProvider() {
+			return remoteStatus?.provider ?? providerHint ?? "unknown";
 		},
 
 		getSteps() {
@@ -863,7 +322,7 @@ export function renderPublishPanel(
 	const reduced = Boolean(options?.reducedMotion);
 	const maxWidth = options?.width;
 	const remote = tracker.getRemoteStatus();
-	const provider: RemoteProvider = remote?.provider ?? "unknown";
+	const provider = tracker.getProvider();
 	const steps = tracker.getSteps();
 	const total = steps.length;
 	const done = steps.filter((s) => s.status === "done").length;
@@ -983,28 +442,21 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 			? options.autoCloseMs
 			: AUTO_CLOSE_MS;
 	const tracker = createPublishTracker();
-	let visible = false;
-	let pinned = false;
+	// hidden: sin panel; auto: abierto por un comando y se cierra solo al terminar;
+	// pinned: abierto o tocado por la persona, solo se cierra a mano.
+	let mode: "hidden" | "auto" | "pinned" = "hidden";
+	// Último contexto de Pi recibido: widget, cwd y notificaciones salen siempre de aquí.
+	let piCtx: any = null;
 	let agentBusy = false;
 	let mounted = false;
 	let disposed = false;
 	let sessionEpoch = 0;
 	let remoteBusy = false;
-	let pendingCtx: any = null;
-	let pollCtx: any = null;
-	let autoCloseCtx: any = null;
-	let seqCounter = 0;
+	let refreshQueued = false;
 	let requestWidgetRender: (() => void) | null = null;
 	let spinnerTimer: ReturnType<typeof setInterval> | null = null;
 	let remotePollTimer: ReturnType<typeof setInterval> | null = null;
 	let autoCloseTimer: ReturnType<typeof setTimeout> | null = null;
-
-	function callIdOf(event: any): string {
-		const id = event?.toolCallId ?? event?.id;
-		if (typeof id === "string" && id) return id;
-		seqCounter++;
-		return `pub-call-${seqCounter}`;
-	}
 
 	function stopSpinner() {
 		if (spinnerTimer) {
@@ -1025,94 +477,76 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 			clearTimeout(autoCloseTimer);
 			autoCloseTimer = null;
 		}
-		autoCloseCtx = null;
-	}
-
-	function shouldAutoClose(): boolean {
-		if (disposed || !visible || pinned || agentBusy || remoteBusy) return false;
-		if (!tracker.isFinished() || tracker.hasErrors()) return false;
-		if (shouldPollRemote()) return false;
-		return true;
-	}
-
-	function syncAutoClose(ctx?: any) {
-		if (!shouldAutoClose()) {
-			stopAutoClose();
-			return;
-		}
-		if (ctx) autoCloseCtx = ctx;
-		if (!autoCloseCtx || autoCloseTimer) return;
-		const epoch = sessionEpoch;
-		autoCloseTimer = setTimeout(() => {
-			autoCloseTimer = null;
-			const targetCtx = autoCloseCtx;
-			autoCloseCtx = null;
-			if (disposed || epoch !== sessionEpoch || !shouldAutoClose()) return;
-			visible = false;
-			syncWidget(targetCtx);
-		}, autoCloseMs);
-		(autoCloseTimer as any)?.unref?.();
-	}
-
-	function syncSpinner() {
-		if (!disposed && visible && mounted && tracker.hasRunning() && !isReducedMotion()) {
-			if (!spinnerTimer) {
-				spinnerTimer = setInterval(() => {
-					requestWidgetRender?.();
-				}, SPINNER_INTERVAL_MS);
-				(spinnerTimer as any)?.unref?.();
-			}
-		} else {
-			stopSpinner();
-		}
 	}
 
 	function shouldPollRemote(): boolean {
-		if (disposed || !visible || !mounted) return false;
+		if (disposed || mode === "hidden" || !mounted) return false;
 		const remote = tracker.getRemoteStatus();
 		if (!remote || remote.degraded || remote.provider === "unknown") return false;
 		return remote.ci?.state === "running";
 	}
 
-	function syncRemotePoll(ctx?: any) {
-		if (ctx) pollCtx = ctx;
-		if (shouldPollRemote() && pollCtx) {
-			if (!remotePollTimer) {
-				remotePollTimer = setInterval(() => {
-					if (pollCtx) void refreshRemote(pollCtx);
-				}, REMOTE_POLL_MS);
-				(remotePollTimer as any)?.unref?.();
-			}
-		} else {
-			stopRemotePoll();
+	function shouldAutoClose(): boolean {
+		if (disposed || mode !== "auto" || agentBusy || remoteBusy) return false;
+		return tracker.isFinished() && !tracker.hasErrors() && !shouldPollRemote();
+	}
+
+	function unmount(ctx: any) {
+		stopSpinner();
+		stopRemotePoll();
+		stopAutoClose();
+		requestWidgetRender = null;
+		mounted = false;
+		ctx?.ui?.setWidget?.(WIDGET, undefined);
+	}
+
+	/**
+	 * Único punto que deriva del estado (modo, tracker, turno) el montaje del widget
+	 * y los tres temporizadores: spinner, sondeo remoto y cierre automático.
+	 */
+	function reconcile() {
+		if (disposed) return;
+		if (mode === "hidden" || !tracker.hasActivity()) {
+			// Sin widget no hay temporizadores: los tres solo se arman con el panel montado.
+			if (mounted) unmount(piCtx);
+			return;
+		}
+		if (mounted && requestWidgetRender) requestWidgetRender();
+		else mount();
+
+		if (!mounted || !tracker.hasRunning() || isReducedMotion()) stopSpinner();
+		else if (!spinnerTimer) {
+			spinnerTimer = setInterval(() => requestWidgetRender?.(), SPINNER_INTERVAL_MS);
+			(spinnerTimer as any)?.unref?.();
+		}
+
+		if (!shouldPollRemote()) stopRemotePoll();
+		else if (!remotePollTimer) {
+			remotePollTimer = setInterval(() => void refreshRemote(), REMOTE_POLL_MS);
+			(remotePollTimer as any)?.unref?.();
+		}
+
+		if (!shouldAutoClose()) stopAutoClose();
+		else if (!autoCloseTimer) {
+			const epoch = sessionEpoch;
+			autoCloseTimer = setTimeout(() => {
+				autoCloseTimer = null;
+				if (epoch !== sessionEpoch || !shouldAutoClose()) return;
+				mode = "hidden";
+				reconcile();
+			}, autoCloseMs);
+			(autoCloseTimer as any)?.unref?.();
 		}
 	}
 
-	function syncWidget(ctx: any) {
-		if (disposed) return;
-		const hasView = Boolean(visible && tracker.hasActivity());
-		if (!hasView) {
-			mounted = false;
-			requestWidgetRender = null;
-			stopSpinner();
-			stopRemotePoll();
-			stopAutoClose();
-			ctx?.ui?.setWidget?.(WIDGET, undefined);
-			return;
-		}
-		if (mounted && requestWidgetRender) {
-			syncSpinner();
-			syncRemotePoll(ctx);
-			requestWidgetRender();
-			return;
-		}
+	function mount() {
 		mounted = true;
-		ctx?.ui?.setWidget?.(WIDGET, (tui: any, theme: any) => {
+		piCtx?.ui?.setWidget?.(WIDGET, (tui: any, theme: any) => {
 			let lastRendered: RenderedPublishLine[] = [];
 			requestWidgetRender = () => tui?.requestRender?.();
 			return {
 				render(width: number): string[] {
-					if (!visible) {
+					if (mode === "hidden") {
 						lastRendered = [];
 						return [];
 					}
@@ -1125,10 +559,9 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 					const action = lastRendered[row]?.action;
 					if (!action) return undefined;
 					if (event.type === "click" && action.kind === "toggle-collapse") {
-						pinned = true;
-						stopAutoClose();
+						mode = "pinned";
 						tracker.toggleCollapsed();
-						tui?.requestRender?.();
+						reconcile();
 						return { handled: true, render: false };
 					}
 					if (event.type === "press" || event.type === "release") {
@@ -1139,96 +572,72 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 				invalidate() {},
 			};
 		});
-		syncSpinner();
-		syncRemotePoll(ctx);
 	}
 
-	async function refreshRemote(ctx: any) {
-		if (disposed || !ctx?.cwd) return;
+	/** Consulta gh/glab; una sola en vuelo, las peticiones intermedias se funden en una. */
+	async function refreshRemote() {
+		if (disposed || !piCtx?.cwd) return;
 		if (remoteBusy) {
-			pendingCtx = ctx;
+			refreshQueued = true;
 			return;
 		}
 		const epoch = sessionEpoch;
 		remoteBusy = true;
-		let finishedNormally = false;
+		let applied = false;
 		try {
-			const exec: ExecFn = (cmd, args, opts) => pi.exec(cmd, args, opts);
-			const status = await fetchRemotePublishStatus(exec, String(ctx.cwd));
+			const status = await fetchRemotePublishStatus((cmd, args, opts) => pi.exec(cmd, args, opts), String(piCtx.cwd));
 			if (disposed || epoch !== sessionEpoch) return;
 			tracker.applyRemoteStatus(status);
-			syncWidget(ctx);
-			finishedNormally = true;
+			reconcile();
+			applied = true;
 		} finally {
 			remoteBusy = false;
-			if (!disposed && pendingCtx) {
-				const next = pendingCtx;
-				pendingCtx = null;
+			if (refreshQueued && !disposed) {
+				// queueMicrotask y no await: el llamador no espera a la consulta encolada (H-08).
 				queueMicrotask(() => {
-					void refreshRemote(next);
+					refreshQueued = false;
+					void refreshRemote();
 				});
 			} else {
-				pendingCtx = null;
-				if (finishedNormally && !disposed && epoch === sessionEpoch) {
-					syncAutoClose(ctx);
-				}
+				refreshQueued = false;
+				if (applied && !disposed && epoch === sessionEpoch) reconcile();
 			}
 		}
 	}
 
 	async function handlePublishCommand(args: any, ctx: any) {
+		piCtx = ctx;
 		const sub = String(args ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
+		const notify = (msg: string) => ctx?.ui?.notify?.(msg, "info");
 
 		if (sub === "clear" || sub === "reset") {
-			pinned = false;
-			stopAutoClose();
 			tracker.reset();
-			visible = false;
-			syncWidget(ctx);
-			ctx?.ui?.notify?.("Panel de publicación limpiado", "info");
-			return;
-		}
-
-		if (sub === "collapse") {
-			pinned = true;
-			stopAutoClose();
+			mode = "hidden";
+			reconcile();
+			notify("Panel de publicación limpiado");
+		} else if (sub === "collapse") {
+			if (mode !== "hidden") mode = "pinned";
 			tracker.setCollapsed(true);
-			syncWidget(ctx);
-			ctx?.ui?.notify?.("Panel de publicación colapsado", "info");
-			return;
-		}
-
-		if (sub === "expand") {
-			pinned = true;
-			stopAutoClose();
-			visible = true;
+			reconcile();
+			notify("Panel de publicación colapsado");
+		} else if (sub === "expand") {
+			mode = "pinned";
 			tracker.setCollapsed(false);
-			if (!tracker.getRemoteStatus()) await refreshRemote(ctx);
-			else syncWidget(ctx);
-			ctx?.ui?.notify?.("Panel de publicación expandido", "info");
-			return;
-		}
-
-		if (sub === "refresh" || sub === "status") {
-			pinned = true;
-			stopAutoClose();
-			visible = true;
-			await refreshRemote(ctx);
-			ctx?.ui?.notify?.("Estado de publicación actualizado", "info");
-			return;
-		}
-
-		visible = !visible;
-		if (visible) {
-			pinned = true;
-			stopAutoClose();
-			await refreshRemote(ctx);
-			ctx?.ui?.notify?.("Panel de publicación visible", "info");
+			reconcile(); // monta ya: la consulta remota puede tardar o coalescerse (C-001)
+			if (!tracker.getRemoteStatus()) await refreshRemote();
+			notify("Panel de publicación expandido");
+		} else if (sub === "refresh" || sub === "status") {
+			mode = "pinned";
+			await refreshRemote();
+			notify("Estado de publicación actualizado");
+		} else if (mode === "hidden") {
+			mode = "pinned";
+			await refreshRemote();
+			notify("Panel de publicación visible");
 		} else {
-			pinned = false;
-			stopAutoClose();
-			syncWidget(ctx);
-			ctx?.ui?.notify?.("Panel de publicación oculto", "info");
+			mode = "hidden";
+			reconcile();
+			notify("Panel de publicación oculto");
 		}
 	}
 
@@ -1242,68 +651,59 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 		handler: handlePublishCommand,
 	});
 
-	pi.on("session_start", async () => {
+	pi.on("session_start", async (_event: any, ctx: any) => {
+		piCtx = ctx;
 		disposed = false;
 		sessionEpoch++;
-		stopAutoClose();
-		pinned = false;
 		agentBusy = false;
 		tracker.reset();
-		visible = false;
+		mode = "hidden";
+		reconcile();
 	});
 
 	pi.on("agent_start", async (_event: any, ctx: any) => {
+		piCtx = ctx;
 		agentBusy = true;
-		if (autoCloseTimer && !pinned) {
-			stopAutoClose();
-			visible = false;
-			syncWidget(ctx);
-		}
+		// Un turno nuevo durante la cuenta atrás cierra el panel de inmediato.
+		if (autoCloseTimer) mode = "hidden";
+		reconcile();
 	});
 
-	pi.on("tool_execution_start", async (event: any, ctx: any) => {
+	pi.on("tool_execution_start", async (event: ToolExecutionStartEvent, ctx: any) => {
 		agentBusy = true;
-		if (disposed || event?.toolName !== "bash") return;
-		const cmd = String(event?.args?.command ?? event?.input?.command ?? "");
-		if (!visible && tracker.isFinished() && classifyPublishCommand(cmd)) {
+		if (disposed || event.toolName !== "bash") return;
+		const cmd = String(event.args?.command ?? "");
+		if (mode === "hidden" && tracker.isFinished() && classifyPublishCommand(cmd)) {
 			tracker.reset();
 		}
-		const step = tracker.recordCommandStart(callIdOf(event), cmd);
-		if (!step) return;
-		stopAutoClose();
-		if (!visible) pinned = false;
-		visible = true;
-		syncWidget(ctx);
+		if (!tracker.recordCommandStart(event.toolCallId, cmd)) return;
+		piCtx = ctx;
+		if (mode === "hidden") mode = "auto";
+		reconcile();
 	});
 
-	pi.on("tool_execution_end", async (event: any, ctx: any) => {
-		if (disposed || event?.toolName !== "bash") return;
-		const rawId = event?.toolCallId ?? event?.id;
-		const id = typeof rawId === "string" ? rawId : "";
-		if (!tracker.recordCommandFinish(id, Boolean(event?.isError), event?.result)) return;
-		syncWidget(ctx);
-		await refreshRemote(ctx);
+	pi.on("tool_execution_end", async (event: ToolExecutionEndEvent, ctx: any) => {
+		if (disposed || event.toolName !== "bash") return;
+		piCtx = ctx;
+		if (!tracker.recordCommandFinish(event.toolCallId, event.isError, event.result)) return;
+		reconcile();
+		await refreshRemote();
 	});
 
 	pi.on("agent_end", async (_event: any, ctx: any) => {
+		piCtx = ctx;
 		agentBusy = false;
-		syncAutoClose(ctx);
+		reconcile();
 	});
 
 	pi.on("session_shutdown", async (_event: any, ctx: any) => {
 		disposed = true;
 		sessionEpoch++;
-		stopSpinner();
-		stopRemotePoll();
-		stopAutoClose();
-		pinned = false;
+		unmount(ctx);
+		mode = "hidden";
 		agentBusy = false;
-		mounted = false;
-		requestWidgetRender = null;
-		pendingCtx = null;
-		pollCtx = null;
+		refreshQueued = false;
+		piCtx = null;
 		tracker.reset();
-		visible = false;
-		ctx?.ui?.setWidget?.(WIDGET, undefined);
 	});
 }

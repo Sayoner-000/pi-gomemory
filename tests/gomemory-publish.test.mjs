@@ -142,14 +142,8 @@ test("T2: parseGitHubPrView agrega PR y checks (CheckRun + StatusContext)", () =
 	assert.equal(parsed.prNumber, "#61");
 	assert.equal(parsed.prState, "open");
 	assert.equal(parsed.prUrl, "https://github.com/org/pi-gomemory/pull/61");
-	assert.deepEqual(parsed.ci, {
-		state: "running",
-		passed: 2,
-		failed: 0,
-		pending: 1,
-		total: 3,
-		label: "2/3 · 1 en curso",
-	});
+	// HCD-140: CiSummary solo expone lo que el panel pinta (estado y etiqueta).
+	assert.deepEqual(parsed.ci, { state: "running", label: "2/3 · 1 en curso" });
 });
 
 test("T2: parseGitLabMrView parsea MR y head_pipeline de GitLab", () => {
@@ -488,7 +482,9 @@ test("H-02: paintPublishRows sanea secuencias ANSI, OSC y BEL de salida externa 
 	assert.ok(rendered.includes("texto"), "debe conservar el texto visible saneado");
 });
 
-test("H-03: eventos tool_execution_start/end sin callId cierran el paso sin dejar spinner fugado", async () => {
+// HCD-140: Pi 1.10 garantiza toolCallId en tool_execution_start/end; sustituye a H-03
+// (fallback sin id, HCD-138/139). Un id desconocido o vacío no cierra ningún paso.
+test("HCD-140: tool_execution_end con toolCallId desconocido no cierra ningún paso", async () => {
 	const registerPublish = publishMod.default;
 	const handlers = new Map();
 	const widgets = new Map();
@@ -508,12 +504,16 @@ test("H-03: eventos tool_execution_start/end sin callId cierran el paso sin deja
 		},
 	};
 	registerPublish(fakePi);
-	await handlers.get("tool_execution_start")({ toolName: "bash", args: { command: "git push origin main" } }, ctx);
-	await handlers.get("tool_execution_end")({ toolName: "bash", isError: false, result: { content: [{ type: "text", text: "main -> main" }] } }, ctx);
-	const lines = widgets.get("gomemory-publish").render(100);
-	const pushLine = lines.find((l) => l.includes("Push"));
-	assert.ok(pushLine, "debe mostrar Push");
-	assert.ok(pushLine.includes("✓"), `Push debe estar completado (✓), no en curso: ${pushLine}`);
+	await handlers.get("tool_execution_start")({ toolCallId: "push-1", toolName: "bash", args: { command: "git push origin main" } }, ctx);
+	const result = { content: [{ type: "text", text: "main -> main" }] };
+	for (const toolCallId of ["ghost-7", ""]) {
+		await handlers.get("tool_execution_end")({ toolCallId, toolName: "bash", isError: false, result }, ctx);
+		const pushLine = widgets.get("gomemory-publish").render(100).find((l) => l.includes("Push"));
+		assert.ok(pushLine && !pushLine.includes("✓"), `id ${JSON.stringify(toolCallId)} no debe cerrar Push: ${pushLine}`);
+	}
+	await handlers.get("tool_execution_end")({ toolCallId: "push-1", toolName: "bash", isError: false, result }, ctx);
+	const pushLine = widgets.get("gomemory-publish").render(100).find((l) => l.includes("Push"));
+	assert.ok(pushLine.includes("✓"), `el id correcto debe cerrar Push: ${pushLine}`);
 	await handlers.get("session_shutdown")({}, ctx);
 });
 
@@ -861,5 +861,54 @@ test("auto-cierre: si empieza un nuevo turno mientras corre la cuenta regresiva,
 	await handlers.get("agent_start")({}, ctx);
 	assert.equal(widgets.has("gomemory-publish"), false, "al empezar el siguiente turno debe desmontarse de inmediato");
 
+	await handlers.get("session_shutdown")({}, ctx);
+});
+
+test("HCD-140 C-002: /publish expand sin estado remoto real consulta el remoto y monta el panel antes de que responda", async () => {
+	const registerPublish = publishMod.default;
+	const commands = new Map();
+	const handlers = new Map();
+	const widgets = new Map();
+	let execCalls = 0;
+	let release;
+	const gate = new Promise((r) => { release = r; }); // exec queda pendiente hasta abrirla
+	const fakePi = {
+		registerCommand(name, def) { commands.set(name, def); },
+		on(ev, fn) { handlers.set(ev, fn); },
+		async exec() {
+			execCalls++;
+			await gate;
+			return { code: 1, stdout: "", stderr: "" };
+		},
+	};
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify() {},
+			setWidget(key, factory) {
+				if (!factory) widgets.delete(key);
+				else widgets.set(key, factory({ requestRender() {} }, { fg: (_r, s) => s }));
+			},
+		},
+	};
+
+	registerPublish(fakePi, { autoCloseMs: 5_000 });
+	await handlers.get("agent_start")({}, ctx);
+	await handlers.get("tool_execution_start")({ toolCallId: "c1", toolName: "bash", args: { command: "gh pr view" } }, ctx);
+	// La primera consulta remota queda en vuelo: el proveedor se conoce por gh, pero no hay estado real.
+	const firstRefresh = handlers.get("tool_execution_end")({ toolCallId: "c1", toolName: "bash", isError: false, result: "ok" }, ctx);
+	await new Promise((r) => setImmediate(r));
+	await commands.get("publish").handler("", ctx); // alterna a oculto
+	assert.equal(widgets.has("gomemory-publish"), false, "precondición: panel oculto");
+	const before = execCalls;
+
+	await commands.get("publish").handler("expand", ctx); // vuelve en seguida: la consulta se coalesce
+	assert.equal(widgets.has("gomemory-publish"), true, "el panel debe montarse sin esperar a la consulta remota (C-001)");
+
+	release();
+	await firstRefresh;
+	for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r));
+	assert.ok(execCalls > before, "expand sin estado remoto real debe consultar el remoto (C-002)");
+	assert.equal(widgets.has("gomemory-publish"), true);
 	await handlers.get("session_shutdown")({}, ctx);
 });
