@@ -186,7 +186,7 @@ node --test tests/*.test.mjs   # pruebas de las extensiones de Pi
 | [`docs/known-issues.md`](docs/known-issues.md) | Limitaciones conocidas |
 | [`docs/SPLASH.md`](docs/SPLASH.md) | Revisión independiente Splash |
 | [`docs/PORTAPAPELES.md`](docs/PORTAPAPELES.md) | Portapapeles en macOS, X11, Wayland y WSLg |
-| [`docs/releases/README.md`](docs/releases/README.md) | Índice de notas de release ([v2.5.3](docs/releases/v2.5.3.md), [v2.5.2](docs/releases/v2.5.2.md), [v2.5.1](docs/releases/v2.5.1.md) y anteriores) |
+| [`docs/releases/README.md`](docs/releases/README.md) | Índice de notas de release ([v2.5.4](docs/releases/v2.5.4.md), [v2.5.3](docs/releases/v2.5.3.md), [v2.5.2](docs/releases/v2.5.2.md) y anteriores) |
 | [`RELEASING.md`](RELEASING.md) | Cómo publicar una release: PR de versión, tag y verificación |
 | [`CHANGELOG.md`](CHANGELOG.md) | Historial detallado de cambios |
 

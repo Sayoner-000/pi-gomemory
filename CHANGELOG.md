@@ -6,6 +6,21 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.5.4] - 2026-12-19
+
+### Fixed
+- Panel de publicación: `/publish`, `refresh`, `status` y `expand` (y `/release`) abren el panel en el acto con estado de carga, sin esperar a `gh` o `glab` (HCD-141).
+- Panel de publicación: en la TUI la consulta remota corre en segundo plano, así que Pi procesa `collapse` u ocultar mientras tanto; la vista de carga se colapsa por comando o clic, y se descartan los avisos de consultas superadas o de otra sesión (HCD-146).
+- Panel de publicación: el fondo cubre todo el ancho de cada fila, también con caracteres anchos (HCD-145).
+- Cabecera: deja el hueco del sidebar sin solaparse y usa la visibilidad del frame actual al redimensionar (HCD-142, HCD-146).
+- Panel de publicación: un fallo de `notify` en la consulta en segundo plano ya no deja un rechazo sin capturar (HCD-147).
+
+### Changed
+- Publicación: columnas de duración alineadas, indicador de carga estático, «◇ Modo local · motivo» y pistas en español (HCD-143).
+- `/tasks`: resumen de llamadas y líneas de salida en español con singular y plural, y pistas traducidas (HCD-143).
+- Pie: la segunda línea usa el ancho real disponible en lugar de recortes fijos (HCD-143).
+- Snapshots visuales deterministas de banner, publicación, tareas y pie (HCD-144).
+
 ## [v2.5.3] - 2026-12-19
 
 ### Fixed

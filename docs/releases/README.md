@@ -4,6 +4,7 @@ Consulta la [última release publicada](https://github.com/Sayoner-000/pi-gomemo
 
 El procedimiento para publicar una versión está en [`RELEASING.md`](../../RELEASING.md).
 
+- [v2.5.4](v2.5.4.md)
 - [v2.5.3](v2.5.3.md)
 - [v2.5.2](v2.5.2.md)
 - [v2.5.1](v2.5.1.md)
