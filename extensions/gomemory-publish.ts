@@ -648,7 +648,12 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 			// La TUI espera al handler antes de despachar el siguiente comando.
 			if (ctx.mode !== "tui") return finish();
 			void finish().catch(() => {
-				if (isCurrent()) ctx.ui.notify("No se pudo consultar el estado de publicación", "warning");
+				if (!isCurrent()) return;
+				try {
+					ctx?.ui?.notify?.("No se pudo consultar el estado de publicación", "warning");
+				} catch {
+					// Sin await que lo recoja, un fallo aquí sería un rechazo sin capturar.
+				}
 			});
 		} else {
 			mode = "hidden";

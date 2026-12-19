@@ -106,6 +106,32 @@ function manualPanel(t, theme = { fg: (_, s) => s }, branch = "rama-prueba") {
 	};
 }
 
+test("HCD-147: un notify que falla en la consulta en segundo plano no deja rechazos sin capturar", async t => {
+	const rejections = [];
+	const onRejection = reason => rejections.push(String(reason?.message ?? reason));
+	process.on("unhandledRejection", onRejection);
+	t.after(() => process.off("unhandledRejection", onRejection));
+	const commands = new Map();
+	const handlers = new Map();
+	const ctx = {
+		mode: "tui",
+		cwd: "/tmp/repo",
+		ui: {
+			notify(message) { throw new Error("notify " + message); },
+			setWidget() {},
+		},
+	};
+	publishMod.default({
+		registerCommand(name, def) { commands.set(name, def); },
+		on(name, fn) { handlers.set(name, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	});
+	t.after(() => handlers.get("session_shutdown")({}, ctx));
+	await commands.get("publish").handler("status", ctx);
+	await new Promise(resolve => setTimeout(resolve, 20));
+	assert.deepEqual(rejections, []);
+});
+
 test("HCD-146 TUI: Pi puede despachar collapse sin esperar a gh", async t => {
 	const panel = manualPanel(t);
 	const resume = panel.pause();
