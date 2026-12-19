@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.5.4](releases/v2.5.4.md)
+El panel de publicación se abre en el acto sin bloquear Pi y pinta su fondo a todo el ancho; la cabecera ya no se solapa con el sidebar, y `/tasks` y el pie se pulen (HCD-141 a HCD-147).
+
 [Notas de v2.5.3](releases/v2.5.3.md)
 `/publish expand` muestra el panel sin esperar a la consulta remota, y el código del panel de publicación se simplifica y se divide en módulos (HCD-140).
 
