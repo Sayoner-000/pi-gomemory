@@ -31,6 +31,7 @@ const EXTENSION_NAME = "gomemory-sidebar";
  * acoplada de HCD-106 se retiró a petición de la persona: el chat usa todo el ancho.
  */
 const OVERLAY_WIDTH = 36;
+const OVERLAY_RIGHT = 1;
 
 /**
  * Capa del sidebar entre overlays. pi-tui no tiene zIndex: compone los overlays
@@ -67,6 +68,8 @@ export function raiseSidebarLayer(tui: any, component: unknown): void {
 interface PanelDock {
 	sidebarVisible: boolean;
 	sidebarHeight: number;
+	sidebarInset?: number;
+	sidebarVisibleAt?: (columns: number) => boolean;
 }
 const DOCK_KEY = Symbol.for("pi-gomemory.dock");
 function panelDock(): PanelDock {
@@ -791,13 +794,18 @@ export default function (pi: ExtensionAPI) {
 		// nonCapturing: el panel flota sin quitar el teclado al editor. No se espera
 		// la promesa para no bloquear el comando; se cierra con /sidebar.
 		const dock = panelDock();
+		dock.sidebarInset = OVERLAY_WIDTH + OVERLAY_RIGHT;
 		/** Para recolocar la capa del panel en cada frame (raiseSidebarLayer). */
 		let raiseLayer: (() => void) | null = null;
 		let sidebarTui: object | undefined;
+		// La cabecera se dibuja antes de evaluar el overlay en cada frame.
+		const visibleAt = (columns: number) => columns >= 100 && !(sidebarTui && contextOverlays().has(sidebarTui));
+		dock.sidebarVisibleAt = visibleAt;
 		void ctx.ui.custom<void>(
 			(tui, theme, _kb, done) => {
 				sidebarTui = tui;
 				closeSidebar = () => {
+					delete dock.sidebarVisibleAt;
 					dock.sidebarVisible = false;
 					done();
 				};
@@ -856,14 +864,14 @@ export default function (pi: ExtensionAPI) {
 				overlayOptions: {
 					anchor: "top-right",
 					width: OVERLAY_WIDTH,
-					margin: { top: 1, right: 1 },
+					margin: { top: 1, right: OVERLAY_RIGHT },
 					visible: (w) => {
 						// pi-tui llama a visible() antes de ordenar los overlays: aquí se fija la capa.
 						raiseLayer?.();
-						const shown = w >= 100 && !(sidebarTui && contextOverlays().has(sidebarTui));
+						const shown = visibleAt(w);
 						if (dock.sidebarVisible !== shown) {
 							dock.sidebarVisible = shown;
-							requestRender?.(); // el TDD se recoloca en el siguiente frame
+							requestRender?.(); // la cabecera ajusta su ancho en el siguiente frame
 						}
 						return shown;
 					},
@@ -871,6 +879,7 @@ export default function (pi: ExtensionAPI) {
 				},
 			},
 		).finally(() => {
+			if (dock.sidebarVisibleAt === visibleAt) delete dock.sidebarVisibleAt;
 			dock.sidebarVisible = false;
 			if (autoRefreshTimer) {
 				clearInterval(autoRefreshTimer);

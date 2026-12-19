@@ -343,7 +343,7 @@ export function renderPublishPanel(
 		const ciHint = remote?.ci && remote.ci.state !== "none" ? ` · CI ${remote.ci.label}` : "";
 		const text = fitHeaderCandidate(
 			[
-				`${glyph} Publicación · ${fullContext} · ${progressText}${ciHint} · click para expandir · /publish expand`,
+				`${glyph} Publicación · ${fullContext} · ${progressText}${ciHint} · clic para expandir · /publish expand`,
 				`${glyph} Publicación · ${shortContext} · ${progressText}${ciHint} · /publish expand`,
 				`${glyph} Publicación · ${providerLabel} · ${progressText}${ciHint}`,
 				`${glyph} Publicación · ${progressText}`,
@@ -364,7 +364,7 @@ export function renderPublishPanel(
 	const joinParts = (...parts: string[]) => parts.filter(Boolean).join(" · ");
 	const headerText = fitHeaderCandidate(
 		[
-			joinParts(`Publicación · ${fullContext}`, bar, finished ? "click para colapsar · /publish collapse" : ""),
+			joinParts(`Publicación · ${fullContext}`, bar, finished ? "clic para colapsar · /publish collapse" : ""),
 			joinParts(`Publicación · ${shortContext}`, bar, finished ? "/publish collapse" : ""),
 			joinParts(`Publicación · ${providerLabel}`, bar),
 			joinParts("Publicación", bar),
@@ -380,17 +380,17 @@ export function renderPublishPanel(
 		},
 	];
 
+	const durations = steps.map(st => {
+		const ms = st.status === "running" && st.startedAt !== undefined ? now - st.startedAt : st.durationMs;
+		return ms === undefined ? "" : formatDurationMs(ms);
+	});
+	const durationWidth = Math.max(0, ...durations.map(value => value.length));
 	const nameColWidth = steps.reduce((max, s) => Math.max(max, stepDisplayName(s.id, provider).length), 8);
 
-	for (const st of steps) {
+	for (const [index, st] of steps.entries()) {
 		const vis = stepVisual(st.status, now, reduced);
 		const name = stepDisplayName(st.id, provider).padEnd(nameColWidth);
-		const dur =
-			st.status === "running" && st.startedAt !== undefined
-				? `  ${formatDurationMs(now - st.startedAt)}`
-				: st.durationMs !== undefined
-					? `  ${formatDurationMs(st.durationMs)}`
-					: "";
+		const dur = durationWidth ? `  ${durations[index].padStart(durationWidth)}` : "";
 		const detail = st.detail ? ` · ${st.detail}` : "";
 		out.push({
 			text: `  ${vis.glyph} ${name}${dur}${detail}`.trimEnd(),
@@ -407,7 +407,7 @@ export function renderPublishPanel(
 
 	if (remote?.degraded && remote.degradedReason) {
 		out.push({
-			text: `  ◇ ${remote.degradedReason} (modo local)`,
+			text: `  ◇ Modo local · ${remote.degradedReason}`,
 			tone: "warning",
 		});
 	}
@@ -430,8 +430,8 @@ function paintPublishRows(rows: RenderedPublishLine[], width: number, theme: any
 	const surface = sidebarSurface(theme);
 	const w = Math.max(1, width);
 	return rows.map((row) => {
-		const clipped = truncateToWidth(sanitizeTerminalText(row.text), w);
-		const colored = row.tone && typeof theme?.fg === "function" ? theme.fg(row.tone, clipped) : clipped;
+		const padded = truncateToWidth(sanitizeTerminalText(row.text), w, "…", true);
+		const colored = row.tone && typeof theme?.fg === "function" ? theme.fg(row.tone, padded) : padded;
 		return paintSurface(colored, theme, "toolPendingBg", surface?.taskBg);
 	});
 }
@@ -451,6 +451,7 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 	let mounted = false;
 	let disposed = false;
 	let sessionEpoch = 0;
+	let interaction = 0;
 	let remoteBusy = false;
 	let refreshQueued = false;
 	let requestWidgetRender: (() => void) | null = null;
@@ -506,7 +507,7 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 	 */
 	function reconcile() {
 		if (disposed) return;
-		if (mode === "hidden" || !tracker.hasActivity()) {
+		if (mode === "hidden" || (mode === "auto" && !tracker.hasActivity())) {
 			// Sin widget no hay temporizadores: los tres solo se arman con el panel montado.
 			if (mounted) unmount(piCtx);
 			return;
@@ -539,6 +540,13 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 		}
 	}
 
+	function pendingRows(): RenderedPublishLine[] {
+		const message = piCtx?.cwd ? "● Consultando estado remoto…" : "Sin directorio de trabajo";
+		const header: RenderedPublishLine = { text: "Publicación", tone: "accent", action: { kind: "toggle-collapse" } };
+		if (!tracker.isCollapsed()) return [header, { text: "  " + message, tone: "muted" }];
+		return [{ ...header, text: `Publicación · ${message} · /publish expand` }];
+	}
+
 	function mount() {
 		mounted = true;
 		piCtx?.ui?.setWidget?.(WIDGET, (tui: any, theme: any) => {
@@ -550,7 +558,7 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 						lastRendered = [];
 						return [];
 					}
-					lastRendered = renderPublishPanel(tracker, Date.now(), { width, reducedMotion: isReducedMotion() }) ?? [];
+					lastRendered = renderPublishPanel(tracker, Date.now(), { width, reducedMotion: isReducedMotion() }) ?? pendingRows();
 					return paintPublishRows(lastRendered, width, theme);
 				},
 				handleMouse(event: any) {
@@ -560,6 +568,7 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 					if (!action) return undefined;
 					if (event.type === "click" && action.kind === "toggle-collapse") {
 						mode = "pinned";
+						interaction++;
 						tracker.toggleCollapsed();
 						reconcile();
 						return { handled: true, render: false };
@@ -590,6 +599,7 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 			tracker.applyRemoteStatus(status);
 			reconcile();
 			applied = true;
+			return true;
 		} finally {
 			remoteBusy = false;
 			if (refreshQueued && !disposed) {
@@ -606,6 +616,8 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 	}
 
 	async function handlePublishCommand(args: any, ctx: any) {
+		const current = ++interaction;
+		const epoch = sessionEpoch;
 		piCtx = ctx;
 		const sub = String(args ?? "").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
 		const notify = (msg: string) => ctx?.ui?.notify?.(msg, "info");
@@ -620,20 +632,29 @@ export default function (pi: ExtensionAPI, options?: { autoCloseMs?: number }) {
 			tracker.setCollapsed(true);
 			reconcile();
 			notify("Panel de publicación colapsado");
-		} else if (sub === "expand") {
+		} else if (sub === "expand" || sub === "refresh" || sub === "status" || mode === "hidden") {
 			mode = "pinned";
-			tracker.setCollapsed(false);
-			reconcile(); // monta ya: la consulta remota puede tardar o coalescerse (C-001)
-			if (!tracker.getRemoteStatus()) await refreshRemote();
-			notify("Panel de publicación expandido");
-		} else if (sub === "refresh" || sub === "status") {
-			mode = "pinned";
-			await refreshRemote();
-			notify("Estado de publicación actualizado");
-		} else if (mode === "hidden") {
-			mode = "pinned";
-			await refreshRemote();
-			notify("Panel de publicación visible");
+			if (sub === "expand") tracker.setCollapsed(false);
+			reconcile();
+			const isCurrent = () => !disposed && epoch === sessionEpoch && current === interaction;
+			const finish = async () => {
+				const needsRefresh = sub !== "expand" || !tracker.getRemoteStatus();
+				if (needsRefresh && !(await refreshRemote())) return;
+				if (!isCurrent()) return;
+				if (sub === "expand") notify("Panel de publicación expandido");
+				else if (sub === "refresh" || sub === "status") notify("Estado de publicación actualizado");
+				else notify("Panel de publicación visible");
+			};
+			// La TUI espera al handler antes de despachar el siguiente comando.
+			if (ctx.mode !== "tui") return finish();
+			void finish().catch(() => {
+				if (!isCurrent()) return;
+				try {
+					ctx?.ui?.notify?.("No se pudo consultar el estado de publicación", "warning");
+				} catch {
+					// Sin await que lo recoja, un fallo aquí sería un rechazo sin capturar.
+				}
+			});
 		} else {
 			mode = "hidden";
 			reconcile();

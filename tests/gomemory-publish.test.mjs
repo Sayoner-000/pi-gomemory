@@ -1,20 +1,26 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
+
+// Para ejecutar contra el runtime instalado, indicar la ruta a pi-tui/dist/index.js.
+const realTui = process.env.PI_TUI_TEST_ENTRY;
 
 registerHooks({
 	resolve(specifier, context, nextResolve) {
 		if (specifier === "@earendil-works/pi-tui") {
+			if (realTui) return { shortCircuit: true, url: pathToFileURL(realTui).href };
 			return {
 				shortCircuit: true,
 				url:
 					"data:text/javascript," +
 					encodeURIComponent(`
-						export function truncateToWidth(s, w) {
+						export function truncateToWidth(s, w, ellipsis = "…", pad = false) {
 							const text = String(s);
 							const cells = Array.from(text);
 							if (!w || w <= 0) return "";
-							return cells.length <= w ? text : cells.slice(0, Math.max(0, w - 1)).join("") + "…";
+							if (cells.length > w) return cells.slice(0, w - 1).join("") + ellipsis;
+							return pad ? text + " ".repeat(w - cells.length) : text;
 						}
 					`),
 			};
@@ -25,6 +31,269 @@ registerHooks({
 
 const publishMod = await import("../extensions/gomemory-publish.ts");
 const { sidebarSurface } = await import("../extensions/lib/gomemory-render.ts");
+
+test("HCD-144: publicación sin movimiento conserva estado y acción sin depender del color", () => {
+	const tracker = publishMod.createPublishTracker();
+	tracker.recordCommandStart("push", "git push", 1000);
+	const options = { width: 60, reducedMotion: true };
+	const rows = publishMod.renderPublishPanel(tracker, 2500, options);
+	assert.deepEqual(rows.map(row => row.text), [
+		"Publicación · Git · ──────────  0/1 · 0 %",
+		"  ● Push      1.5s",
+	]);
+	assert.equal(rows[0].action.kind, "toggle-collapse");
+	tracker.recordCommandFinish("push", true, "rejected", 2600);
+	tracker.setCollapsed(true);
+	const compact = publishMod.renderPublishPanel(tracker, 2700, options);
+	assert.equal(compact.length, 1);
+	assert.match(compact[0].text, /^× Publicación/);
+	assert.equal(compact[0].tone, "error");
+});
+
+test("HCD-143: duraciones alineadas a la derecha sin desplazar el detalle", () => {
+	const tracker = publishMod.createPublishTracker();
+	tracker.recordCommandStart("a", "git commit -m prueba", 1000);
+	tracker.recordCommandFinish("a", false, "ok", 1800);
+	tracker.recordCommandStart("b", "git push", 2000);
+	const [, commit, push] = publishMod.renderPublishPanel(tracker, 67000, { width: 80 });
+	assert.match(commit.text, /0\.8s/);
+	assert.match(push.text, /1m 5s/);
+	assert.equal(commit.text.indexOf("0.8s") + 4, push.text.indexOf("1m 5s") + 5);
+});
+
+function manualPanel(t, theme = { fg: (_, s) => s }, branch = "rama-prueba") {
+	const commands = new Map();
+	const handlers = new Map();
+	let widget;
+	let gate;
+	const notices = [];
+	let reads = 0;
+	const ctx = {
+		cwd: "/tmp/repo",
+		ui: {
+			notify(message) { notices.push(message); },
+			setWidget(_key, factory) {
+				widget = factory?.({ requestRender() {} }, theme);
+			},
+		},
+	};
+	publishMod.default({
+		registerCommand(name, def) { commands.set(name, def); },
+		on(name, fn) { handlers.set(name, fn); },
+		async exec(cmd, args) {
+			if (args[0] === "rev-parse") {
+				reads++;
+				await gate;
+				return { code: 0, stdout: branch, stderr: "" };
+			}
+			if (cmd === "git") return { code: 0, stdout: "https://github.com/org/repo.git", stderr: "" };
+			return { code: 127, stdout: "", stderr: "command not found" };
+		},
+	});
+	t.after(() => handlers.get("session_shutdown")({}, ctx));
+	return {
+		notices,
+		click: () => widget.handleMouse({ button: "left", type: "click", y: 0 }),
+		event: name => handlers.get(name)({}, ctx),
+		run: (sub, name = "publish", mode = "rpc") => commands.get(name).handler(sub, { ...ctx, mode }),
+		rows: (width = 100) => widget?.render(width).join("\n") ?? "",
+		reads: () => reads,
+		pause() {
+			let resume;
+			gate = new Promise(resolve => { resume = resolve; });
+			return resume;
+		},
+	};
+}
+
+test("HCD-147: un notify que falla en la consulta en segundo plano no deja rechazos sin capturar", async t => {
+	const rejections = [];
+	const onRejection = reason => rejections.push(String(reason?.message ?? reason));
+	process.on("unhandledRejection", onRejection);
+	t.after(() => process.off("unhandledRejection", onRejection));
+	const commands = new Map();
+	const handlers = new Map();
+	const ctx = {
+		mode: "tui",
+		cwd: "/tmp/repo",
+		ui: {
+			notify(message) { throw new Error("notify " + message); },
+			setWidget() {},
+		},
+	};
+	publishMod.default({
+		registerCommand(name, def) { commands.set(name, def); },
+		on(name, fn) { handlers.set(name, fn); },
+		async exec() { return { code: 1, stdout: "", stderr: "" }; },
+	});
+	t.after(() => handlers.get("session_shutdown")({}, ctx));
+	await commands.get("publish").handler("status", ctx);
+	await new Promise(resolve => setTimeout(resolve, 20));
+	assert.deepEqual(rejections, []);
+});
+
+test("HCD-146 TUI: Pi puede despachar collapse sin esperar a gh", async t => {
+	const panel = manualPanel(t);
+	const resume = panel.pause();
+	let released = false;
+	const pending = panel.run("status", "release", "tui").then(() => { released = true; });
+	try {
+		await new Promise(resolve => setImmediate(resolve));
+		assert.ok(released, "Pi espera al handler antes de despachar otro comando");
+		await panel.run("collapse", "publish", "tui");
+		assert.equal(panel.rows().split("\n").length, 1);
+		assert.match(panel.rows(), /Consultando/);
+	} finally {
+		resume();
+		await pending;
+		await new Promise(resolve => setImmediate(resolve));
+	}
+	assert.match(panel.rows(), /rama-prueba/);
+	assert.deepEqual(panel.notices, ["Panel de publicación colapsado"]);
+});
+
+test("HCD-146: colapso y clic responden antes y después de obtener datos", async t => {
+	const panel = manualPanel(t);
+	const resume = panel.pause();
+	const pending = panel.run("status");
+	try {
+		assert.equal(panel.rows().split("\n").length, 2);
+		await panel.run("collapse", "release");
+		assert.equal(panel.rows().split("\n").length, 1);
+		assert.match(panel.rows(), /Consultando.*\/publish expand/);
+		assert.ok(panel.click()?.handled);
+		assert.equal(panel.rows().split("\n").length, 2);
+		assert.ok(panel.click()?.handled);
+	} finally {
+		resume();
+		await pending;
+	}
+	assert.equal(panel.rows().split("\n").length, 1);
+	assert.doesNotMatch(panel.rows(), /Consultando/);
+	assert.deepEqual(panel.notices, ["Panel de publicación colapsado"]);
+});
+
+test("HCD-146: una consulta en cola no anuncia un resultado anticipado", async t => {
+	const panel = manualPanel(t);
+	const resume = panel.pause();
+	const pending = panel.run("expand");
+	try {
+		await panel.run("status");
+		assert.deepEqual(panel.notices, []);
+	} finally {
+		resume();
+		await pending;
+	}
+	assert.ok(!panel.notices.includes("Panel de publicación expandido"));
+});
+
+for (const action of ["", "clear", "session_start", "session_shutdown"]) {
+	test(`HCD-146: no avisar tras ${action || "ocultar"} con consulta pendiente`, async t => {
+		const panel = manualPanel(t);
+		const resume = panel.pause();
+		const pending = panel.run("");
+		if (action.startsWith("session_")) await panel.event(action);
+		else await panel.run(action);
+		const before = [...panel.notices];
+		resume();
+		await pending;
+		assert.deepEqual(panel.notices, before);
+		assert.equal(panel.rows(), "");
+	});
+}
+
+test("HCD-146: pi-tui real cubre celdas Unicode incluso tras resets ANSI", { skip: !realTui }, async t => {
+	const { visibleWidth } = await import("@earendil-works/pi-tui");
+	const theme = {
+		getColorMode: () => "truecolor",
+		colors: { muted: { kind: "rgb", r: 145, g: 169, b: 197 } },
+		fg: (_, s) => "\x1b[36m" + s.replace(" ", "\x1b[0m \x1b[49m") + "\x1b[39m",
+	};
+	const bg = sidebarSurface(theme).taskBg;
+	const panel = manualPanel(t, theme, "rama-界-e\u0301");
+	await panel.run("status");
+	for (const action of ["expand", "collapse"]) {
+		await panel.run(action);
+		assert.match(panel.rows(120), /rama-界/);
+		for (const width of [24, 40, 80, 120]) {
+			for (const row of panel.rows(width).split("\n")) {
+				assert.ok(row.startsWith(bg) && row.endsWith("\x1b[49m"));
+				assert.equal(visibleWidth(row), width);
+				const body = row.slice(0, -5);
+				for (const reset of body.matchAll(/\x1b\[(?:0|49)m/g)) {
+					assert.ok(body.startsWith(bg, reset.index + reset[0].length));
+				}
+			}
+		}
+	}
+});
+
+test("HCD-145: el fondo cubre cada celda en carga, modo local y vista compacta", async t => {
+	const bg = "\x1b[44m";
+	const panel = manualPanel(t, { fg: (_, s) => s, getBgAnsi: () => bg });
+	const check = () => {
+		for (const width of [24, 80, 120, 40]) {
+			for (const line of panel.rows(width).split("\n")) {
+				assert.ok(line.startsWith(bg) && line.endsWith("\x1b[49m"));
+				const body = line.slice(bg.length, -5);
+				assert.ok(!body.includes("\x1b"), "el fondo no debe interrumpirse");
+				assert.equal(Array.from(body).length, width);
+			}
+		}
+	};
+	const resume = panel.pause();
+	const pending = panel.run("status");
+	try {
+		check();
+	} finally {
+		resume();
+		await pending;
+	}
+	check();
+	await panel.run("collapse");
+	check();
+});
+
+for (const alias of ["publish", "release"]) {
+	for (const sub of ["", "refresh", "status", "expand"]) {
+		test(`HCD-141 comandos: /${alias} ${sub} muestra carga en frío`, async t => {
+			const panel = manualPanel(t);
+			const resume = panel.pause();
+			const pending = panel.run(sub, alias);
+			try {
+				assert.match(panel.rows(), /● Consultando estado remoto…/);
+			} finally {
+				resume();
+				await pending;
+			}
+			assert.equal(panel.reads(), 1);
+			assert.match(panel.rows(), /◇ Modo local · gh no disponible/);
+			assert.doesNotMatch(panel.rows(), /Consultando/);
+		});
+	}
+}
+
+test("HCD-141: conserva datos al reabrir y respeta ocultación durante consultas concurrentes", async t => {
+	const panel = manualPanel(t);
+	await panel.run("status");
+	await panel.run("");
+	assert.equal(panel.rows(), "");
+	const resume = panel.pause();
+	const pending = panel.run("refresh");
+	try {
+		assert.match(panel.rows(), /rama-prueba/);
+		await panel.run("status");
+		assert.equal(panel.reads(), 2);
+		await panel.run("");
+		assert.equal(panel.rows(), "");
+	} finally {
+		resume();
+		await pending;
+	}
+	await new Promise(resolve => setImmediate(resolve));
+	assert.equal(panel.reads(), 3);
+	assert.equal(panel.rows(), "");
+});
 
 test("T1: classifyPublishCommand detecta commit, push, pr_mr, ci y release", () => {
 	const { classifyPublishCommand } = publishMod;
@@ -269,7 +538,7 @@ test("T3: renderPublishPanel soporta modo colapsado al terminar y muestra aviso 
 	assert.equal(collapsed.length, 1, "modo colapsado debe ocupar una sola línea");
 	assert.equal(collapsed[0].action?.kind, "toggle-collapse");
 	assert.match(collapsed[0].text, /2\/2/);
-	assert.match(collapsed[0].text, /click para expandir/i);
+	assert.match(collapsed[0].text, /clic para expandir/i);
 });
 
 test("T4: extensión Pi activa el panel automáticamente con git push, registra /publish y /release, colapsa y limpia en shutdown", async () => {

@@ -748,7 +748,11 @@ export default function (pi: ExtensionAPI) {
       let mcp: number | undefined;
       requestHeaderRender = () => (tui as any)?.requestRender?.();
       return {
-        render: (width: number) => {
+        render: (columns: number) => {
+          // Solo la cabecera deja una celda libre junto al overlay; el chat usa todo el ancho.
+          const dock = (globalThis as any)[Symbol.for("pi-gomemory.dock")];
+          const shown = dock?.sidebarVisibleAt?.(columns) ?? dock?.sidebarVisible;
+          const width = shown && dock.sidebarInset ? columns - dock.sidebarInset - 1 : columns;
           if (width < 1) return [];
           const extensions = loader?.getExtensions?.()?.extensions;
           const skills = loader?.getSkills?.()?.skills?.length;

@@ -21,6 +21,22 @@ import registerBanner, {
 
 const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
+test("HCD-144: tarjeta compacta en el espacio libre de 100 columnas", () => {
+	const details = { version: "v1", branch: "main", path: "~/repo", skills: 4, extensions: 2, mcp: 1 };
+	const card = renderHeaderDetails(62, true, details);
+	assert.deepEqual(card, [
+		"╭────────────────────────────────────────────────────────────╮",
+		"│                     HCD  pi-gomemory v1                    │",
+		"│               Harness Continual Development                │",
+		"├────────────────────────────────────────────────────────────┤",
+		"│ Rama Git:  main                                            │",
+		"│ Ruta:      ~/repo                                          │",
+		"├────────────────────────────────────────────────────────────┤",
+		"│ Skills: 4          Extensiones: 2     MCP: 1               │",
+		"╰────────────────────────────────────────────────────────────╯",
+	]);
+});
+
 test("los estados del plugin tienen su propia fila predeterminada en el pie", () => {
 	const config = JSON.parse(readFileSync(new URL("../config/pi-cc-extensions.json", import.meta.url), "utf8"));
 	assert.deepEqual(config.footerLine3Keys, ["gomemory-version", "gomemory-plan"]);
@@ -95,6 +111,42 @@ test("rama Git: nombre, HEAD separado y fuera de repositorio", async () => {
 		assert.ok(calls.every(([cmd, , dir]) => cmd === "git" && dir === cwd));
 		assert.equal(calls.length, answers.length);
 		assert.equal(branch, result);
+	}
+});
+
+test("HCD-142: arte y tarjeta se ajustan juntos al sidebar y recuperan su ancho", async t => {
+	const key = Symbol.for("pi-gomemory.dock");
+	const previous = globalThis[key];
+	t.after(() => {
+		if (previous === undefined) delete globalThis[key];
+		else globalThis[key] = previous;
+	});
+	const handlers = new Map();
+	let factory;
+	const ctx = { mode: "tui", cwd: "/fixture/project", ui: {
+		setHeader: f => { factory = f; }, setStatus() {},
+	} };
+	registerBanner({ on: (name, h) => handlers.set(name, h), exec: async () => ({ code: 1, stdout: "" }) });
+	await handlers.get("session_start")({}, ctx);
+	t.after(() => handlers.get("session_shutdown")({}, ctx));
+	const header = factory({}, {});
+	const dock = globalThis[key] = { sidebarVisible: false, sidebarInset: 37 };
+	// HCD-146: pi-tui dibuja primero la cabecera y después evalúa el overlay.
+	const full36 = header.render(36);
+	const beside = header.render(82);
+	dock.sidebarVisible = true;
+	dock.sidebarVisibleAt = width => width >= 100;
+	assert.deepEqual(header.render(36), full36);
+	dock.sidebarVisible = false;
+	assert.deepEqual(header.render(120), beside);
+	delete dock.sidebarVisibleAt;
+	for (const width of [100, 120, 140, 180, 100]) {
+		const full = header.render(width);
+		const expected = header.render(width - 38);
+		dock.sidebarVisible = true;
+		assert.deepEqual(header.render(width), expected);
+		dock.sidebarVisible = false;
+		assert.deepEqual(header.render(width), full);
 	}
 });
 
