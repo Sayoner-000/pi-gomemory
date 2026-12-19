@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.5.3] - 2026-12-19
+
+### Fixed
+- Panel de publicación: `/publish expand` muestra el panel en el acto, sin esperar a la consulta a `gh` o `glab`, y consulta el remoto si aún no hay estado real (HCD-140, C-001 y C-002 de la revisión ACR+ADM).
+
+### Changed
+- Panel de publicación: un paso solo se cierra con el `toolCallId` del evento de Pi; un id desconocido o vacío no cierra ninguno. Se retira el criterio de «exactamente un paso en vuelo» para eventos sin id (HCD-140).
+- `extensions/gomemory-publish.ts` pasa de 1309 a 709 líneas. El clasificador de comandos va a `extensions/lib/publish-classify.ts` y el cliente de `gh`/`glab` a `extensions/lib/publish-remote.ts`; el instalador copia ambos y los retira al desinstalar. El estado de vista es un único modo con una sola función de reconciliación (HCD-140).
+
 ## [v2.5.2] - 2026-12-18
 
 ### Fixed
