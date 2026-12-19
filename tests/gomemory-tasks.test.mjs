@@ -35,6 +35,23 @@ function makeUnit(tasks) {
 	};
 }
 
+test("HCD-144: actividad de tarea con reloj fijo y resumen en plural", () => {
+	const unit = makeUnit([{ id: "1", text: "Validar", status: "pending" }]);
+	const tracker = createTaskActivityTracker();
+	tracker.syncUnit(unit);
+	for (const id of ["a", "b"]) {
+		tracker.recordStart(id, "read", { path: "a.ts" }, unit, 1000);
+		tracker.recordFinish(id, false, "ok\n", 1020);
+	}
+	const rows = renderTasksTree(unit, tracker, 1100);
+	assert.deepEqual(rows.slice(2).map(row => row.text), [
+		"   ├─ ✓ Read a.ts 20ms",
+		"   ├─ ✓ Read a.ts 20ms",
+		"   └─ 2 llamadas · 2 líneas · clic para colapsar",
+	]);
+	assert.deepEqual(rows.at(-1).action, { kind: "toggle-task", taskId: "1" });
+});
+
 test("resolveActiveTaskId: no salta atrás a tareas stale/unverified mientras haya pending", () => {
 	const u = makeUnit([
 		{ id: "1", text: "Primera ya pasada y caducada", status: "stale" },
@@ -216,7 +233,9 @@ test("HCD-106 tasks contraste: tareas pendientes y pistas de scroll/resumen usan
 	tracker.recordFinish("c1", false, "ok\n", 1020);
 	const lines = renderTasksTree(u, tracker, 1050, false);
 	const pending2 = lines.find((l) => l.text.includes("2. Tarea 2"));
-	const summary = lines.find((l) => l.text.includes("click to collapse"));
+	const summary = lines.find((l) => l.text.includes("clic para colapsar"));
+	assert.match(summary?.text ?? "", /1 llamada · 1 línea/);
+	assert.equal(summary?.action?.kind, "toggle-task");
 	const scrollDown = lines.find((l) => l.text.includes("↓ 2 más"));
 	assert.equal(pending2?.tone, "muted", "tarea pendiente inactiva debe usar muted");
 	assert.equal(summary?.tone, "muted", "resumen de llamadas debe usar muted");

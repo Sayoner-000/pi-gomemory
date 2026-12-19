@@ -99,7 +99,7 @@ const unit = {
 const tracker = createTaskActivityTracker();
 tracker.syncUnit(unit);
 
-// 6 llamadas en la tarea 2 (en curso) -> deben mostrarse las últimas 5 + pie con "click to show more"
+// 6 llamadas en la tarea 2 (en curso) -> deben mostrarse las últimas 5 + pie con "clic para ver más"
 for (let i = 1; i <= 6; i++) {
 	tracker.recordStart("a" + i, "read", { path: "extensions/gomemory-tdd.ts", offset: i * 100, limit: 50 }, unit, 1000 + i * 20);
 	tracker.recordFinish("a" + i, false, "line1\nline2\nline3\n", 1000 + i * 20 + 9);
@@ -120,21 +120,21 @@ const lines = tree.map((l) => l.text);
 // Q1: tarea 1 (completada) colapsada en una línea con resumen de llamadas y líneas
 // Desde HCD-057 (Q5) la tarea verificada se pinta con el círculo lleno ●.
 const task1Row = lines.find((l) => l.includes("● 1. Tarea completada"));
-assert.ok(task1Row && task1Row.includes("1 call") && task1Row.includes("2 lines output"), "tarea completada debe resumirse colapsada: " + task1Row);
+assert.ok(task1Row && task1Row.includes("1 llamada") && task1Row.includes("2 líneas"), "tarea completada debe resumirse colapsada: " + task1Row);
 assert.ok(!lines.some((l) => l.includes("gomemory-tasks.ts (offset=1")), "tarea completada colapsada no debe mostrar ramas");
 
-// Q1: tarea 2 (en curso) expandida por defecto con 5 llamadas visibles + pie "click to show more"
+// Q1: tarea 2 (en curso) expandida por defecto con 5 llamadas visibles + pie "clic para ver más"
 const branchLines = lines.filter((l) => l.includes("├─ "));
 assert.equal(branchLines.length, 5, "debe mostrar tope de 5 llamadas visibles: " + JSON.stringify(branchLines));
 // Desde HCD-057 la llamada en curso lleva el spinner animado de /tdd en lugar de ⟳.
 assert.ok(branchLines.some((l) => /├─ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] Bash go test \.\/pkg\/installer 50ms/.test(l)), "llamada en curso debe mostrar spinner y duración en vivo: " + JSON.stringify(branchLines));
-assert.ok(lines.some((l) => l.includes("└─ 7 calls · 18 lines output · click to show more")), "debe mostrar pie resumen con click to show more: " + JSON.stringify(lines));
+assert.ok(lines.some((l) => l.includes("└─ 7 llamadas · 18 líneas · clic para ver más")), "debe mostrar pie resumen con clic para ver más: " + JSON.stringify(lines));
 
-// Al activar showMore en tarea 2 se muestran todas las llamadas (7) y cambia a "click to show less"
+// Al activar showMore en tarea 2 se muestran todas las llamadas (7) y cambia a "clic para ver menos"
 tracker.toggleShowMore("2");
 const expandedLines = renderTasks(unit, tracker, 2050);
 assert.equal(expandedLines.filter((l) => l.includes("├─ ")).length, 7);
-assert.ok(expandedLines.some((l) => l.includes("click to show less")));
+assert.ok(expandedLines.some((l) => l.includes("clic para ver menos")));
 
 // Al expandir la tarea 1 completada aparecen sus ramas
 tracker.expandTask("1");
@@ -205,22 +205,22 @@ for (let i = 1; i <= 6; i++) {
 }
 
 const initialLines = mountedComponent.render(120);
-const moreIdx = initialLines.findIndex((l) => l.includes("click to show more"));
-assert.ok(moreIdx >= 0, "debe renderizar línea click to show more: " + JSON.stringify(initialLines));
+const moreIdx = initialLines.findIndex((l) => l.includes("clic para ver más"));
+assert.ok(moreIdx >= 0, "debe renderizar línea clic para ver más: " + JSON.stringify(initialLines));
 assert.equal(initialLines.filter((l) => l.includes("├─ ")).length, 5);
 
-// Clic izquierdo sobre "click to show more" expande las 6 llamadas
+// Clic izquierdo sobre "clic para ver más" expande las 6 llamadas
 const clickRes = mountedComponent.handleMouse({ type: "click", button: "left", y: moreIdx, x: 5 });
-assert.equal(clickRes?.handled, true, "el clic sobre click to show more debe ser manejado");
+assert.equal(clickRes?.handled, true, "el clic sobre clic para ver más debe ser manejado");
 const expandedLines = mountedComponent.render(120);
 assert.equal(expandedLines.filter((l) => l.includes("├─ ")).length, 6, "tras clic debe mostrar las 6 llamadas");
-assert.ok(expandedLines.some((l) => l.includes("click to show less")));
+assert.ok(expandedLines.some((l) => l.includes("clic para ver menos")));
 
 // Subcomando /tasks collapse 2 colapsa la tarea 2
 await commands.tasks.handler("collapse 2", ctx);
 const collapsedLines = mountedComponent.render(120);
 assert.equal(collapsedLines.filter((l) => l.includes("├─ ")).length, 0, "collapse 2 debe ocultar las ramas");
-assert.ok(collapsedLines.some((l) => l.includes("click to expand")));
+assert.ok(collapsedLines.some((l) => l.includes("clic para expandir")));
 
 // Subcomando /tasks expand 2 vuelve a mostrar las ramas
 await commands.tasks.handler("expand 2", ctx);

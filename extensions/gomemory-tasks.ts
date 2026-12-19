@@ -194,8 +194,10 @@ function progressBar(done: number, total: number): string {
 	return `${"━".repeat(filled)}${"─".repeat(PROGRESS_CELLS - filled)}  ${done}/${total} · ${Math.round(ratio * 100)} %`;
 }
 
-function callsWord(n: number): string {
-	return n === 1 ? "call" : "calls";
+function activitySummary({ totalCalls, totalOutputLines }: TaskActivity): string {
+	const calls = totalCalls === 1 ? "1 llamada" : `${totalCalls} llamadas`;
+	const lines = totalOutputLines === 1 ? "1 línea" : `${totalOutputLines} líneas`;
+	return `${calls} · ${lines}`;
 }
 
 /** Renderiza la unidad HCD y el árbol de llamadas por tarea (Q1: tarea activa expandida, completadas colapsadas). */
@@ -235,7 +237,7 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 		const expanded = tracker.isTaskExpanded(t.id, activeTaskId);
 		if (!expanded) {
 			out.push({
-				text: `  ${glyph} ${t.id}. ${short(t.text)}${workTag} · ${activity.totalCalls} ${callsWord(activity.totalCalls)} · ${activity.totalOutputLines} lines output · click to expand`,
+				text: `  ${glyph} ${t.id}. ${short(t.text)}${workTag} · ${activitySummary(activity)} · clic para expandir`,
 				tone,
 				action: { kind: "toggle-task", taskId: t.id },
 			});
@@ -260,14 +262,14 @@ export function renderTasksTree(u: Unit, tracker?: TaskActivityTracker, now = Da
 		}
 
 		// El pie es el último hijo del árbol: cierra con └─.
-		const summary = `   └─ ${activity.totalCalls} ${callsWord(activity.totalCalls)} · ${activity.totalOutputLines} lines output`;
+		const summary = `   └─ ${activitySummary(activity)}`;
 		const hasHidden = activity.totalCalls > visibleCalls.length;
 		if (!showAll && hasHidden) {
-			out.push({ text: `${summary} · click to show more`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
+			out.push({ text: `${summary} · clic para ver más`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
 		} else if (showAll && activity.calls.length > DEFAULT_VISIBLE_CALLS) {
-			out.push({ text: `${summary} · click to show less`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
+			out.push({ text: `${summary} · clic para ver menos`, tone: "muted", action: { kind: "toggle-more", taskId: t.id } });
 		} else {
-			out.push({ text: `${summary} · click to collapse`, tone: "muted", action: { kind: "toggle-task", taskId: t.id } });
+			out.push({ text: `${summary} · clic para colapsar`, tone: "muted", action: { kind: "toggle-task", taskId: t.id } });
 		}
 	}
 

@@ -544,17 +544,17 @@ export function renderFooterLine2(
 	}
 
 	const compactPath = [data.cwdLabel, data.gitBranch].filter(Boolean).join(" · ");
-	const pathChip = (max: number) => theme.fg("muted", truncateToWidth(compactPath, max, "…"));
+	const pathChip = (right: string) => {
+		const available = width - (right ? visibleWidth(right) + 2 : 0);
+		return available < 1 ? "" : theme.fg("muted", truncateToWidth(compactPath, available, "…"));
+	};
 	const update = data.updatesAvailable ? styled(theme, updateText, "warning", true) : "";
 	const planAndUpdate = [plan, update].filter(Boolean).join(dot);
 	return fitFooter(width, [
 		[left, rightParts.join(dot)],
-		[pathChip(27), planAndUpdate],
-		[pathChip(12), planAndUpdate],
-		["", planAndUpdate],
-		[pathChip(27), plan || update],
-		[pathChip(12), plan || update],
-		["", plan || update],
+		[left, planAndUpdate],
+		[pathChip(planAndUpdate), planAndUpdate],
+		[pathChip(plan || update), plan || update],
 	], planLabel || compactPath);
 }
 

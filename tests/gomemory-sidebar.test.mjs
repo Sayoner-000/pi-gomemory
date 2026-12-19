@@ -143,7 +143,7 @@ test('raiseSidebarLayer con el compositeOverlays real de pi-tui', async (t) => {
 	assert.equal(top(), 'MMMM', 'la ventana modal se pinta encima del sidebar');
 });
 
-test('Sidebar flota como overlay v1.41.0: abierto por defecto, no reserva columna ni toca el layout', async () => {
+test('Sidebar flota como overlay v1.41.0: abierto por defecto, no reserva columna ni toca el layout', async t => {
 	const handlers = {};
 	const commands = {};
 	const fakePi = {
@@ -166,6 +166,7 @@ test('Sidebar flota como overlay v1.41.0: abierto por defecto, no reserva column
 		},
 	};
 	sidebar.default(fakePi);
+	t.after(() => handlers.session_shutdown?.({}, ctx));
 	await handlers.session_start({}, ctx);
 	await new Promise((r) => setTimeout(r, 10));
 	assert.ok(overlay, 'session_start debe abrir el sidebar por defecto');
@@ -177,7 +178,14 @@ test('Sidebar flota como overlay v1.41.0: abierto por defecto, no reserva column
 	assert.deepEqual(o.margin, { top: 1, right: 1 });
 	assert.equal(o.nonCapturing, true);
 	assert.equal(o.visible(160, 30), true, 'flota sobre el chat en terminales anchas');
+	const dock = globalThis[Symbol.for('pi-gomemory.dock')];
+	const inset = dock.sidebarInset;
+	// HCD-146: la consulta de la cabecera no debe cambiar el estado del overlay.
+	assert.equal(dock.sidebarVisibleAt?.(99), false);
+	assert.equal(dock.sidebarVisibleAt?.(100), true);
+	assert.equal(dock.sidebarVisible, true);
 	assert.equal(o.visible(90, 30), false, 'por debajo de 100 columnas se oculta');
+	assert.equal(dock.sidebarVisible, false);
 	const rows = overlay.component.render(36);
 	assert.ok(strip(rows[0]).startsWith('╭'), `marco v1.41.0: ${JSON.stringify(strip(rows[0]))}`);
 	assert.ok(rows.some((l) => strip(l).includes('MCP')));
@@ -193,7 +201,8 @@ test('Sidebar flota como overlay v1.41.0: abierto por defecto, no reserva column
 	await new Promise((r) => setTimeout(r, 10));
 	assert.equal(tui.layoutRoot, original);
 	await new Promise((r) => setTimeout(r, 10));
-	await handlers.session_shutdown?.({}, ctx);
+	assert.equal(dock.sidebarVisibleAt, undefined);
+	assert.equal(inset, o.width + o.margin.right);
 });
 
 test('Sidebar enmarcado estilo v1.41.0: marco border, ▼ success, cifras accent, bloques y sin truncar', () => {

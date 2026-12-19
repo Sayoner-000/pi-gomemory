@@ -41,6 +41,16 @@ const mockTheme = {
  style: (text, opts = {}) => `\x1b[${opts.bold ? '1;' : ''}${ROLE_SGR[opts.fg || 'text'] ?? '37'}m${text}\x1b[0m`,
 };
 
+test('HCD-144: pie recupera la rama completa al ampliar y conserva el plan', () => {
+ const data = { cwdLabel: 'pi-gomemory', gitBranch: 'fix/publish-immediate', planStatus: 'plan off · Alt+Ctrl+P', version: 'gomemory v2.74.3' };
+ const frame = width => stripAnsi(statusMod.renderFooterLine2(data, width, mockTheme, { mode: 'unicode' }));
+ const compact = frame(32);
+ assert.match(compact, /…  plan off$/);
+ assert.equal(frame(44), 'pi-gomemory · fix/publish-immedia…  plan off');
+ assert.equal(frame(45), 'pi-gomemory · fix/publish-immediate  plan off');
+ assert.equal(frame(32), compact);
+});
+
 test('tokens: aviso de presupuesto', async () => {
  const commands = new Map();
  registerStatus({ on() {}, registerCommand: (name, options) => commands.set(name, options.handler) });
@@ -266,6 +276,15 @@ test('HCD-097 linea 2: dir, rama con [=!?](+N −M), MCP, version, PLAN ON con A
   planStatus: planOnAnsi,
  }, 40, mockTheme, { mode: 'unicode', brand: '◆', branch: '', folder: '', hcd: '◆' });
  assert.ok(Array.from(stripAnsi(narrow)).length <= 40);
+});
+
+test('HCD-143: pie intermedio conserva rama completa y MCP antes que la versión', () => {
+ const data = { cwdLabel: 'pi-gomemory', gitBranch: 'fix/publish-immediate', mcpCount: 3,
+  version: 'gomemory v2.74.3', planStatus: 'plan off · Alt+Ctrl+P' };
+ const row = stripAnsi(statusMod.renderFooterLine2(data, 60, mockTheme, { mode: 'unicode' }));
+ assert.match(row, /pi-gomemory · fix\/publish-immediate │ MCP 3/);
+ assert.match(row, /plan off/);
+ assert.ok(row.length <= 60);
 });
 
 test('HCD-111 ancho del pie conserva HCD y PLAN sin cortar capsulas', () => {
