@@ -32,6 +32,90 @@ registerHooks({
 const publishMod = await import("../extensions/gomemory-publish.ts");
 const { sidebarSurface } = await import("../extensions/lib/gomemory-render.ts");
 
+test("HCD-148 clasificador: ignora consultas de solo lectura de release y git tag, mantiene mutaciones", () => {
+	const { classifyPublishCommand } = publishMod;
+	for (const readonlyCmd of [
+		"gh release view v2.5.4",
+		"gh release view",
+		"gh release view v2.5.4 --json tagName",
+		"gh release view v2.5.4 || true",
+		"glab release view v2.5.4",
+		"git tag",
+		"git -C /tmp/repo tag",
+		"git tag -l",
+		"git tag -l 'v*'",
+		"git tag --list",
+		"git tag --list 'v2.*'",
+		"git tag --list v2.5.4 | grep -q v2.5.4",
+		"git tag --sort=-v:refname",
+		"git tag --points-at HEAD",
+		"git tag --contains HEAD",
+		"git tag --no-contains HEAD",
+		"git tag --merged main",
+		"git tag --no-merged main",
+		"git tag -n",
+		"git tag -n5",
+		"git tag -v v2.5.4",
+		"git tag --verify v2.5.4",
+		"git tag --format='%(refname:short)'",
+		"git tag --column",
+	]) {
+		assert.equal(classifyPublishCommand(readonlyCmd), null, `no debe clasificar como release: ${readonlyCmd}`);
+	}
+
+	for (const [mutatingCmd, expectedLabel] of [
+		["git tag v2.5.5", "git tag"],
+		["git tag -a v2.5.5 -m 'Release v2.5.5'", "git tag"],
+		["git tag -s v2.5.5 -m 'Signed'", "git tag"],
+		["git tag -d v2.5.5", "git tag"],
+		["git tag --delete v2.5.5", "git tag"],
+		["git -C /tmp/repo tag -a v2.5.5 -m 'ok'", "git tag"],
+		["gh release create v2.5.5 --generate-notes", "gh release create"],
+		["gh release upload v2.5.5 dist.tar.gz", "gh release upload"],
+		["gh release edit v2.5.5 --latest", "gh release edit"],
+		["gh release delete v2.5.5 --yes", "gh release delete"],
+		["glab release create v2.5.5", "glab release create"],
+		["glab release upload v2.5.5 dist.tar.gz", "glab release upload"],
+		["glab release delete v2.5.5", "glab release delete"],
+	]) {
+		assert.deepEqual(classifyPublishCommand(mutatingCmd)?.step, "release", `debe clasificar como release: ${mutatingCmd}`);
+		assert.equal(classifyPublishCommand(mutatingCmd)?.label, expectedLabel);
+	}
+});
+
+test("HCD-148 resumen: muestra el error real antes de 'Command exited with code N'", () => {
+	const { createPublishTracker } = publishMod;
+	const tracker = createPublishTracker();
+
+	tracker.recordCommandStart("r1", "gh release create v2.5.5", 1000);
+	tracker.recordCommandFinish(
+		"r1",
+		true,
+		{ content: [{ type: "text", text: "GraphQL: Tag name already exists\n\nCommand exited with code 1" }] },
+		2000,
+	);
+	assert.equal(tracker.getSteps()[0].detail, "GraphQL: Tag name already exists");
+
+	tracker.recordCommandStart("r2", "git tag -a v2.5.5 -m ok", 3000);
+	tracker.recordCommandFinish(
+		"r2",
+		true,
+		{ content: [{ type: "text", text: "fatal: tag 'v2.5.5' already exists\nProcess exited with code 128" }] },
+		3500,
+	);
+	assert.equal(tracker.getSteps()[0].detail, "fatal: tag 'v2.5.5' already exists");
+
+	// Si solo viene el pie genérico, se conserva como fallback.
+	tracker.recordCommandStart("r3", "gh release create v2.5.6", 4000);
+	tracker.recordCommandFinish(
+		"r3",
+		true,
+		{ content: [{ type: "text", text: "Command exited with code 1" }] },
+		4500,
+	);
+	assert.equal(tracker.getSteps()[0].detail, "Command exited with code 1");
+});
+
 test("HCD-144: publicación sin movimiento conserva estado y acción sin depender del color", () => {
 	const tracker = publishMod.createPublishTracker();
 	tracker.recordCommandStart("push", "git push", 1000);

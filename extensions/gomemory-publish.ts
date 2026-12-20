@@ -102,6 +102,8 @@ function extractTextFromResult(outputOrResult: any): string {
 	return "";
 }
 
+const EXIT_CODE_LINE_RE = /^(?:command|process)\s+exited\s+with\s+code\s+\d+\.?$/i;
+
 function summarizeOutput(step: PublishStepId, isError: boolean, outputOrResult: any): string {
 	const raw = extractTextFromResult(outputOrResult).trim();
 	if (!raw) return "";
@@ -122,7 +124,8 @@ function summarizeOutput(step: PublishStepId, isError: boolean, outputOrResult: 
 			if (pushLine) return truncateToWidth(pushLine, 64);
 		}
 	}
-	const last = lines[lines.length - 1];
+	const meaningful = isError ? lines.filter((l) => !EXIT_CODE_LINE_RE.test(l)) : lines;
+	const last = meaningful[meaningful.length - 1] ?? lines[lines.length - 1];
 	return truncateToWidth(last, 64);
 }
 
