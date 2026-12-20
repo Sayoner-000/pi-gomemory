@@ -6,11 +6,17 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.6.0] - 2026-12-20
+
 ### Added
 - Skill embebida `hcd-fusion`: el paso `/hcd-fusion` de gomemory v2.75.0 (HCD-120), una revisión de mantenibilidad antes de `verify --stale`. Pi la instala como copia gestionada con marca y ya no depende del enlace a la carpeta de OpenCode (HCD-149).
 
 ### Changed
 - Skills HCD embebidas sincronizadas byte a byte con gomemory `v2.75.0` (antes `v2.73.0`). Incluyen los enlaces a `/hcd-fusion` y la sección «## Fusión» del cierre; `skills/provenance.json` registra el tag nuevo (HCD-149).
+
+### Fixed
+- Panel de publicación (`/publish`, `/release`): ignora consultas de solo lectura de release (`gh release view`, `glab release view`) y de `git tag` (`--list`, `-l`, `--sort`, `--points-at`, `--contains`, `--no-contains`, `--merged`, `--no-merged`, `-n`, `-v`, `--verify`, y `git <flags> tag` sin argumentos), evitando falsos errores `× Release` y permitiendo el autocierre normal (HCD-148).
+- Panel de publicación: al fallar un comando de shell, omite el pie genérico `Command/Process exited with code N` cuando existe un mensaje previo y muestra la causa real del error (HCD-148).
 
 ## [v2.5.4] - 2026-12-19
 
