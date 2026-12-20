@@ -181,8 +181,9 @@ func TestInstallAllUsesEmbeddedAssetsAndLeavesCwdClean(t *testing.T) {
 			count++
 		}
 	}
-	if count != 21 {
-		t.Errorf("skills embebidas instaladas = %d, se esperan 21", count)
+	// 22 desde HCD-149: se suma hcd-fusion (gomemory v2.75.0).
+	if count != 22 {
+		t.Errorf("skills embebidas instaladas = %d, se esperan 22", count)
 	}
 }
 

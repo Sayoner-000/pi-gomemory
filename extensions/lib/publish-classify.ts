@@ -87,14 +87,18 @@ function classifySingleSegment(rawSegment: string): ClassifiedPublishCommand | n
 	if (!seg) return null;
 
 	// Git: permite flags globales como `git -C repo commit` antes del subcomando.
-	const gitMatch = seg.match(/^git(?:\s+(?:-[Cc]\s+\S+|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)|-c\s+\S+))*\s+([a-z-]+)(?:\s|$)/);
+	const gitMatch = seg.match(/^git(?:\s+(?:-[Cc]\s+\S+|--git-dir(?:=\S+|\s+\S+)|--work-tree(?:=\S+|\s+\S+)|-c\s+\S+))*\s+([a-z-]+)(?:\s+(.*))?$/);
 	if (gitMatch) {
 		const sub = gitMatch[1];
+		const rest = (gitMatch[2] ?? "").trim();
 		if (sub === "commit") return { step: "commit", providerHint: null, label: "git commit" };
 		if (sub === "push") return { step: "push", providerHint: null, label: "git push" };
 		if (sub === "tag") {
-			// Solo cuenta como paso de release si crea/borra un tag, no un simple listado `git tag -l`.
-			if (/\s-(?:l|--list)\b/.test(seg) || /^git\s+tag\s*$/.test(seg)) return null;
+			// Solo cuenta como paso de release si crea/borra un tag, no consultas de solo lectura.
+			if (!rest) return null;
+			const isExplicitMutation = /(?:^|\s)(?:-[asud]\b|--(?:annotate|sign|local-user|delete)\b)/.test(rest);
+			const isReadOnlyTag = /(?:^|\s)(?:-[lv]\b|-n\d*\b|--(?:list|verify|sort|points-at|contains|no-contains|merged|no-merged|format|column)(?:=|\s|$))/.test(rest);
+			if (!isExplicitMutation && isReadOnlyTag) return null;
 			return { step: "release", providerHint: null, label: "git tag" };
 		}
 		return null;
@@ -116,7 +120,7 @@ function classifySingleSegment(rawSegment: string): ClassifiedPublishCommand | n
 			}
 		}
 		if (group === "release") {
-			if (["create", "upload", "edit", "view", "delete"].includes(action)) {
+			if (["create", "upload", "edit", "delete"].includes(action)) {
 				return { step: "release", providerHint: "github", label: `gh release ${action}` };
 			}
 		}
@@ -138,7 +142,7 @@ function classifySingleSegment(rawSegment: string): ClassifiedPublishCommand | n
 			}
 		}
 		if (group === "release") {
-			if (["create", "upload", "view", "delete"].includes(action)) {
+			if (["create", "upload", "delete"].includes(action)) {
 				return { step: "release", providerHint: "gitlab", label: `glab release ${action}` };
 			}
 		}

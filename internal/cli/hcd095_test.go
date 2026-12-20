@@ -109,8 +109,11 @@ func TestHCD095EmbeddedProvenance(t *testing.T) {
 	if len(meta.Skills) != count {
 		t.Fatal("manifest inventory differs")
 	}
-	if meta.Tag != "v2.73.0" {
-		t.Fatalf("provenance tag = %q, want v2.73.0", meta.Tag)
+	if meta.Tag != "v2.75.0" {
+		t.Fatalf("provenance tag = %q, want v2.75.0", meta.Tag)
+	}
+	if _, ok := meta.Skills["hcd-fusion"]; !ok {
+		t.Fatal("hcd-fusion missing from embedded skills (gomemory v2.75.0, HCD-120)")
 	}
 	synthesized := map[string]bool{
 		"atomic-decomposition": true,
@@ -139,9 +142,11 @@ func TestHCD095EmbeddedProvenance(t *testing.T) {
 		}
 	}
 	for skillPath, markers := range map[string][]string{
-		"skills/hcd/SKILL.md":                  {"hcd_git_flow=off", "--from-plan"},
+		"skills/hcd/SKILL.md":                  {"hcd_git_flow=off", "--from-plan", "/hcd-fusion"},
 		"skills/hcd-approve/SKILL.md":          {"--recheck", "splash_recheck_only"},
-		"skills/hcd-close/SKILL.md":            {"hcd_git_flow=off", "gitlab-release"},
+		"skills/hcd-close/SKILL.md":            {"hcd_git_flow=off", "gitlab-release", "## Fusión"},
+		"skills/hcd-verify/SKILL.md":           {"/hcd-fusion"},
+		"skills/hcd-fusion/SKILL.md":           {"mem hcd impact --cycles --json", "## Fusión", "HCD-QUALITY"},
 		"skills/atomic-decomposition/SKILL.md": {"--from-plan"},
 	} {
 		raw, err := fs.ReadFile(EmbeddedAssets, skillPath)
@@ -150,7 +155,7 @@ func TestHCD095EmbeddedProvenance(t *testing.T) {
 		}
 		for _, want := range markers {
 			if !strings.Contains(string(raw), want) {
-				t.Fatalf("%s missing v2.73.0 marker %q", skillPath, want)
+				t.Fatalf("%s missing v2.75.0 marker %q", skillPath, want)
 			}
 		}
 	}
