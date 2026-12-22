@@ -1714,6 +1714,11 @@ export default function (pi: ExtensionAPI) {
 				if (results.some((s) => s.name === "pi" && (s.action === "updated" || s.action === "installed"))) {
 					ctx.ui.notify("Reinicia Pi para usar la versión nueva de pi.", "warning");
 				}
+				// HCD-150: un mem nuevo puede traer skills nuevas; /update es explícito y
+				// skills-sync es local, así que no depende de PI_GOMEMORY_NO_UPDATE_CHECK.
+				if (results.some((s) => s.name === "mem" && (s.action === "updated" || s.action === "installed"))) {
+					await syncSkills(ctx);
+				}
 			}
 			// HCD-131 / HCD-136: actualizar de inmediato el aviso del pie tras aplicar.
 			if (!updateCheckDisabled()) {

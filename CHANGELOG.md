@@ -6,6 +6,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `/update`: si `sync` actualiza o instala `mem`, Pi sincroniza en el acto las skills de `~/.pi-gomemory/skills` (`skills-sync --check` y, si hay deriva, `skills-sync`). Respeta las copias editadas y avisa de `/reload`, sin esperar a la siguiente sesión (HCD-150).
+
 ## [v2.6.0] - 2026-12-20
 
 ### Added
