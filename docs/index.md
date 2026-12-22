@@ -19,6 +19,9 @@ Referencia de comandos de la CLI, límites de Anthropic y OpenAI Codex y atajos 
 [Antigravity: HTTP 429 y mitigación temporal](antigravity.md)
 Histórico: la integración con Antigravity se retiró en HCD-085.
 
+[Notas de v2.6.1](releases/v2.6.1.md)
+`/update` sincroniza en el acto las skills de Pi cuando actualiza o instala `mem` (HCD-150).
+
 [Notas de v2.6.0](releases/v2.6.0.md)
 Embebe `/hcd-fusion`, sincroniza las skills HCD con `gomemory v2.75.0` y corrige los falsos errores de `Release` y el detalle de error en `/publish` (HCD-148, HCD-149).
 
