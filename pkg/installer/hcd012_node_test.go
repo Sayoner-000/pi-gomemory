@@ -78,6 +78,8 @@ func runNodeExt(t *testing.T, files []string, script string) string {
 		writeFile(t, filepath.Join(dir, "gomemory-glyphs.ts"), readAsset(t, "extensions/gomemory-glyphs.ts"))
 	}
 	writeFile(t, filepath.Join(dir, "lib", "gomemory-ui-prefs.ts"), readAsset(t, "extensions/lib/gomemory-ui-prefs.ts"))
+	// HCD-151: status, tasks y context importan la subetapa de fusión.
+	writeFile(t, filepath.Join(dir, "lib", "hcd-fusion.ts"), readAsset(t, "extensions/lib/hcd-fusion.ts"))
 	writeFile(t, filepath.Join(dir, "test.mjs"), script)
 	cmd := exec.Command(node, "test.mjs")
 	cmd.Dir = dir

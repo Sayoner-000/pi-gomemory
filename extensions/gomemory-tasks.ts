@@ -10,6 +10,7 @@
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { paintSurface, sidebarSurface } from "./lib/gomemory-render.ts";
+import { FUSION_RULE, isFusionStep } from "./lib/hcd-fusion.ts";
 
 type TaskGlyphs = { mode: "nerd" | "unicode"; hcd: string };
 let activeTaskGlyphs: TaskGlyphs = { mode: "unicode", hcd: "◆" };
@@ -39,6 +40,8 @@ export interface SharedHcdUnit {
 	unitId: string;
 	stage: string;
 	lane?: string;
+	/** `next_action.skill` del motor (HCD-151). */
+	next?: string;
 }
 export interface SharedHcdState {
 	unit: SharedHcdUnit | null;
@@ -56,7 +59,7 @@ function sharedHcdState(): SharedHcdState {
 				return () => listeners.delete(listener);
 			},
 			set(next) {
-				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane) return;
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane && state.unit?.next === next?.next) return;
 				state.unit = next ? { ...next } : null;
 				for (const l of listeners) {
 					try {
@@ -870,6 +873,8 @@ export default function (pi: ExtensionAPI) {
 	let disposed = false;
 	let sessionEpoch = 0;
 	let agentBusy = false;
+	/** Unidades a las que ya se entregó la regla ACR/ADM de la fusión en esta sesión (HCD-151). */
+	const fusionAnnounced = new Set<string>();
 
 	/**
 	 * Latido HCD: una sola consulta para el pie y el panel de tareas, incluso
@@ -1015,6 +1020,7 @@ export default function (pi: ExtensionAPI) {
 					if (parsed?.ok && parsed.unit_id && parsed.state === "active") {
 						activeHcd = {
 							unitId: String(parsed.unit_id), stage: String(parsed.stage ?? ""), lane: String(parsed.lane ?? ""),
+							...(typeof parsed.next_action?.skill === "string" ? { next: parsed.next_action.skill } : {}),
 						};
 						if (Array.isArray(parsed.tasks) && parsed.tasks.length > 0) nextUnit = parsed;
 					}
@@ -1024,6 +1030,7 @@ export default function (pi: ExtensionAPI) {
 			}
 			if (disposed || epoch !== sessionEpoch) return;
 			sharedHcdState().set(activeHcd);
+			announceFusion(activeHcd);
 			currentUnit = visible ? nextUnit : null;
 			if (visible) tracker.syncUnit(currentUnit);
 			syncWidget(ctx);
@@ -1108,9 +1115,25 @@ export default function (pi: ExtensionAPI) {
 		});
 	}
 
+	/**
+	 * Al entrar en la fusión, entrega una vez por unidad la regla ACR/ADM como aviso
+	 * `steer`: si el agente está en marcha la recibe antes de su siguiente llamada; si
+	 * está parado queda en el contexto del próximo turno sin iniciar ninguno.
+	 */
+	function announceFusion(unit: SharedHcdUnit | null) {
+		if (!unit || !isFusionStep(unit) || fusionAnnounced.has(unit.unitId)) return;
+		fusionAnnounced.add(unit.unitId);
+		try {
+			pi.sendMessage?.({ customType: "gomemory-fusion", content: FUSION_RULE, display: false }, { deliverAs: "steer" });
+		} catch {
+			// sin sesión activa: la regla sigue llegando por el protocolo del siguiente turno
+		}
+	}
+
 	pi.on("session_start", async (_event: any, ctx: any) => {
 		disposed = false;
 		sessionEpoch++;
+		fusionAnnounced.clear();
 		await refresh(ctx);
 	});
 

@@ -26,6 +26,7 @@ var tuiResources = []struct{ source, destination string }{
 	{"extensions/lib/gomemory-ui-prefs.ts", "lib/gomemory-ui-prefs.ts"}, // preferencias compartidas (HCD-128)
 	{"extensions/lib/publish-classify.ts", "lib/publish-classify.ts"},   // clasificador del panel de publicación (HCD-140)
 	{"extensions/lib/publish-remote.ts", "lib/publish-remote.ts"},       // estado gh/glab del panel de publicación (HCD-140)
+	{"extensions/lib/hcd-fusion.ts", "lib/hcd-fusion.ts"},               // subetapa de fusión y regla ACR/ADM (HCD-151)
 	{"extensions/gomemory-diff.ts", "gomemory-diff.ts"},                 // diffs estilo Claude Code en Go (HCD-098)
 	{"extensions/gomemory-mermaid.ts", "gomemory-mermaid.ts"},           // dialectos Mermaid (HCD-098)
 	{"extensions/gomemory-suggest.ts", "gomemory-suggest.ts"},           // sugerencia del siguiente comando (HCD-057)

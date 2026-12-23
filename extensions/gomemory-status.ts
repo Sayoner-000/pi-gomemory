@@ -14,6 +14,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { paintActiveCapsule, paintFooterCapsule, themeFingerprint } from "./lib/gomemory-render.ts";
 import { resolveGlyphs } from "./gomemory-glyphs.ts";
+import { createFusionTicker, FUSION_FRAME_MS, FUSION_GLYPH, fusionLabel, isFusionStep } from "./lib/hcd-fusion.ts";
 
 export type StatusGlyphs = { mode: "nerd" | "unicode"; brand: string; branch: string; folder?: string; hcd?: string; powerlineLeft?: string; powerlineRight?: string };
 // HCD-135: importación estática. Con import() dinámico, status y banner pedían los glifos a la
@@ -37,6 +38,8 @@ export interface FooterHcdInfo {
 	unitId: string;
 	stage: string;
 	lane?: string;
+	/** `next_action.skill` del motor; `hcd-fusion` marca la subetapa de fusión (HCD-151). */
+	next?: string;
 }
 
 export const HCD_STATE_KEY = Symbol.for("pi-gomemory.hcd");
@@ -59,7 +62,7 @@ export function hcdState(): SharedHcdState {
 				return () => listeners.delete(listener);
 			},
 			set(next) {
-				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane) return;
+				if (state.unit?.unitId === next?.unitId && state.unit?.stage === next?.stage && state.unit?.lane === next?.lane && state.unit?.next === next?.next) return;
 				state.unit = next ? { ...next } : null;
 				for (const l of listeners) {
 					try {
@@ -166,18 +169,25 @@ const HCD_STAGES = {
 type HcdStage = keyof typeof HCD_STAGES;
 const FAST_STAGES: HcdStage[] = ["define", "tasks", "implement", "verify", "close"];
 const FULL_STAGES: HcdStage[] = ["define", "clarify", "approve", "slice", "tasks", "implement", "verify", "close"];
+/** Subetapa de fusión (HCD-151): el motor no la informa como etapa; se deduce de next_action. */
+type RouteStep = HcdStage | "fusion";
 
-export function renderHcdRoute(unit: FooterHcdInfo | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs): string {
+export function renderHcdRoute(unit: FooterHcdInfo | null, width: number, theme: FooterTheme, glyphs: StatusGlyphs, now = Date.now()): string {
 	if (!unit || width <= 0 || !Object.hasOwn(HCD_STAGES, unit.stage)) return "";
-	const stage = unit.stage as HcdStage;
-	const lane = unit.lane === "full" ? FULL_STAGES : unit.lane === "fast"
+	const fusing = isFusionStep(unit);
+	const stage: RouteStep = fusing ? "fusion" : unit.stage as HcdStage;
+	const base = unit.lane === "full" ? FULL_STAGES : unit.lane === "fast"
 		? (stage === "clarify" ? ["define", "clarify", ...FAST_STAGES.slice(1)] as HcdStage[] : FAST_STAGES)
-		: [stage];
+		: [unit.stage as HcdStage];
+	const lane: RouteStep[] = fusing ? [...base.filter((s) => s !== "close"), "fusion", "close"] : base;
 	const active = lane.indexOf(stage);
 	const steps = active < 0 ? [stage] : lane;
 	const index = steps.indexOf(stage);
-	const chip = (step: HcdStage, i: number, short: boolean) => {
-		const label = `${i < index ? "✓" : i === index ? "●" : "○"} ${short ? HCD_STAGES[step] : step}`;
+	const animated = !process.env.NO_COLOR;
+	const chip = (step: RouteStep, i: number, short: boolean) => {
+		const label = step === "fusion"
+			? fusionLabel(short ? "fus." : "fusión", now / FUSION_FRAME_MS, animated)
+			: `${i < index ? "✓" : i === index ? "●" : "○"} ${short ? HCD_STAGES[step] : step}`;
 		const kind = i === index ? "hcd-active" : i < index ? "hcd-done" : "hcd-pending";
 		return footerCapsule(theme, glyphs, kind, label)
 			?? styled(theme, label, i === index ? "accent" : i < index ? "success" : "muted", i === index);
@@ -193,7 +203,7 @@ export function renderHcdRoute(unit: FooterHcdInfo | null, width: number, theme:
 	if (visibleWidth(compact) <= width) return compact;
 	if (visibleWidth(current) <= width) return current;
 	const tiny = chip(stage, index, true);
-	return visibleWidth(tiny) <= width ? tiny : truncateToWidth(`● ${HCD_STAGES[stage]}`, width, "…");
+	return visibleWidth(tiny) <= width ? tiny : truncateToWidth(stage === "fusion" ? `${FUSION_GLYPH} fus.` : `● ${HCD_STAGES[stage]}`, width, "…");
 }
 
 // Give each footer section room without costing rows in short panes.
@@ -1394,7 +1404,13 @@ export default function (pi: ExtensionAPI) {
 						triggerRender();
 					})
 				: () => {};
-			const unsubHcd = hcdState().subscribe(triggerRender);
+			// La subetapa de fusión se anima con un temporizador que solo vive mientras dura (HCD-151).
+			const fusionTicker = createFusionTicker(triggerRender);
+			fusionTicker.sync(hcdState().unit);
+			const unsubHcd = hcdState().subscribe(() => {
+				fusionTicker.sync(hcdState().unit);
+				triggerRender();
+			});
 			const sharedPlan = (globalThis as any)[PLAN_STATE_KEY];
 			const unsubPlan = typeof sharedPlan?.subscribe === "function" ? sharedPlan.subscribe(triggerRender) : () => {};
 
@@ -1406,6 +1422,7 @@ export default function (pi: ExtensionAPI) {
 					gitAbort = null;
 					unsubBranch();
 					unsubHcd();
+					fusionTicker.stop();
 					unsubPlan();
 					if (requestRender === triggerRender) requestRender = null;
 					if (refreshGitStatsNow === refreshGitStats) refreshGitStatsNow = null;
