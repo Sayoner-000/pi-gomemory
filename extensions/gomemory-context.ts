@@ -18,6 +18,7 @@
 import { resolve, relative, isAbsolute } from "node:path";
 import { realpathSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { FUSION_RULE, isFusionStep, sharedHcdUnit } from "./lib/hcd-fusion.ts";
 
 export const SECTION = "gomemory";
 export const MAX_CONTEXT_BYTES = 24576;
@@ -57,7 +58,7 @@ function toolName(tool: unknown): string {
  * porque los servidores conectan en segundo plano (HCD-045, Q8). Solo la tool
  * builtin `codemode` decide la línea de cómo llegar al resto.
  */
-export function piBlock(selectedTools: unknown[] = []): string {
+export function piBlock(selectedTools: unknown[] = [], opts: { fusion?: boolean } = {}): string {
 	const codemode = selectedTools.map(toolName).includes("codemode");
 	const lines = [
 		"## Protocolo de pi-gomemory en Pi",
@@ -75,19 +76,21 @@ export function piBlock(selectedTools: unknown[] = []): string {
 		"- Modo plan: solo al planificar (/plan), usa get_plan_context() y codegraph_explore en lectura. Entrega Mapa de impacto y árbol atómico; detente. Si se aprueba con HCD: `mem hcd start --from-plan`.",
 		"- Splash: splash_review solo con documento y lente, sin autoevaluación. Una ronda y --recheck; fallo no aprueba.",
 		"- Preguntas interactivas: socratica_questions solo en /plan (mode='plan'), Socrática (refine/scrutiny/specify; paso 4: socratica_flow y socratica_review) y hcd-clarify (mode='hcd', una por vez). ui_unavailable: texto.",
-		"- Si falla gomemory al inicio: `mem context` o get_context().",
 	);
+	// Solo mientras el motor dirige a /hcd-fusion (HCD-151): el bloque normal no crece.
+	if (opts.fusion) lines.push(FUSION_RULE);
+	lines.push("- Si falla gomemory al inicio: `mem context` o get_context().");
 	return lines.join("\n");
 }
 
 /** Sección completa: contexto de gomemory (recortado) y bloque Pi. */
-export function buildSection(mem: MemContext | undefined, selectedTools: unknown[] = []): string {
+export function buildSection(mem: MemContext | undefined, selectedTools: unknown[] = [], opts: { fusion?: boolean } = {}): string {
 	const parts: string[] = [];
 	if (mem && "text" in mem) {
 		const { text, truncated } = truncateUtf8(mem.text, MAX_CONTEXT_BYTES);
 		parts.push(truncated ? `${text}\n${TRUNCATION_LINE}` : text);
 	}
-	parts.push(piBlock(selectedTools));
+	parts.push(piBlock(selectedTools, opts));
 	return parts.join("\n\n");
 }
 
@@ -246,6 +249,6 @@ export default function (pi: ExtensionAPI) {
 		const opts = event?.systemPromptOptions;
 		if (!opts) return;
 		opts.sections ??= {};
-		opts.sections[SECTION] = buildSection(mem, opts.selectedTools ?? []);
+		opts.sections[SECTION] = buildSection(mem, opts.selectedTools ?? [], { fusion: isFusionStep(sharedHcdUnit()) });
 	});
 }
