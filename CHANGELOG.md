@@ -6,6 +6,15 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [v2.7.0] - 2026-12-23
+
+### Added
+- Pie de Pi: durante `/hcd-fusion` la ruta HCD muestra la subetapa `✓ verify → ◎ fusión → ○ close`, con el glifo alternando ◎/◉ y un subrayado que recorre la palabra; fija con `NO_COLOR` y sin temporizador fuera de la fusión. El estado HCD compartido guarda `next_action.skill`, porque `mem` 2.77 informa la etapa `close` durante la fusión (HCD-151).
+
+### Changed
+- Revisión externa de `/hcd-fusion`: mientras dura la fusión, Pi pide hacer la pregunta de la skill (No por defecto · ADM · ACR · ACR+ADM) en una sola ventana `socratica_questions` en lugar de prosa. La skill sigue decidiendo cuándo preguntar, y el bloque de protocolo normal no crece. Amplía HCD-132 solo en ese tramo (HCD-151).
+- El instalador distribuye `extensions/lib/hcd-fusion.ts` (HCD-151).
+
 ## [v2.6.1] - 2026-12-22
 
 ### Fixed
